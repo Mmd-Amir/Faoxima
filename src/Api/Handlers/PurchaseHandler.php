@@ -28,21 +28,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                 \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], $confirmation
             );
             if ($original !== null) {
-                $invoice = \Faoxima\Api\Runtime\Db::fetchOne('SELECT Service_location, Status FROM invoice WHERE id_invoice = ? AND id_user = ?',
-                    [$original, (string) $this->user['id']]);
-                if (in_array($invoice['Status'] ?? '', ['processing', 'manual_review'], true)) {
-                    $originalPanel = \Faoxima\Core\Database\Db::select('marzban_panel', '*', 'name_panel', $invoice['Service_location'], 'select');
-                    if (is_array($originalPanel)) {
-                        try {
-                            \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice(
-                                \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], $original, new ManagePanel(), $originalPanel
-                            );
-                        } catch (Throwable $error) {
-                            \Faoxima\Api\Runtime\Logger::warn('Wallet purchase read-back needs review', ['order_id' => $original]);
-                        }
-                    }
-                }
-                \Faoxima\Api\Runtime\Response::fail(409, 'این درخواست خرید قبلاً ثبت شده است. سفارش را با شناسه زیر پیگیری کنید.', ['operation_id' => $original]);
+                $this->respondWithWalletPurchase($original, new ManagePanel());
                 return;
             }
         }
@@ -178,11 +164,11 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             $fxSnapshot = \Faoxima\Orders\Pricing\CustomDuration::fx_custom_snapshot($panel, $this->user['agent'] ?? 'f', $product['Volume_constraint'], $product['Service_time'], $product['price_product'], $fxSnapshot);
         }
 
-        $existingOrder = \Faoxima\Services\Fulfillment\Purchase::outstandingWalletInvoice(
-            \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], (string) $panel['name_panel'], $product, $discountCode
+        $existingOrder = \Faoxima\Services\Fulfillment\Purchase::blockingWalletInvoice(
+            \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], (string) $panel['name_panel'], (string) $product['name_product']
         );
         if ($existingOrder !== null) {
-            \Faoxima\Api\Runtime\Response::fail(503, 'وضعیت برداشت مشخص نیست؛ با شناسه سفارش با پشتیبانی در ارتباط باشید.', ['operation_id' => $existingOrder]);
+            $this->respondWithWalletPurchase($existingOrder, $managePanel);
             return;
         }
         $orderId = bin2hex(random_bytes(4));
@@ -409,13 +395,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
         if (empty($charge['ok'])) {
             if (!empty($charge['existing_invoice'])) {
-                try {
-                    \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice(
-                        \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], $charge['existing_invoice'], $managePanel, $panel
-                    );
-                } catch (Throwable $error) {
-                    \Faoxima\Api\Runtime\Logger::warn('Wallet purchase read-back needs review', ['order_id' => $charge['existing_invoice']]);
-                }
+                $this->respondWithWalletPurchase((string) $charge['existing_invoice'], $managePanel);
+                return;
             }
             \Faoxima\Api\Runtime\Logger::warn('Atomic balance charge failed at purchase', [
                 'user_id'  => $this->user['id'],
@@ -574,7 +555,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'panel' => $panel['name_panel'],
                 'username' => $usernameAc,
             ]);
-            \Faoxima\Api\Runtime\Response::fail(503, 'وضعیت ساخت سرویس مشخص نیست. مبلغ از کیف پول کسر شده و مورد در حال بررسی است؛ لطفاً با پشتیبانی در ارتباط باشید.');
+            $this->respondWithWalletPurchase($orderId, $managePanel, false);
+            return;
         }
 
         if (empty($remote['username'])) {
@@ -593,7 +575,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             );
             if ($refund === 'failed') {
                 \Faoxima\Api\Runtime\Logger::critical('Purchase provider refund needs review', ['order_id' => $orderId]);
-                \Faoxima\Api\Runtime\Response::fail(503, 'بازگشت وجه تکمیل نشد؛ لطفاً با شناسه پیگیری با پشتیبانی در ارتباط باشید.', ['operation_id' => (string) $orderId]);
+                $this->respondWithWalletPurchase($orderId, $managePanel, false);
                 return;
             }
 
@@ -605,7 +587,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             ]);
             $this->reportToChannel($errorText, $errorReport);
 
-            \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_create_user_failed_customer', 'خطایی در ساخت اشتراک رخ داده است با پشتیبانی در ارتباط باشید'));
+            $this->respondWithWalletPurchase($orderId, $managePanel, false);
+            return;
         }
 
         if (!empty($remote['renamed_from'])) {
@@ -858,6 +841,47 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             $GLOBALS['__miniapp_response_sent'] = true;
         }
         exit;
+    }
+
+    private function respondWithWalletPurchase(string $orderId, ManagePanel $provider, bool $recover = true): void
+    {
+        $userId = (string) $this->user['id'];
+        $sql = "SELECT i.Service_location, i.Status, i.username, o.status AS operation_status
+            FROM invoice i JOIN service_other o ON o.value = i.id_invoice AND o.id_user = i.id_user
+            WHERE i.id_invoice = ? AND i.id_user = ? AND o.type = 'wallet_purchase' LIMIT 1";
+        $invoice = \Faoxima\Api\Runtime\Db::fetchOne($sql, [$orderId, $userId]);
+        if ($recover && in_array($invoice['Status'] ?? '', ['processing', 'manual_review'], true)) {
+            $panel = \Faoxima\Core\Database\Db::select('marzban_panel', '*', 'name_panel', $invoice['Service_location'], 'select');
+            if (is_array($panel)) {
+                try {
+                    \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice(
+                        \Faoxima\Api\Runtime\Db::pdo(), $userId, $orderId, $provider, $panel
+                    );
+                } catch (Throwable $error) {
+                    \Faoxima\Api\Runtime\Logger::warn('Wallet purchase read-back needs review', ['order_id' => $orderId]);
+                }
+                $invoice = \Faoxima\Api\Runtime\Db::fetchOne($sql, [$orderId, $userId]);
+            }
+        }
+
+        $state = match ($invoice['Status'] ?? null) {
+            'active', 'send_on_hold' => 'ready',
+            'processing', 'manual_review', null => 'pending',
+            'Unsuccessful' => ($invoice['operation_status'] ?? '') === 'refunded' ? 'refunded' : 'recorded',
+            default => 'recorded',
+        };
+        $template = match ($state) {
+            'ready' => 'service_wallet_purchase_ready',
+            'refunded' => 'service_wallet_purchase_closed',
+            'pending' => 'service_wallet_purchase_pending',
+            default => 'service_wallet_purchase_recorded',
+        };
+        $message = strip_tags(\Faoxima\Telegram\Support\MessageTemplates::plain($template, ['invoice' => $orderId]));
+        $details = ['code' => 'wallet_purchase_status', 'purchase_state' => $state, 'operation_id' => $orderId];
+        if ($state === 'ready') {
+            $details['username'] = (string) ($invoice['username'] ?? '');
+        }
+        \Faoxima\Api\Runtime\Response::fail(409, $message, $details);
     }
 
     private function sendInfoCardNotification(

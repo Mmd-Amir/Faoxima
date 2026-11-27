@@ -429,7 +429,7 @@ final class GatewayRuntime
             )
         );
         $result = curl_exec($ch);
-        curl_close($ch);
+        unset($ch);
         return json_decode($result, true);
     }
 

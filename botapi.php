@@ -315,17 +315,17 @@ function telegram($method, $datas = [], $token = null)
             if ($rxCallbackContext->answered && method_exists(\Faoxima\Telegram\Presentation\Sections::class, 'rx_ui_after_send')) {
                 \Faoxima\Telegram\Presentation\Sections::rx_ui_after_send('answerCallbackQuery', ['callback_query_id' => $rxCallbackContext->id, 'cache_time' => 1], $rxCallbackResult);
             }
-            curl_close($rxCallbackHandle);
+            unset($rxTransportHandles[1], $rxCallbackHandle);
         }
 
         if ($rawResponse !== false) {
-            curl_close($ch);
+            unset($ch, $rxTransportHandles);
             break; // network success — proceed to response parsing below
         }
 
         $curlErrorNumber = $rxTransportResults[0]['errno'];
         $curlError = $rxTransportResults[0]['error'];
-        curl_close($ch);
+        unset($ch, $rxTransportHandles);
 
         // Stop if the error isn't network-transient, or if we just used the
         // last attempt — fall through to the error-return block.
@@ -483,7 +483,7 @@ function rx_telegram_dispatch_concurrent(array $requests)
         } else {
             $results[$index] = rx_parse_telegram_response($rawResponse, $httpCode);
         }
-        curl_close($ch);
+        unset($curlHandles[$index], $ch);
         $request = $requests[$index];
         $method = (string) $request['method'];
         $datas = is_array($request['datas'] ?? null) ? $request['datas'] : [];

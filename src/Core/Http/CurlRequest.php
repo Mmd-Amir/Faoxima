@@ -102,7 +102,7 @@ class CurlRequest {
         $curlErrno = curl_errno($ch);
         if ($curlErrno) {
             $lastError = curl_error($ch);
-            curl_close($ch);
+            unset($ch);
             $isTimeout = stripos($lastError, 'timed out') !== false || stripos($lastError, 'Operation timed out') !== false || $curlErrno === CURLE_OPERATION_TIMEDOUT;
             if ($idempotent && $attempt < $maxAttempts && $isTimeout) {
                 continue;
@@ -126,7 +126,7 @@ class CurlRequest {
                 'uncertain' => $uncertain,
             ];
         }
-        curl_close($ch);
+        unset($ch);
         break;
         }
 

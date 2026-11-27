@@ -360,7 +360,7 @@ final class Marzban
 
         $output = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         return ['status' => $status, 'body' => $output];
     })['body'];
     $data_user = json_decode($output, true);
@@ -407,7 +407,7 @@ final class Marzban
 
         $output = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         return ['status' => $status, 'body' => $output];
     })['body'];
     $inbounds = json_decode($output, true);
@@ -628,7 +628,7 @@ final class Marzban
 
         $output = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         return ['status' => $status, 'body' => $output];
     })['body'];
     $Get_System_Stats = json_decode($output, true);
@@ -736,7 +736,7 @@ final class Marzban
 
         $result = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         return ['status' => $status, 'body' => $result];
     })['body'];
      $data_useer = json_decode($result, true);
@@ -769,7 +769,7 @@ final class Marzban
 
         $result = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         return ['status' => $status, 'body' => $result];
     })['body'];
      $data_hosts = $result;

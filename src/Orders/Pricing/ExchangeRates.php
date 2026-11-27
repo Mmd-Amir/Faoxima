@@ -204,7 +204,7 @@ final class ExchangeRates
         $body = curl_exec($ch);
         $errno = curl_errno($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
         if ($body === false || $errno !== 0) {
             return ['ok' => false, 'rate' => null, 'error' => 'network_error_' . $errno];
         }

@@ -51,6 +51,13 @@ final class WalletRecovery
                 }
                 $update = $pdo->prepare('UPDATE service_other SET output = ? WHERE id = ? AND status = ? AND output <=> ?');
                 $update->execute([json_encode($output, JSON_THROW_ON_ERROR), $cursor, $row['status'], $row['output']]);
+                if ($attempt >= 12 && $row['type'] === 'wallet_purchase' && $update->rowCount() === 1) {
+                    \Faoxima\Payments\Fulfillment\Settlement::alertAdmin(
+                        (string) $row['value'],
+                        'بررسی خودکار خرید کیف پول پایان یافت. سفارش باید در پنل و کیف پول تعیین تکلیف شود.',
+                        ['username' => $output['username'] ?? $output['confirmed_username'] ?? '']
+                    );
+                }
             }
         }
         return $cursor;

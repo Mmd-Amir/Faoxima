@@ -226,7 +226,7 @@ final class Client
             $curlErrno = curl_errno($curl);
             $curlError = curl_error($curl);
             $statusCode = (int) (curl_getinfo($curl, CURLINFO_HTTP_CODE) ?: 0);
-            curl_close($curl);
+            unset($curl);
 
             if ($response === false) {
                 if ($attempt < $attempts) {

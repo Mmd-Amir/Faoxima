@@ -155,7 +155,7 @@ final class XuiSingle
         return $token;
     }
     $loginHttpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-    curl_close($curl);
+    unset($curl);
     if (function_exists('xui_log_http_call')) {
         xui_log_http_call($panel, 'legacy', 'POST', '/login', 'username=' . ($panel['username_panel'] ?? '') . '&password=***redacted***', array('status' => $loginHttpCode, 'body' => $response), 0, 'login', null);
     }

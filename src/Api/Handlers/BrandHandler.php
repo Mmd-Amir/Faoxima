@@ -277,7 +277,7 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         $sw = imagesx($src);
         $sh = imagesy($src);
-        if ($sw <= 0 || $sh <= 0) { imagedestroy($src); return false; }
+        if ($sw <= 0 || $sh <= 0) { $src = null; return false; }
 
 
         $scale = min(1.0, $maxSize / max($sw, $sh));
@@ -285,7 +285,7 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
         $dh = max(1, (int)round($sh * $scale));
 
         $dst = imagecreatetruecolor($dw, $dh);
-        if (!$dst) { imagedestroy($src); return false; }
+        if (!$dst) { $src = null; return false; }
 
         imagealphablending($dst, false);
         imagesavealpha($dst, true);
@@ -296,8 +296,8 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $dw, $dh, $sw, $sh);
 
         $ok = imagepng($dst, $destPath, 6);
-        imagedestroy($src);
-        imagedestroy($dst);
+        $src = null;
+        $dst = null;
 
         if (!$ok) return false;
         @chmod($destPath, 0644);

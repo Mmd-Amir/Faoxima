@@ -50,7 +50,7 @@ final class Client
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         $response = json_decode(curl_exec($ch), true);
-        curl_close($ch);
+        unset($ch);
         return $response['data'] ?? null;
     }
 }

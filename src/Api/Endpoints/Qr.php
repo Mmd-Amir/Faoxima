@@ -109,7 +109,7 @@ final class Qr
                                 $targetQr, $targetQr,
                                 $qrW, $qrH
                             );
-                            imagedestroy($qrImg);
+                            $qrImg = null;
                             $qrImg = $resized;
                             $qrW = $qrH = $targetQr;
                         }
@@ -175,7 +175,7 @@ final class Qr
                             $oTint   = imagecolorallocate($overlay, $tintR, $tintG, $tintB);
                             imagefill($overlay, 0, 0, $oTint);
                             imagecopymerge($glass, $overlay, 0, 0, 0, 0, $boxClipW, $boxClipH, $opacity);
-                            imagedestroy($overlay);
+                            $overlay = null;
         
         
                             if ($needInnerLine) {
@@ -210,12 +210,12 @@ final class Qr
         
         
                             imagecopy($bgImg, $glass, $boxClipX, $boxClipY, 0, 0, $boxClipW, $boxClipH);
-                            imagedestroy($glass);
+                            $glass = null;
                         } else {
                             $whiteBox = imagecolorallocate($bgImg, 255, 255, 255);
                             imagefilledrectangle($bgImg, $boxX, $boxY, $boxX + $boxSize, $boxY + $boxSize, $whiteBox);
                         }
-                        if ($bgBackup !== false) { imagedestroy($bgBackup); }
+                        if ($bgBackup !== false) { $bgBackup = null; }
         
                         $x = (int) (($bgW - $qrW) / 2);
                         $y = (int) (($bgH - $qrH) / 2);
@@ -224,16 +224,16 @@ final class Qr
                         ob_start();
                         imagepng($bgImg);
                         $merged = ob_get_clean();
-                        imagedestroy($qrImg);
-                        imagedestroy($bgImg);
+                        $qrImg = null;
+                        $bgImg = null;
                         if ($merged !== false && $merged !== '') {
                             header('Content-Type: image/png');
                             echo $merged;
                             exit;
                         }
                     }
-                    if ($qrImg) imagedestroy($qrImg);
-                    if ($bgImg) imagedestroy($bgImg);
+                    if ($qrImg) $qrImg = null;
+                    if ($bgImg) $bgImg = null;
                 }
             }
         

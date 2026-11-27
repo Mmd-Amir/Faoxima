@@ -258,7 +258,7 @@ final class ServiceDelivery
             return $response;
         }
 
-        curl_close($ch);
+        unset($ch);
     }
 
     public static function outputlunksub($url)
@@ -285,7 +285,7 @@ final class ServiceDelivery
             echo 'Error:' . curl_error($ch);
         }
         return $result;
-        curl_close($ch);
+        unset($ch);
     }
 
     public static function normalizeServiceConfigs($configs, $subscriptionUrl = null)

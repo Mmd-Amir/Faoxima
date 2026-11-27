@@ -35,14 +35,14 @@ final class Statistics
         if ($ready === null) {
             $ready = new \SplObjectStorage();
         }
-        if (!$ready->contains($pdo)) {
+        if (!$ready->offsetExists($pdo)) {
             $exists = $pdo->query("SHOW TABLES LIKE 'invoice_sales_history'");
             if (!$exists || $exists->fetchColumn() === false) {
                 if ($pdo->inTransaction() || $pdo->exec(self::rx_stats_sales_history_schema()) === false) {
                     throw new RuntimeException('Cannot initialize invoice sales history');
                 }
             }
-            $ready->attach($pdo);
+            $ready->offsetSet($pdo, null);
         }
     }
 

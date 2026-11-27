@@ -126,7 +126,7 @@ final class Client
         $curlError = curl_error($curl);
         $curlInfo = curl_getinfo($curl);
         $statusCode = $curlInfo['http_code'] ?? null;
-        curl_close($curl);
+        unset($curl);
 
         if ($response === false) {
             error_log('Tronado request failed: ' . json_encode([

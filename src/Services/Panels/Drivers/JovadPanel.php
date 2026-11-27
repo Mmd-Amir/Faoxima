@@ -219,7 +219,7 @@ final class JovadPanel
         }
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
-        curl_close($ch);
+        unset($ch);
         if ($response !== false && $httpCode > 0) {
             return ['status' => $httpCode, 'body' => (string) $response];
         }
@@ -2632,7 +2632,7 @@ final class JovadPanel
     $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $effectiveUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
     $error = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
     if ($body === false || $httpStatus < 200 || $httpStatus >= 300) {
         return ['status' => false, 'msg' => $error !== '' ? $error : 'HTTP ' . $httpStatus, 'data' => null, 'effective_url' => $effectiveUrl !== '' ? $effectiveUrl : (string) $baseUrl];
     }
@@ -2921,7 +2921,7 @@ final class JovadPanel
         $dispositionName = self::jovadpanelFilenameFromDisposition($dispositionHeader);
     } catch (Throwable $e) {
     } finally {
-        if ($ch !== null && $ch !== false) curl_close($ch);
+        $ch = null;
         fclose($handle);
     }
     clearstatcache(true, $destination);

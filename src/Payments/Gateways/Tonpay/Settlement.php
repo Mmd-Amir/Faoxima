@@ -387,7 +387,7 @@ final class Settlement
             $finfo = @finfo_open(FILEINFO_MIME_TYPE);
             if ($finfo) {
                 $mime = (string) @finfo_file($finfo, $path);
-                @finfo_close($finfo);
+                $finfo = null;
             }
         }
         $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];

@@ -7,7 +7,7 @@ use Throwable;
 
 final class Products
 {
-    public static function nmResolvePanelFromUserState(array $user = null, $fallbackPanelName = null)
+    public static function nmResolvePanelFromUserState(?array $user = null, $fallbackPanelName = null)
     {
         $candidates = [];
         if ($user) {
@@ -48,7 +48,7 @@ final class Products
         return false;
         }
 
-    public static function nmResolvePanelNameForUser(array $user = null, $fallback = null)
+    public static function nmResolvePanelNameForUser(?array $user = null, $fallback = null)
     {
         if ($user) {
             foreach (['Processing_value', 'Processing_value_one', 'Processing_value_tow', 'Processing_value_four'] as $stateField) {

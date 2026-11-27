@@ -88,7 +88,7 @@ final class Transport
             }
             curl_setopt_array($ch, $curlOpts);
             if (curl_multi_add_handle($multi, $ch) !== CURLM_OK) {
-                curl_close($ch);
+                unset($ch);
                 $result['failed'][] = $task;
                 continue;
             }
@@ -130,8 +130,9 @@ final class Transport
                 $result['uncertain'][] = $item['task'];
             }
             curl_multi_remove_handle($multi, $ch);
-            curl_close($ch);
+            unset($ch);
         }
+        unset($handles, $item);
         curl_multi_close($multi);
         return $result;
     }

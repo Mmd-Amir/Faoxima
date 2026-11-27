@@ -43,7 +43,7 @@ final class Client
         ]));
 
         $response = curl_exec($curl);
-        curl_close($curl);
+        unset($curl);
         return json_decode($response, true);
     }
 
@@ -72,7 +72,7 @@ final class Client
         ));
         $response = curl_exec($curl);
         $response = json_decode($response, true);
-        curl_close($curl);
+        unset($curl);
         return $response;
     }
 }

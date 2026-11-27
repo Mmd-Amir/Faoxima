@@ -503,7 +503,7 @@ final class BotRuntime
             CURLOPT_FAILONERROR => true,
         ]);
         $ok = curl_exec($curl);
-        curl_close($curl);
+        unset($curl);
         fclose($handle);
         if ($ok === false || (int) @filesize($tmp) <= 0) {
             @unlink($tmp);

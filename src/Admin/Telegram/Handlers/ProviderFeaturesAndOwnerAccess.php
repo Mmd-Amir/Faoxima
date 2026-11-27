@@ -331,7 +331,7 @@ final class ProviderFeaturesAndOwnerAccess
                         } else {
                             $httpCode = curl_getinfo($curlHandle, CURLINFO_HTTP_CODE);
                         }
-                        curl_close($curlHandle);
+                        unset($curlHandle);
                     }
                 }
 

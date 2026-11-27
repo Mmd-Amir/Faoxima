@@ -35,7 +35,7 @@ final class Client
             )
         ]));
         $response = curl_exec($curl);
-        curl_close($curl);
+        unset($curl);
         return json_decode($response, true);
         }
 
@@ -65,7 +65,7 @@ final class Client
           "description" => $userId
                 ]));
         $response = curl_exec($curl);
-        curl_close($curl);
+        unset($curl);
         return json_decode($response,true);
     }
 }

@@ -660,7 +660,7 @@ final class Rebecca
     $ch = curl_init($url);
     $fp = @fopen($destPath, 'wb');
     if ($fp === false) {
-        curl_close($ch);
+        unset($ch);
         return false;
     }
     $timeoutInfo = \Faoxima\Services\Panels\PanelHttp::faoxima_panel_timeout_info();
@@ -674,7 +674,7 @@ final class Rebecca
     $success = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $error = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
     fclose($fp);
 
     if (!$success || $httpCode >= 400 || (int) @filesize($destPath) === 0) {

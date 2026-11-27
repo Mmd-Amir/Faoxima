@@ -6,6 +6,15 @@ use Throwable;
 
 final class OptimizerFunctionsHelpers
 {
+    public const RX_OPT_LOCK_KEY = 'faoxima:optimizer:cleanup:lock';
+    public const RX_OPT_PROGRESS_KEY = 'faoxima:optimizer:cleanup:progress';
+    public const RX_OPT_CANCEL_PREFIX = 'faoxima:optimizer:cleanup:cancel:';
+    public const RX_OPT_LOCK_TTL = 3600;
+    public const RX_OPT_ACTIVE_TTL = 7200;
+    public const RX_OPT_FINAL_TTL = 86400;
+    public const RX_OPT_STALE_AFTER = 60;
+    public const RX_OPT_TOTAL_STAGES = 10;
+
     public static function rx_optimizer_path($name)
     {
         static $dir = null;
@@ -88,14 +97,14 @@ final class OptimizerFunctionsHelpers
     {
         $best = self::rx_optimizer_file_read('progress');
         if (self::rx_optimizer_redis_on()) {
-            $raw = \Faoxima\Core\Cache\RedisCache::rx_redis_get(RX_OPT_PROGRESS_KEY);
+            $raw = \Faoxima\Core\Cache\RedisCache::rx_redis_get(self::RX_OPT_PROGRESS_KEY);
             $fromRedis = is_string($raw) ? json_decode($raw, true) : null;
             if (is_array($fromRedis) && (!is_array($best) || (int) ($fromRedis['updated_at'] ?? 0) >= (int) ($best['updated_at'] ?? 0))) {
                 $best = $fromRedis;
             }
         }
         if (is_array($best) && in_array($best['status'] ?? '', ['completed', 'cancelled', 'failed', 'stale'], true)
-            && (time() - (int) ($best['updated_at'] ?? 0)) > RX_OPT_FINAL_TTL) {
+            && (time() - (int) ($best['updated_at'] ?? 0)) > self::RX_OPT_FINAL_TTL) {
             return null;
         }
         return $best;
@@ -107,7 +116,7 @@ final class OptimizerFunctionsHelpers
         $final = in_array($progress['status'] ?? '', ['completed', 'cancelled', 'failed', 'stale'], true);
         if (self::rx_optimizer_redis_on()) {
             try {
-                \Faoxima\Core\Cache\RedisCache::rx_redis_set(RX_OPT_PROGRESS_KEY, json_encode($progress, JSON_UNESCAPED_UNICODE), $final ? RX_OPT_FINAL_TTL : RX_OPT_ACTIVE_TTL);
+                \Faoxima\Core\Cache\RedisCache::rx_redis_set(self::RX_OPT_PROGRESS_KEY, json_encode($progress, JSON_UNESCAPED_UNICODE), $final ? self::RX_OPT_FINAL_TTL : self::RX_OPT_ACTIVE_TTL);
             } catch (Throwable $e) {
             }
         }
@@ -123,7 +132,7 @@ final class OptimizerFunctionsHelpers
         }
         $cancel = null;
         if (self::rx_optimizer_redis_on()) {
-            $raw = \Faoxima\Core\Cache\RedisCache::rx_redis_get(RX_OPT_CANCEL_PREFIX . $runId);
+            $raw = \Faoxima\Core\Cache\RedisCache::rx_redis_get(self::RX_OPT_CANCEL_PREFIX . $runId);
             $cancel = is_string($raw) ? json_decode($raw, true) : null;
         }
         if (!is_array($cancel)) {
@@ -153,7 +162,7 @@ final class OptimizerFunctionsHelpers
         ];
         if (self::rx_optimizer_redis_on()) {
             try {
-                if (\Faoxima\Core\Cache\RedisCache::rx_redis_set_nx(RX_OPT_CANCEL_PREFIX . $runId, json_encode($cancel), RX_OPT_ACTIVE_TTL * 1000) === false) {
+                if (\Faoxima\Core\Cache\RedisCache::rx_redis_set_nx(self::RX_OPT_CANCEL_PREFIX . $runId, json_encode($cancel), self::RX_OPT_ACTIVE_TTL * 1000) === false) {
                     $winner = self::rx_optimizer_cancel_get($runId);
                     if ($winner !== null) {
                         return $winner;
@@ -169,7 +178,7 @@ final class OptimizerFunctionsHelpers
     {
         if ((string) $runId !== '' && self::rx_optimizer_redis_on()) {
             try {
-                \Faoxima\Core\Cache\RedisCache::rx_redis_del(RX_OPT_CANCEL_PREFIX . $runId);
+                \Faoxima\Core\Cache\RedisCache::rx_redis_del(self::RX_OPT_CANCEL_PREFIX . $runId);
             } catch (Throwable $e) {
             }
         }
@@ -188,7 +197,7 @@ final class OptimizerFunctionsHelpers
             $progress['cancel_requested_at'] = $cancel['requested_at'] ?? null;
             $progress['cancel_requested_by'] = $cancel['requested_by'] ?? null;
         }
-        if ((time() - (int) ($progress['updated_at'] ?? 0)) < RX_OPT_STALE_AFTER) {
+        if ((time() - (int) ($progress['updated_at'] ?? 0)) < self::RX_OPT_STALE_AFTER) {
             return $progress;
         }
         $probe = @fopen(self::rx_optimizer_path('lock'), 'c');
@@ -200,7 +209,7 @@ final class OptimizerFunctionsHelpers
             return $progress;
         }
         try {
-            if (self::rx_optimizer_redis_on() && \Faoxima\Core\Cache\RedisCache::rx_redis_get(RX_OPT_LOCK_KEY) !== null) {
+            if (self::rx_optimizer_redis_on() && \Faoxima\Core\Cache\RedisCache::rx_redis_get(self::RX_OPT_LOCK_KEY) !== null) {
                 return $progress;
             }
             $current = self::rx_optimizer_progress_read();
@@ -272,7 +281,7 @@ final class OptimizerFunctionsHelpers
         }
         $batch = (int) ($progress['current_batch'] ?? 0);
         $stageNumber = (int) ($progress['stage_number'] ?? 0);
-        $totalStages = (int) ($progress['total_stages'] ?? RX_OPT_TOTAL_STAGES);
+        $totalStages = (int) ($progress['total_stages'] ?? self::RX_OPT_TOTAL_STAGES);
         $updatedTime = date('H:i:s', (int) ($progress['updated_at'] ?? time()));
         $text = "⏳ عملیات پاک‌سازی در حال انجام است\n\n⚙️ مرحله فعلی: {$stage}\n📦 بررسی‌شده: {$processed}\n🗑 حذف‌شده: {$deleted}\n🏷 علامت‌گذاری‌شده: {$marked}\n✅ معتبر و بدون تغییر: {$valid}\n⚠️ خطاها: {$errors}\n📚 دسته فعلی: {$batch}\n📊 مرحله: {$stageNumber} از {$totalStages}\n⏱ زمان سپری‌شده: {$elapsed}\n🕐 آخرین بروزرسانی: {$updatedTime}\n\nبرای مشاهده آخرین وضعیت، روی «بروزرسانی» بزنید.";
         return [$text, json_encode(['inline_keyboard' => [[$refresh], [$cancel], [$back]]])];

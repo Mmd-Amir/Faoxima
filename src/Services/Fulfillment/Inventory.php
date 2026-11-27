@@ -82,7 +82,7 @@ final class Inventory
     return false;
     }
 
-    public static function nmStockSubLinkForInvoice($runtimePdo, array $invoice,array $stock=null){
+    public static function nmStockSubLinkForInvoice($runtimePdo, array $invoice,?array $stock=null){
     $stock=$stock?:self::nmStockForInvoice($runtimePdo, $invoice);
     $content=is_array($stock)?trim((string)($stock['content']??'')):trim((string)($invoice['user_info']??''));
     $sub=is_array($stock)?trim((string)($stock['sub_link']??'')):'';
@@ -349,15 +349,15 @@ final class Inventory
         } catch (Throwable $e) { error_log('nmStockHasAvailableForProduct failed: ' . $e->getMessage()); return false; }
         }
 
-    public static function nmPanelBool(array $panel = null, $field = 'national_net_status', $onValue = 'on_national_net')
+    public static function nmPanelBool(?array $panel = null, $field = 'national_net_status', $onValue = 'on_national_net')
     {
         if (!$panel) return false;
         return (($panel[$field] ?? '') === $onValue || ($panel[$field] ?? '') === 'on' || ($panel[$field] ?? '') === 'active');
         }
 
-        public static function nmPanelNationalEnabled(array $panel = null) { return self::nmPanelBool($panel, 'national_net_status', 'on_national_net'); }
+        public static function nmPanelNationalEnabled(?array $panel = null) { return self::nmPanelBool($panel, 'national_net_status', 'on_national_net'); }
 
-    public static function nmPanelResolveStockCode(array $panel = null)
+    public static function nmPanelResolveStockCode(?array $panel = null)
     {
         if (!$panel) return 'auto';
         $code = trim((string)($panel['stock_source_panel'] ?? ''));
@@ -461,7 +461,7 @@ final class Inventory
         }
         }
 
-    public static function nmServicePanelAccessBlocked(array $invoice = null)
+    public static function nmServicePanelAccessBlocked(?array $invoice = null)
     {
         if (!$invoice) return false;
         $serviceLocation = trim((string)($invoice['Service_location'] ?? ''));

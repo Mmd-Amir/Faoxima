@@ -1,7 +1,7 @@
 import { home } from './pages/home.js?v=0.0.77';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.68';
+import { buy as buyPage } from './pages/buy.js?v=0.0.69';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.53';
 import { recharge as rechargePage } from './pages/recharge.js?v=0.0.71';

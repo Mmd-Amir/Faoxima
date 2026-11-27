@@ -78,7 +78,7 @@ if (!preg_match('/^[A-Za-z0-9_\-]{1,128}$/', $paymentId)) {
     exit('Invalid payment identifier');
 }
 
-$lookupStmt = $connect->prepare("SELECT * FROM Payment_report WHERE id_order = ? AND Payment_Method = 'iranpay2' LIMIT 1");
+$lookupStmt = $connect->prepare("SELECT * FROM Payment_report WHERE id_order = ? AND Payment_Method IN ('iranpay2', 'Currency Rial 2') LIMIT 1");
 $lookupStmt->bind_param('s', $paymentId);
 $lookupStmt->execute();
 $Payment_report = $lookupStmt->get_result()->fetch_assoc();

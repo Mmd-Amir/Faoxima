@@ -555,7 +555,7 @@ final class PasarGuard
         $redirectCount = (int) curl_getinfo($ch, CURLINFO_REDIRECT_COUNT);
         $effectiveUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
         $pendingRedirect = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-        curl_close($ch);
+        unset($ch);
         $redirectUrl = $pendingRedirect !== '' ? $pendingRedirect : ($redirectCount > 0 ? $effectiveUrl : '');
         if ($errno === CURLE_OPERATION_TIMEDOUT && $attempt < 2) {
             continue;

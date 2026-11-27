@@ -667,10 +667,34 @@ export async function buy(view) {
                     renderFallbackSuccess(view, res);
                 }
             } catch (err) {
-                hapticNotify('error');
                 const msg = String(err.message || '');
                 const data = err.data || {};
 
+                const purchaseStatus = data.obj;
+                if (purchaseStatus?.code === 'wallet_purchase_status') {
+                    const state = purchaseStatus.purchase_state;
+                    hapticNotify(state === 'ready' ? 'success' : 'warning');
+                    const servicePath = state === 'ready' && purchaseStatus.username
+                        ? `#/services/${encodeURIComponent(purchaseStatus.username)}` : '#/services';
+                    const $status = host.querySelector('#inline-pay-host');
+                    $status.innerHTML = `
+                        <div class="card card-body mt-md" role="status">
+                            <p>${escapeHtml(msg)}</p>
+                            ${state !== 'refunded' ? `<a href="${servicePath}" class="btn btn-ghost">${state === 'ready' ? 'مشاهده اشتراک' : 'سرویس‌های من'}</a>` : ''}
+                        </div>`;
+                    if (state === 'refunded') {
+                        delete draft.walletConfirmation;
+                        setBuyDraft(draft);
+                        $btn.disabled = false;
+                        $btn.textContent = 'پرداخت و ساخت سرویس';
+                    } else {
+                        $btn.disabled = true;
+                        $btn.textContent = state === 'pending' ? 'سفارش در حال بررسی است' : 'سفارش قبلاً ثبت شده است';
+                    }
+                    return;
+                }
+
+                hapticNotify('error');
                 if (err.status === 409 && data.obj && data.obj.code === 'price_changed') {
                     p.price = Number(data.obj.price || 0);
                     p.fx_quote = data.obj.fx_quote || '';

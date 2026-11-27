@@ -46,15 +46,8 @@ final class Purchase
                         $existingInvoice = (string) $recorded;
                         throw new RuntimeException('invoice_already_claimed');
                     }
-                    $pending = $pdo->prepare("SELECT prior.id_invoice FROM service_other operation
-                        JOIN invoice prior ON prior.id_invoice = operation.value AND prior.id_user = operation.id_user
-                        WHERE operation.id_user = ? AND operation.type = 'wallet_purchase'
-                        AND prior.Service_location = ? AND prior.name_product = ?
-                        AND prior.Status IN ('processing', 'manual_review') LIMIT 1 FOR UPDATE");
-                    $pending->execute([$user['id'], $panel, $row['name_product']]);
-                    $recorded = $pending->fetchColumn();
-                    if ($recorded !== false) {
-                        $existingInvoice = (string) $recorded;
+                    $existingInvoice = self::blockingWalletInvoice($pdo, (string) $user['id'], $panel, $row['name_product'], true);
+                    if ($existingInvoice !== null) {
                         throw new RuntimeException('invoice_already_claimed');
                     }
                     $operation = $pdo->prepare("INSERT INTO service_other (id_user, username, value, type, time, price, status, output)
@@ -91,14 +84,15 @@ final class Purchase
         return $invoice === false ? null : (string) $invoice;
     }
 
-    public static function outstandingWalletInvoice(PDO $pdo, string $user, string $panel, array $product, string $discount): ?string
+    public static function blockingWalletInvoice(PDO $pdo, string $user, string $panel, string $productName, bool $lock = false): ?string
     {
-        $find = $pdo->prepare("SELECT i.id_invoice FROM invoice i JOIN service_other o ON o.value = i.id_invoice AND o.id_user = i.id_user
-            WHERE i.id_user = ? AND i.Service_location = ? AND i.name_product = ? AND i.price_product = ?
-              AND i.Volume = ? AND i.Service_time = ? AND COALESCE(i.discount_code, '') = ?
-              AND i.Status IN ('processing', 'manual_review') AND o.type = 'wallet_purchase' ORDER BY o.id LIMIT 1");
-        $find->execute([$user, $panel, $product['name_product'], $product['price_product'], $product['Volume_constraint'],
-            $product['Service_time'], $discount]);
+        $sql = "SELECT prior.id_invoice FROM service_other operation
+            JOIN invoice prior ON prior.id_invoice = operation.value AND prior.id_user = operation.id_user
+            WHERE operation.id_user = ? AND operation.type = 'wallet_purchase'
+              AND prior.Service_location = ? AND prior.name_product = ?
+              AND prior.Status IN ('processing', 'manual_review') ORDER BY operation.id LIMIT 1";
+        $find = $pdo->prepare($sql . ($lock ? ' FOR UPDATE' : ''));
+        $find->execute([$user, $panel, $productName]);
         $invoice = $find->fetchColumn();
         return $invoice === false ? null : (string) $invoice;
     }
@@ -286,7 +280,8 @@ final class Purchase
         if ($canRead) {
             $before = ProviderState::panelSnapshot($provider, (string) $panel['name_panel'], $username, (string) $panel['type']);
             if (empty($before['ok'])) {
-                return ['remote' => ['msg' => 'wallet_purchase_provider_identity_unavailable'], 'uncertain' => true];
+                self::permitWalletRefund($pdo, $userId, $invoice, 'applying');
+                return ['remote' => ['msg' => 'wallet_purchase_provider_identity_unavailable', 'no_mutation' => true], 'uncertain' => false];
             }
             $alreadyExists = !empty($before['exists']);
             if (!$alreadyExists && isset($payload['data_limit'], $payload['expire'])) {

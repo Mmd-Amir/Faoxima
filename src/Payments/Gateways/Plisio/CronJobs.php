@@ -23,7 +23,7 @@ final class CronJobs
     curl_setopt($ch, CURLOPT_TIMEOUT, 15);
     curl_setopt($ch, CURLOPT_TCP_KEEPALIVE, 1);
     $response = curl_exec($ch);
-    curl_close($ch);
+    unset($ch);
     return json_decode($response, true);
 }
 }

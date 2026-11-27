@@ -24,9 +24,13 @@ $options = [
     \PDO::ATTR_EMULATE_PREPARES   => false,
     \PDO::ATTR_PERSISTENT         => true,
 ];
-if (defined('PDO::MYSQL_ATTR_INIT_COMMAND')) {
-    $options[\PDO::MYSQL_ATTR_INIT_COMMAND] = "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '+03:30'";
+$rxMysqlInitKey = defined('Pdo\Mysql::ATTR_INIT_COMMAND')
+    ? \Pdo\Mysql::ATTR_INIT_COMMAND
+    : (defined('PDO::MYSQL_ATTR_INIT_COMMAND') ? \PDO::MYSQL_ATTR_INIT_COMMAND : null);
+if ($rxMysqlInitKey !== null) {
+    $options[$rxMysqlInitKey] = "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '+03:30'";
 }
+unset($rxMysqlInitKey);
 
 if (!function_exists('rx_db_is_saturation_error')) {
     function rx_db_is_saturation_error($error)

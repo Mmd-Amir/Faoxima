@@ -76,14 +76,14 @@ final class QrAndKeys
 
         $backgroundData = @file_get_contents($resolvedPath);
         if ($backgroundData === false) {
-            imagedestroy($qrCodeImage);
+            $qrCodeImage = null;
             error_log("Unable to read background image: {$resolvedPath}");
             return false;
         }
 
         $backgroundImage = @imagecreatefromstring($backgroundData);
         if ($backgroundImage === false) {
-            imagedestroy($qrCodeImage);
+            $qrCodeImage = null;
             error_log("Unable to create background image resource from file: {$resolvedPath}");
             return false;
         }
@@ -111,7 +111,7 @@ final class QrAndKeys
                     $targetQrSize, $targetQrSize,
                     $qrCodeWidth, $qrCodeHeight
                 );
-                imagedestroy($qrCodeImage);
+                $qrCodeImage = null;
                 $qrCodeImage  = $resizedQr;
                 $qrCodeWidth  = $targetQrSize;
                 $qrCodeHeight = $targetQrSize;
@@ -173,7 +173,7 @@ final class QrAndKeys
             $oTint   = imagecolorallocate($overlay, $tintR, $tintG, $tintB);
             imagefill($overlay, 0, 0, $oTint);
             imagecopymerge($glass, $overlay, 0, 0, 0, 0, $boxClipW, $boxClipH, $opacity);
-            imagedestroy($overlay);
+            $overlay = null;
 
             if ($needInnerLine) {
 
@@ -206,7 +206,7 @@ final class QrAndKeys
             }
 
             imagecopy($backgroundImage, $glass, $boxClipX, $boxClipY, 0, 0, $boxClipW, $boxClipH);
-            imagedestroy($glass);
+            $glass = null;
         } else {
 
             $whiteBox = imagecolorallocate($backgroundImage, 255, 255, 255);
@@ -217,7 +217,7 @@ final class QrAndKeys
                 $whiteBox
             );
         }
-        if ($bgBackup !== false) { imagedestroy($bgBackup); }
+        if ($bgBackup !== false) { $bgBackup = null; }
 
         $x = (int) (($backgroundWidth  - $qrCodeWidth)  / 2);
         $y = (int) (($backgroundHeight - $qrCodeHeight) / 2);
@@ -226,8 +226,8 @@ final class QrAndKeys
 
         $result = imagepng($backgroundImage, $urlimage);
 
-        imagedestroy($qrCodeImage);
-        imagedestroy($backgroundImage);
+        $qrCodeImage = null;
+        $backgroundImage = null;
 
         if ($result === false) {
             error_log("Failed to save QR code with background to {$urlimage}");

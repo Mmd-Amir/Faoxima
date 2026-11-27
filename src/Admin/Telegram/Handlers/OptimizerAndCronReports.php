@@ -2,6 +2,7 @@
 
 namespace Faoxima\Admin\Telegram\Handlers;
 
+use Faoxima\Admin\Telegram\Support\OptimizerFunctionsHelpers;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -61,9 +62,9 @@ final class OptimizerAndCronReports
             if (!empty($callback_query_id)) {
                 telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'cache_time' => 0]);
             }
-            $rxOptRedisKey = RX_OPT_LOCK_KEY;
+            $rxOptRedisKey = OptimizerFunctionsHelpers::RX_OPT_LOCK_KEY;
             $rxOptRedisToken = null;
-            $rxOptRedisTtlMs = RX_OPT_LOCK_TTL * 1000;
+            $rxOptRedisTtlMs = OptimizerFunctionsHelpers::RX_OPT_LOCK_TTL * 1000;
             $rxOptLastRefresh = time();
             $rxOptBusy = false;
             $rxOptLockHandle = @fopen(\Faoxima\Admin\Telegram\Support\OptimizerFunctionsHelpers::rx_optimizer_path('lock'), 'c');
@@ -128,7 +129,7 @@ final class OptimizerAndCronReports
                     'status' => 'starting',
                     'stage' => 'آماده‌سازی',
                     'stage_number' => 0,
-                    'total_stages' => RX_OPT_TOTAL_STAGES,
+                    'total_stages' => OptimizerFunctionsHelpers::RX_OPT_TOTAL_STAGES,
                     'processed' => 0,
                     'deleted' => 0,
                     'marked' => 0,

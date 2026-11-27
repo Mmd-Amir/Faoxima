@@ -112,12 +112,12 @@ final class StockPresentation
     return \Faoxima\Services\Fulfillment\Inventory::nmStockForInvoice($pdo, $invoice);
 }
 
-    public static function nmStockSubLinkForInvoice(array $invoice,array $stock=null){
+    public static function nmStockSubLinkForInvoice(array $invoice,?array $stock=null){
     global $pdo;
     return \Faoxima\Services\Fulfillment\Inventory::nmStockSubLinkForInvoice($pdo, $invoice, $stock);
 }
 
-    public static function nmStockInvoiceText(array $invoice,array $stock=null){
+    public static function nmStockInvoiceText(array $invoice,?array $stock=null){
     $stock=$stock?:self::nmStockForInvoice($invoice);
     $content=is_array($stock)?trim((string)($stock['content']??'')):trim((string)($invoice['user_info']??''));
     $sub=self::nmStockSubLinkForInvoice($invoice,is_array($stock)?$stock:null);
@@ -395,7 +395,7 @@ final class StockPresentation
         return $sent;
     }
 
-    public static function nmStockDeliveryKeyboard($content, $invoiceId = '', $subLink = '', array $panel = null)
+    public static function nmStockDeliveryKeyboard($content, $invoiceId = '', $subLink = '', ?array $panel = null)
     {
         $styles = self::nmStockStyles();
         $buttons = [];
@@ -440,7 +440,7 @@ final class StockPresentation
         return json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    public static function nmPanelNationalEnabled(array $panel = null) {
+    public static function nmPanelNationalEnabled(?array $panel = null) {
     return \Faoxima\Services\Fulfillment\Inventory::nmPanelNationalEnabled($panel);
 }
 

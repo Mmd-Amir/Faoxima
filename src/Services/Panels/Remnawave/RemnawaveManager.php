@@ -414,7 +414,7 @@ class RemnawaveManager
         $raw = curl_exec($curl);
         $code = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
         $curlErr = curl_error($curl);
-        curl_close($curl);
+        unset($curl);
 
         if ($raw === false) {
             return ['code' => 0, 'raw' => $curlErr, 'json' => null];

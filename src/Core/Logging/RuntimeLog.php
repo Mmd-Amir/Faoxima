@@ -16,7 +16,7 @@ final class RuntimeLog
     private const DEDUP_TTL = 21600;
 
     /** Suppressed PHP severities: warnings, notices and deprecations are not logged. */
-    private const SUPPRESSED = [E_WARNING, E_USER_WARNING, E_NOTICE, E_USER_NOTICE, E_DEPRECATED, E_USER_DEPRECATED, E_STRICT];
+    private const SUPPRESSED = [E_WARNING, E_USER_WARNING, E_NOTICE, E_USER_NOTICE, E_DEPRECATED, E_USER_DEPRECATED];
 
     private const FATAL = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
 

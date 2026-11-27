@@ -75,14 +75,7 @@ final class ConfirmPurchase
                     $pdo, (string) $from_id, 'telegram:' . $message_id
                 );
                 if ($confirmedInvoice !== null) {
-                    try {
-                        \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice(
-                            $pdo, (string) $from_id, $confirmedInvoice, $ManagePanel, $marzban_list_get
-                        );
-                    } catch (Throwable $error) {
-                        error_log('Wallet purchase read-back needs review: ' . $confirmedInvoice);
-                    }
-                    sendmessage($from_id, $datatextbot['dyn_errors_restart_buy_process_short'] ?? "❌ لطفا مراحل خرید را مجددا انجام دهید", null, 'HTML');
+                    self::reportExistingWalletPurchase($pdo, (string) $from_id, $confirmedInvoice, $ManagePanel, $marzban_list_get, $keyboard);
                     return;
                 }
             }
@@ -126,6 +119,14 @@ final class ConfirmPurchase
                 error_log('Purchase confirmation failed: product not found for code=' . ($user['Processing_value_one'] ?? '') . ', panel=' . ($userdate['name_panel'] ?? '') . ', agent=' . ($user['agent'] ?? ''));
                 sendmessage($from_id, $datatextbot['dyn_errors_verification_failed'] ?? "❌ خطایی در تایید انجام شده است لطفا مراحل پرداخت را مجددا انجام دهید", $keyboard, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                return;
+            }
+
+            $blockingInvoice = \Faoxima\Services\Fulfillment\Purchase::blockingWalletInvoice(
+                $pdo, (string) $from_id, $marzban_list_get['name_panel'], $info_product['name_product']
+            );
+            if ($blockingInvoice !== null) {
+                self::reportExistingWalletPurchase($pdo, (string) $from_id, $blockingInvoice, $ManagePanel, $marzban_list_get, $keyboard);
                 return;
             }
         
@@ -338,16 +339,11 @@ final class ConfirmPurchase
                 \Faoxima\Services\Panels\PanelLimits::panel_limit_lock_release($panelLimitLock);
             }
             if (empty($fund['ok'])) {
-                if (!empty($fund['existing_invoice'])) {
-                    try {
-                        \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice(
-                            $pdo, (string) $from_id, $fund['existing_invoice'], $ManagePanel, $marzban_list_get
-                        );
-                    } catch (Throwable $error) {
-                        error_log('Wallet purchase read-back needs review: ' . $fund['existing_invoice']);
-                    }
-                }
                 rxEndProgressMessage($from_id, $rxProgress);
+                if (!empty($fund['existing_invoice'])) {
+                    self::reportExistingWalletPurchase($pdo, (string) $from_id, $fund['existing_invoice'], $ManagePanel, $marzban_list_get, $keyboard);
+                    return;
+                }
                 sendmessage($from_id, $textbotlang['users']['sell']['ErrorConfig'], $keyboard, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
@@ -395,18 +391,21 @@ final class ConfirmPurchase
                     \Faoxima\Payments\Fulfillment\Settlement::alertAdmin($reviewKey . $randomString, 'نتیجه ساخت اشتراک کیف پول نامشخص است؛ پیش از ساخت مجدد، سرویس و تسویه بررسی شود.', ['username' => $username_ac, 'panel' => $marzban_list_get['name_panel'], 'invoice' => $randomString]);
                 }
                 rxEndProgressMessage($from_id, $rxProgress);
-                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_provision_result_unknown'), $keyboard, 'HTML');
+                self::sendWalletPurchaseStatus((string) $from_id, (string) $randomString, 'service_wallet_purchase_pending', $keyboard);
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
             if (!isset($dataoutput['username']) || $dataoutput['username'] === null || $dataoutput['username'] === '') {
-                \Faoxima\Services\Fulfillment\Purchase::refundWalletInvoice(
+                $refund = \Faoxima\Services\Fulfillment\Purchase::refundWalletInvoice(
                     $pdo, (string) $from_id, (string) $randomString,
                     $purchaseAmount, $discountCode, 'بازگشت وجه به دلیل خطای ساخت سرویس'
                 );
                 $dataoutput['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($dataoutput['msg'] ?? null, $dataoutput['detail'] ?? null);
                 rxEndProgressMessage($from_id, $rxProgress);
-                sendmessage($from_id, $textbotlang['users']['sell']['ErrorConfig'], $keyboard, 'HTML');
+                self::sendWalletPurchaseStatus(
+                    (string) $from_id, (string) $randomString,
+                    $refund === 'failed' ? 'service_wallet_purchase_pending' : 'service_wallet_purchase_closed', $keyboard
+                );
                 $texterros = "⭕️ خطای ساخت اشتراک
 <blockquote>✍️ دلیل خطا :
 {$dataoutput['msg']}</blockquote>
@@ -428,7 +427,7 @@ final class ConfirmPurchase
             \Faoxima\Services\Panels\PanelMessages::rx_notify_username_renamed($from_id, $dataoutput, $marzban_list_get);
             if (!\Faoxima\Services\Fulfillment\Purchase::finishWalletInvoice($pdo, (string) $from_id, (string) $randomString, 'active')) {
                 rxEndProgressMessage($from_id, $rxProgress);
-                sendmessage($from_id, $textbotlang['users']['sell']['ErrorConfig'], $keyboard, 'HTML');
+                self::sendWalletPurchaseStatus((string) $from_id, (string) $randomString, 'service_wallet_purchase_pending', $keyboard);
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
@@ -584,5 +583,33 @@ $textonebuy
         }
         
         return true;
+    }
+
+    private static function reportExistingWalletPurchase(PDO $pdo, string $user, string $invoice, $provider, array $panel, $keyboard): void
+    {
+        try {
+            \Faoxima\Services\Fulfillment\Purchase::recoverWalletInvoice($pdo, $user, $invoice, $provider, $panel);
+        } catch (Throwable $error) {
+            error_log('Wallet purchase read-back needs review: ' . $invoice);
+        }
+
+        $find = $pdo->prepare("SELECT i.Status, o.status AS operation_status FROM invoice i
+            JOIN service_other o ON o.id_user = i.id_user AND o.value = i.id_invoice
+            WHERE i.id_user = ? AND i.id_invoice = ? AND o.type = 'wallet_purchase' LIMIT 1");
+        $find->execute([$user, $invoice]);
+        $order = $find->fetch(PDO::FETCH_ASSOC);
+        $message = match ($order['Status'] ?? null) {
+            'processing', 'manual_review', null => 'service_wallet_purchase_pending',
+            'active', 'send_on_hold' => 'service_wallet_purchase_ready',
+            'Unsuccessful' => ($order['operation_status'] ?? '') === 'refunded'
+                ? 'service_wallet_purchase_closed' : 'service_wallet_purchase_recorded',
+            default => 'service_wallet_purchase_recorded',
+        };
+        self::sendWalletPurchaseStatus($user, $invoice, $message, $keyboard);
+    }
+
+    private static function sendWalletPurchaseStatus(string $user, string $invoice, string $message, $keyboard): void
+    {
+        sendmessage($user, \Faoxima\Telegram\Support\MessageTemplates::get($message, ['invoice' => $invoice]), $keyboard, 'HTML');
     }
 }

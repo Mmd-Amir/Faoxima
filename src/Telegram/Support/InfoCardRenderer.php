@@ -320,7 +320,7 @@ final class InfoCardRenderer
                 . 'infocard_' . bin2hex(random_bytes(4)) . '.png';
         }
         $ok = imagepng($img, $outputPath, 6);
-        imagedestroy($img);
+        $img = null;
         return $ok ? $outputPath : false;
     }
 
@@ -462,7 +462,7 @@ final class InfoCardRenderer
 
         imagealphablending($img, true);
         imagecopyresampled($img, $hi, $dstX, $dstY, 0, 0, $dstW, $dstH, $W, $H);
-        imagedestroy($hi);
+        $hi = null;
 
 
         if ($unlimited) {
@@ -616,18 +616,18 @@ final class InfoCardRenderer
             $dstX = (int) ($frameX1 + ($frameSize - $dstW) / 2);
             $dstY = (int) ($frameY1 + ($frameSize - $dstH) / 2);
             imagecopyresampled($img, $qrImg, $dstX, $dstY, 0, 0, $dstW, $dstH, $qrW, $qrH);
-            imagedestroy($qrImg);
+            $qrImg = null;
         }
 
         if ($outputPath === null) {
             ob_start();
             imagepng($img, null, 6);
             $binary = ob_get_clean();
-            imagedestroy($img);
+            $img = null;
             return $binary;
         }
         $ok = imagepng($img, $outputPath, 6);
-        imagedestroy($img);
+        $img = null;
         return $ok ? $outputPath : false;
     }
 

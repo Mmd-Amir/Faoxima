@@ -126,7 +126,7 @@ final class ServiceConfigsHandler extends \Faoxima\Api\Handlers\BaseHandler
         ] + $tlsOptions);
         $body = curl_exec($ch);
         $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
 
         if ($http < 200 || $http >= 400 || !is_string($body) || $body === '') {
             return [];

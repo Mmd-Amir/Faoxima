@@ -78,7 +78,6 @@ final class BackupRuntime
             E_USER_ERROR => 'USER_ERROR',
             E_USER_WARNING => 'USER_WARNING',
             E_USER_NOTICE => 'USER_NOTICE',
-            E_STRICT => 'STRICT',
             E_RECOVERABLE_ERROR => 'RECOVERABLE_ERROR',
             E_DEPRECATED => 'DEPRECATED',
             E_USER_DEPRECATED => 'USER_DEPRECATED',
@@ -153,6 +152,8 @@ final class BackupRuntime
         }
         $closeCode = @proc_close($process);
         if ($exitCode === 0 && $closeCode !== 0 && $closeCode !== -1) {
+            $exitCode = $closeCode;
+        } elseif ($exitCode < 0 && $closeCode > 0) {
             $exitCode = $closeCode;
         }
         return $exitCode;

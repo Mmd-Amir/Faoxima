@@ -194,7 +194,7 @@ final class AdClient
         }
         $ok = @curl_exec($ch);
         $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
+        unset($ch);
         if ($ok === false || $status !== 200 || $body === '' || strlen($body) > $limit) {
             return null;
         }

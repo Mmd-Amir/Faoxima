@@ -75,7 +75,7 @@ final class InventoryProvisioning
         return true;
         }
 
-    public static function nmStockFallbackForInvoice($runtimePdo, array $invoice, array $product = null, $mode = 'panel_fallback')
+    public static function nmStockFallbackForInvoice($runtimePdo, array $invoice, ?array $product = null, $mode = 'panel_fallback')
     {
         $panel = \Faoxima\Core\Database\Db::select('marzban_panel', '*', 'name_panel', $invoice['Service_location'] ?? '', 'select');
         if (!$product) $product = \Faoxima\Services\Fulfillment\Inventory::nmStockProductForInvoice($runtimePdo, $invoice);
