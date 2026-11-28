@@ -46,22 +46,10 @@ final class ReportRouting
             $adminAction = 2;
         } elseif ($text == "🏬 تنظیمات فروشگاه" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 3;
-        } elseif ($text == "🛍 افزودن محصول" && $adminrulecheck['rule'] == "administrator") {
+        } elseif ($user['step'] == \Faoxima\Admin\Telegram\ProductWizard::STEP && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 4;
-        } elseif ($user['step'] == "get_limit") {
+        } elseif ($user['step'] == \Faoxima\Admin\Telegram\ProductWizard::STEP || in_array($user['step'], \Faoxima\Admin\Telegram\ProductWizard::LEGACY_STEPS, true)) {
             $adminAction = 5;
-        } elseif ($user['step'] == "get_agent") {
-            $adminAction = 6;
-        } elseif ($user['step'] == "get_location") {
-            $adminAction = 7;
-        } elseif ($user['step'] == "getcategory") {
-            $adminAction = 8;
-        } elseif ($user['step'] == "get_time") {
-            $adminAction = 9;
-        } elseif ($user['step'] == "get_price") {
-            $adminAction = 10;
-        } elseif ($user['step'] == "gettimereset") {
-            $adminAction = 11;
         }
 
         if (!isset($adminAction)) {

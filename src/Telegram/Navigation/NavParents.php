@@ -297,6 +297,7 @@ final class NavParents
                 'gettimereset'              => 'products',
                 'getnote'                   => 'products',
                 'endstep'                   => 'products',
+                'prodwiz_input'             => 'products',
                 'selectloc'                 => 'products',
                 'remove-product'            => 'products',
                 'getaddpricepeoductloc'     => 'products',
@@ -811,8 +812,8 @@ final class NavParents
                 return true;
 
             case 'product_editor':
-                \Faoxima\Telegram\Navigation\Steps::step('product_editor', $from_id);
-                $send(isset($change_product) ? $change_product : (isset($keyboard_shop_manage) ? $keyboard_shop_manage : $fallback), $msg);
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                $send(isset($keyboard_shop_manage) ? $keyboard_shop_manage : $fallback, $sel);
                 return true;
 
             case 'categories':

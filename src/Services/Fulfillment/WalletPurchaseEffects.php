@@ -37,12 +37,13 @@ final class WalletPurchaseEffects
 
     public static function send(PDO $pdo, string $user, string $invoice, string $effect, callable $send): void
     {
+        $invoiceStatus = $effect === 'refund' ? 'Unsuccessful' : 'active';
         $claim = $pdo->prepare("UPDATE service_other effect JOIN invoice i
-            ON i.id_invoice = effect.value AND i.id_user = effect.id_user AND i.Status = 'active'
+            ON i.id_invoice = effect.value AND i.id_user = effect.id_user AND i.Status = ?
             SET effect.status = 'sending', effect.time = ?
             WHERE effect.id_user = ? AND effect.value = ? AND effect.username = ?
               AND effect.type = 'wallet_purchase_effect' AND effect.status = 'pending'");
-        $claim->execute([date('Y/m/d H:i:s'), $user, $invoice, $effect]);
+        $claim->execute([$invoiceStatus, date('Y/m/d H:i:s'), $user, $invoice, $effect]);
         if ($claim->rowCount() !== 1) {
             return;
         }

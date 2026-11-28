@@ -544,11 +544,6 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                     \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], (string) $orderId, 'manual_review'
                 );
             }
-            $this->reportToChannel(\Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_create_user_uncertain_report_tpl', "⚠️ وضعیت ساخت سرویس در پنل نامشخص است\n<blockquote>آیدی کاربر : {user_id}</blockquote>\n<blockquote>نام کاربری : {username}</blockquote>\n<blockquote>پنل : {panel_name}</blockquote>"), [
-                'user_id' => $this->user['id'],
-                'username' => $usernameAc,
-                'panel_name' => $panel['name_panel'],
-            ]), $errorReport);
             \Faoxima\Api\Runtime\Logger::critical('createUser outcome uncertain after wallet charge; no refund issued', [
                 'user_id' => $this->user['id'],
                 'order_id' => $orderId,
@@ -870,6 +865,9 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             'Unsuccessful' => ($invoice['operation_status'] ?? '') === 'refunded' ? 'refunded' : 'recorded',
             default => 'recorded',
         };
+        if ($state === 'pending' && is_array($invoice)) {
+            \Faoxima\Admin\Telegram\WalletPurchaseReview::notify(\Faoxima\Api\Runtime\Db::pdo(), $orderId);
+        }
         $template = match ($state) {
             'ready' => 'service_wallet_purchase_ready',
             'refunded' => 'service_wallet_purchase_closed',

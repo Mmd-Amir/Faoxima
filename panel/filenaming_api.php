@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../src/bootstrap.php';
+
 if (!defined('FAOXIMA_SKIP_BOTAPI_ROUTER')) {
     define('FAOXIMA_SKIP_BOTAPI_ROUTER', true);
 }
@@ -68,8 +70,6 @@ try {
     ob_start();
     if ($fnAction === 'targets') {
         require_once __DIR__ . '/../panels.php';
-    } else {
-        require_once __DIR__ . '/../src/bootstrap.php';
     }
     while (ob_get_level() > $fnBootstrapBufferLevel) {
         ob_end_clean();
@@ -87,7 +87,6 @@ if (in_array($fnAction, ['rules', 'save', 'delete', 'toggle'], true)
     \Faoxima\Admin\Web\Support\FilenamingApi::fn_fail('migration_required', 409);
 }
 
-require_once __DIR__ . '/../src/bootstrap.php';
 $adminWebPage = 'filenaming_api.php';
 \Faoxima\Admin\Web\Actions\FilenameCatalog::handle(
     fnAction: $fnAction ?? null,

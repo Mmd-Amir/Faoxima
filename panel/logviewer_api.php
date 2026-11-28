@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../src/bootstrap.php';
+
 if (!defined('FAOXIMA_SKIP_BOTAPI_ROUTER')) {
     define('FAOXIMA_SKIP_BOTAPI_ROUTER', true);
 }
@@ -60,7 +62,6 @@ if (in_array($action, $postActions, true)) {
 
 session_write_close();
 
-require_once __DIR__ . '/../src/bootstrap.php';
 $adminWebPage = 'logviewer_api.php';
 \Faoxima\Admin\Web\Actions\LogViewerActions::handle(
     action: $action ?? null,

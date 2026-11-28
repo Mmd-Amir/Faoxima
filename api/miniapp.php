@@ -17,6 +17,8 @@ if (function_exists('opcache_invalidate') && !ini_get('opcache.validate_timestam
     unset($__dir, $__file, $__root);
 }
 
+require_once __DIR__ . '/../src/bootstrap.php';
+
 ob_start();
 
 @ini_set('display_errors',         '0');

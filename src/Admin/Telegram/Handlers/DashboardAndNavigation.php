@@ -377,16 +377,16 @@ final class DashboardAndNavigation
                 ];
 
                 $productStepKeyboardMap = [
-                    'change_price' => $change_product,
-                    'change_note' => $change_product,
-                    'change_categroy' => $change_product,
-                    'change_name' => $change_product,
-                    'change_type_agent' => $change_product,
-                    'change_reset_data' => $change_product,
-                    'change_loc_data' => $change_product,
-                    'getlistpanel' => $change_product,
-                    'change_val' => $change_product,
-                    'change_time' => $change_product,
+                    'change_price' => $keyboard_shop_manage,
+                    'change_note' => $keyboard_shop_manage,
+                    'change_categroy' => $keyboard_shop_manage,
+                    'change_name' => $keyboard_shop_manage,
+                    'change_type_agent' => $keyboard_shop_manage,
+                    'change_reset_data' => $keyboard_shop_manage,
+                    'change_loc_data' => $keyboard_shop_manage,
+                    'getlistpanel' => $keyboard_shop_manage,
+                    'change_val' => $keyboard_shop_manage,
+                    'change_time' => $keyboard_shop_manage,
                 ];
 
                 if (in_array($currentStep, ['admin_nav_cart_settings'], true)) {

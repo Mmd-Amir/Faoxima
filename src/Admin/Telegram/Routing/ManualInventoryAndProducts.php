@@ -61,30 +61,6 @@ final class ManualInventoryAndProducts
             $adminAction = 3;
         } elseif ($user['step'] == "remove-product") {
             $adminAction = 4;
-        } elseif ($text == "✏️ ویرایش محصول" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 5;
-        } elseif (preg_match('/locationedit_(\w+)/', $datain, $dataget)) {
-            $adminAction = 6;
-        } elseif (preg_match('/^typeagenteditproduct_(\w+)/', $datain, $dataget)) {
-            $adminAction = 7;
-        } elseif (preg_match('/^productedit_(\w+)/', $datain, $dataget)) {
-            $adminAction = 8;
-        } elseif ($text == "قیمت" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 9;
-        } elseif ($user['step'] == "change_price") {
-            $adminAction = 10;
-        } elseif ($text == "یادداشت" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 11;
-        } elseif ($user['step'] == "change_note") {
-            $adminAction = 12;
-        } elseif ($text == "دسته بندی" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 13;
-        } elseif ($user['step'] == "change_categroy") {
-            $adminAction = 14;
-        } elseif ($text == "نام محصول" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 15;
-        } elseif ($user['step'] == "change_name") {
-            $adminAction = 16;
         }
 
         if (!isset($adminAction)) {

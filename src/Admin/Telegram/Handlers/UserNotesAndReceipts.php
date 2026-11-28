@@ -42,33 +42,6 @@ final class UserNotesAndReceipts
         }
 
         switch ($adminAction) {
-        case 1:
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "data_limit_reset", $text);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, " 🗒 یادداشت را برای محصول ارسال کنید.این یادداشت در پیش فاکتور کاربر نشان داده می شود.", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('endstep', $from_id);
-            break;
-        case 2:
-            $userdata = json_decode($user['Processing_value'], true);
-            $randomString = bin2hex(random_bytes(2));
-            $varhide_panel = "{}";
-            if (!isset($userdata['category']))
-                $userdata['category'] = null;
-            $stmt = $pdo->prepare("INSERT IGNORE INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0')");
-            $stmt->bindParam(':name_product', $userdata['name_product']);
-            $stmt->bindParam(':code_product', $randomString);
-            $stmt->bindParam(':price_product', $userdata['price_product']);
-            $stmt->bindParam(':Volume_constraint', $userdata['Volume_constraint']);
-            $stmt->bindParam(':Service_time', $userdata['Service_time']);
-            $stmt->bindParam(':Location', $userdata['Location']);
-            $stmt->bindParam(':agent', $userdata['agent']);
-            $stmt->bindParam(':data_limit_reset', $userdata['data_limit_reset']);
-            $stmt->bindParam(':category', $userdata['category'], PDO::PARAM_STR);
-            $stmt->bindParam(':note', $text, PDO::PARAM_STR);
-            $stmt->bindParam(':hide_panel', $varhide_panel, PDO::PARAM_STR);
-            $stmt->execute();
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['SaveProduct'], $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
         case 3:
             $list_admin = \Faoxima\Core\Database\Db::select("admin", "*", null, null, "fetchAll");
             $keyboardadmin = ['inline_keyboard' => []];
@@ -168,6 +141,17 @@ final class UserNotesAndReceipts
                 return;
             }
 
+            $checkingPanel = $typepay[0] === 'getconfigafterpay'
+                && $Payment_report['Payment_Method'] === 'cart to cart' && $Payment_report['payment_Status'] === 'waiting';
+            if ($checkingPanel) {
+                telegram('answerCallbackQuery', [
+                    'callback_query_id' => $callback_query_id,
+                    'text' => '⏳ در حال بررسی پنل و تکمیل سفارش…',
+                    'cache_time' => 0,
+                    '_rx_curl_timeout' => 2,
+                    '_rx_no_network_retry' => true,
+                ]);
+            }
             $rxConfirmResult = \Faoxima\Payments\Receipts\ReceiptActions::rxReceiptConfirm($order_id, ['actor_id' => $from_id, 'actor_label' => (string) $from_id]);
 
             if (!$rxConfirmResult['ok']) {
@@ -199,6 +183,32 @@ final class UserNotesAndReceipts
                     $rxConfirmAlert = '❌ ذخیره‌سازی تأیید پرداخت با خطا مواجه شد؛ پیش از تلاش دوباره، وضعیت پرداخت را بررسی کنید.';
                 } else {
                     $rxConfirmAlert = '❌ تکمیل عملیات با خطا مواجه شد؛ وضعیت پرداخت را بررسی کنید یا با پشتیبانی تماس بگیرید.';
+                }
+                if ($checkingPanel) {
+                    $fulfillmentReason = explode(':', (string) ($rxConfirmResult['fulfillment_reason'] ?? ''), 2)[0];
+                    $receiptStatus = $rxConfirmResult['report']['payment_Status'] ?? '';
+                    $rxConfirmAlert = match ($fulfillmentReason) {
+                        'buy_panel_read_failed', 'manage_panel_unavailable' => $receiptStatus === 'waiting'
+                            ? '🔴 ارتباط با پنل تأیید نشد. رسید در انتظار تأیید است. بعد از وصل شدن پنل، همین رسید را دوباره تأیید کنید.'
+                            : '🔴 ارتباط با پنل تأیید نشد. وضعیت ساخت اشتراک هنوز در حال بررسی است.',
+                        'panel_not_found' => '⚠️ پنل این سفارش در تنظیمات پیدا نشد. وضعیت پنل را در مدیریت بررسی کنید.',
+                        'buy_panel_exception', 'buy_result_unknown', 'jovad_creation_result_unknown' =>
+                            '⚠️ نتیجهٔ ساخت اشتراک از پنل تأیید نشد. وضعیت همین سفارش در حال بررسی است.',
+                        default => $rxConfirmAlert,
+                    };
+                    $report = [
+                        'chat_id' => $_receipt_chat_id,
+                        'message_thread_id' => $_receipt_thread_id,
+                        'text' => $rxConfirmAlert . "\nکد پیگیری رسید " . $order_id,
+                    ];
+                    if ($_receipt_msg_id > 0) {
+                        $report['reply_parameters'] = json_encode(['message_id' => $_receipt_msg_id, 'allow_sending_without_reply' => true]);
+                    }
+                    \Faoxima\Telegram\Support\Transport::rx_sendTopicReport($report, [
+                        'flow' => 'card_receipt_panel_check',
+                        'order_id' => (string) $order_id,
+                    ]);
+                    return;
                 }
                 telegram('answerCallbackQuery', array(
                     'callback_query_id' => $callback_query_id,

@@ -218,6 +218,13 @@ final class QueuedRenewals
                 static fn (string $panel) => $panel === '' ? null : Db::select('marzban_panel', '*', 'name_panel', $panel, 'select'),
                 static function (array $row, array $details) {
                     $invoice = (string) $row['value'];
+                    if ($row['username'] === 'refund') {
+                        return telegram('sendmessage', [
+                            'chat_id' => (string) $row['id_user'],
+                            'text' => \Faoxima\Telegram\Support\MessageTemplates::get('service_wallet_purchase_closed', ['invoice' => $invoice]),
+                            'parse_mode' => 'HTML', '_rx_no_network_retry' => true,
+                        ], $row['bottype'] ?? null);
+                    }
                     if ($row['username'] === 'report') {
                         return telegram('sendmessage', [
                             'chat_id' => $details['chat'], 'message_thread_id' => $details['topic'] ?: null,

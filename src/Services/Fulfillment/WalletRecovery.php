@@ -16,9 +16,12 @@ final class WalletRecovery
                 (o.type IN ('extra_user', 'extra_time_user', 'extra_not_user', 'wallet_renewal') AND o.status = 'pending')
                 OR (o.type = 'wallet_purchase' AND o.status IN ('applying', 'pending', 'refundable')
                     AND i.Status IN ('processing', 'manual_review'))
-                OR (o.type = 'wallet_purchase_effect' AND o.status IN ('pending', 'sending') AND i.Status = 'active'))
-            AND NOT (JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(o.output) THEN o.output ELSE '{}' END,
+                OR (o.type = 'wallet_purchase_effect' AND o.status IN ('pending', 'sending')
+                    AND ((o.username = 'refund' AND i.Status = 'Unsuccessful')
+                        OR (o.username <> 'refund' AND i.Status = 'active'))))
+            AND (NOT (JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(o.output) THEN o.output ELSE '{}' END,
                 '$.recovery_state')) <=> 'manual_review')
+                OR o.type = 'wallet_purchase')
             ORDER BY o.id LIMIT 12");
         $query->execute([$cursor, date('Y/m/d H:i:s', time() - 300)]);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -45,18 +48,15 @@ final class WalletRecovery
                 $attempt = (int) ($output['recovery_attempts'] ?? 0) + 1;
                 $output['recovery_attempts'] = $attempt;
                 $output['retry_after'] = time() + min(3600, 300 * $attempt);
-                if ($attempt >= 12) {
+                if ($attempt === 12) {
                     $output['recovery_state'] = 'manual_review';
                     error_log('Wallet recovery exhausted for operation row ' . $cursor);
                 }
                 $update = $pdo->prepare('UPDATE service_other SET output = ? WHERE id = ? AND status = ? AND output <=> ?');
                 $update->execute([json_encode($output, JSON_THROW_ON_ERROR), $cursor, $row['status'], $row['output']]);
-                if ($attempt >= 12 && $row['type'] === 'wallet_purchase' && $update->rowCount() === 1) {
-                    \Faoxima\Payments\Fulfillment\Settlement::alertAdmin(
-                        (string) $row['value'],
-                        'بررسی خودکار خرید کیف پول پایان یافت. سفارش باید در پنل و کیف پول تعیین تکلیف شود.',
-                        ['username' => $output['username'] ?? $output['confirmed_username'] ?? '']
-                    );
+                if ($row['type'] === 'wallet_purchase' && empty($output['review_notice_at'])
+                    && ($attempt >= 12 || $row['invoice_status'] === 'manual_review')) {
+                    \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, (string) $row['value']);
                 }
             }
         }

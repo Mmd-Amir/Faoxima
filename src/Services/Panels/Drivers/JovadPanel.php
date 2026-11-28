@@ -1063,10 +1063,13 @@ final class JovadPanel
     if ($list['ok'] !== true) {
         return ['status' => 'error', 'msg' => $list['message'] !== '' ? $list['message'] : $list['code']];
     }
-    foreach ((array) ($list['data']['configs'] ?? []) as $cfg) {
+    $configs = $list['data']['configs'] ?? null;
+    $complete = is_array($configs) && array_is_list($configs) && count($configs) < 100;
+    foreach ((array) $configs as $cfg) {
         if (is_array($cfg) && (string) ($cfg['label'] ?? '') === $label) {
             return ['status' => 'found', 'config' => $cfg];
         }
+        $complete = $complete && is_array($cfg) && is_string($cfg['label'] ?? null);
     }
     $skip = 0;
     while ($skip < 1000) {
@@ -1075,13 +1078,15 @@ final class JovadPanel
             return ['status' => 'error', 'msg' => $finished['message'] !== '' ? $finished['message'] : $finished['code']];
         }
         $rows = (array) ($finished['data']['configs'] ?? []);
+        $complete = $complete && is_array($finished['data']['configs'] ?? null) && array_is_list($rows);
         foreach ($rows as $cfg) {
             if (is_array($cfg) && (string) ($cfg['label'] ?? '') === $label) {
                 return ['status' => 'found', 'config' => $cfg];
             }
+            $complete = $complete && is_array($cfg) && is_string($cfg['label'] ?? null);
         }
         if (empty($finished['data']['hasMore']) || count($rows) === 0) {
-            return ['status' => 'missing'];
+            return ['status' => 'missing', 'verified_missing' => $complete && ($finished['data']['hasMore'] ?? null) === false];
         }
         $skip += 200;
     }
@@ -1191,9 +1196,10 @@ final class JovadPanel
     if ($rowStatus === 'orphan' || $rowStatus === 'deleted') {
         return ['ok' => false, 'reason' => 'missing'];
     }
+    $localInvoice = self::jovadpanelInvoiceId($panel, $username);
     $idInvoice = is_array($row) ? (string) ($row['id_invoice'] ?? '') : '';
     if ($idInvoice === '') {
-        $idInvoice = self::jovadpanelInvoiceId($panel, $username);
+        $idInvoice = $localInvoice;
     }
     $label = is_array($row) && trim((string) ($row['label'] ?? '')) !== ''
         ? (string) $row['label']
@@ -1203,10 +1209,14 @@ final class JovadPanel
         return ['ok' => false, 'reason' => 'error', 'msg' => (string) ($found['msg'] ?? 'panel read failed')];
     }
     if ($found['status'] !== 'found') {
+        $verifiedMissing = ($found['verified_missing'] ?? false) === true && $idInvoice !== ''
+            && $idInvoice === $localInvoice
+            && $label === self::jovadpanelLabelFor($panel, $username, $idInvoice);
         if (in_array($rowStatus, ['creating', 'uncertain'], true)) {
-            return ['ok' => false, 'reason' => 'error', 'msg' => 'creation result is pending reconciliation'];
+            return ['ok' => false, 'reason' => 'error', 'msg' => 'creation result is pending reconciliation',
+                'verified_missing' => $verifiedMissing];
         }
-        return ['ok' => false, 'reason' => 'missing'];
+        return ['ok' => false, 'reason' => 'missing', 'verified_missing' => $verifiedMissing];
     }
     $cfg = $found['config'];
     $remoteId = (string) ($cfg['id'] ?? '');
@@ -1449,10 +1459,11 @@ final class JovadPanel
 {
     $resolved = self::jovadpanelResolve($panel, $username);
     if (empty($resolved['ok'])) {
+        $verifiedMissing = ($resolved['verified_missing'] ?? false) === true ? true : null;
         if (($resolved['reason'] ?? '') === 'error') {
-            return ['status' => 'Unsuccessful', 'msg' => 'panel read failed'];
+            return ['status' => 'Unsuccessful', 'msg' => 'panel read failed', 'verified_missing' => $verifiedMissing];
         }
-        return ['status' => 'Unsuccessful', 'msg' => 'user not found on panel'];
+        return ['status' => 'Unsuccessful', 'msg' => 'user not found on panel', 'verified_missing' => $verifiedMissing];
     }
     $cfg = is_array($resolved['config'] ?? null) ? $resolved['config'] : [];
     $subFallback = (string) ($resolved['row']['sub_url'] ?? '');

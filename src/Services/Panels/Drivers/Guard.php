@@ -669,7 +669,10 @@ final class Guard
         if (empty($items)) {
             return [
                 'status' => false,
-                'msg' => 'User not found'
+                'msg' => 'User not found',
+                'verified_missing' => (int) ($response['status'] ?? 0) === 200
+                    && isset($decoded['data']['items']) && $decoded['data']['items'] === []
+                    && (!isset($decoded['data']['total']) || $decoded['data']['total'] === 0),
             ];
         }
         $decoded['data'] = self::guardNormalizeSubscriptionItems($config, $items[0]);

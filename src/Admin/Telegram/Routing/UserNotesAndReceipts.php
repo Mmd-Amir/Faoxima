@@ -46,11 +46,7 @@ final class UserNotesAndReceipts
             return true;
         }
 
-        if ($user['step'] == "getnote") {
-            $adminAction = 1;
-        } elseif ($user['step'] == "endstep") {
-            $adminAction = 2;
-        } elseif (($text == "👨‍🔧 بخش ادمین" || $datain == "admin_mgr") && $adminrulecheck['rule'] == "administrator") {
+        if (($text == "👨‍🔧 بخش ادمین" || $datain == "admin_mgr") && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 3;
         } elseif ($text == "📁 مدیریت پنل‌ها و سرورها" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 4;

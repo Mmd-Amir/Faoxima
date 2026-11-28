@@ -3,6 +3,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/WebhookAuth.php';
 require_once __DIR__ . '/lib/TelegramTransport.php';
 require_once __DIR__ . '/lib/TelegramEmojiFallback.php';
+require_once __DIR__ . '/src/bootstrap.php';
 
 if (!function_exists('rx_releaseWebhookConnection')) {
     function rx_releaseWebhookConnection()
@@ -3748,8 +3749,6 @@ if (!isset($rx_update_probe['update_id'])) {
 
 
 FaoximaWebhookAuth::enforce((string) ($APIKEY ?? ''));
-
-require_once __DIR__ . '/src/bootstrap.php';
 
 $update = $rx_update_probe;
 $update_id = $update['update_id'] ?? 0;

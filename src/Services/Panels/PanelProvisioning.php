@@ -69,6 +69,8 @@ trait PanelProvisioning
         }
         if (is_array($Output) && !empty($Output['username'])) {
             $Output['renamed_from'] = $requested;
+        } elseif (is_array($Output)) {
+            unset($Output['no_mutation']);
         }
         return $Output;
     }
@@ -82,7 +84,8 @@ trait PanelProvisioning
         if (strlen($usernameC) < 3) {
             return array(
                 "status" => "Unsuccessful",
-                "msg" => "Username must be at least 3 characters long."
+                "msg" => "Username must be at least 3 characters long.",
+                "no_mutation" => true
             );
         }
 
@@ -91,6 +94,7 @@ trait PanelProvisioning
         if ($Get_Data_Panel == false) {
             $Output['status'] = 'Unsuccessful';
             $Output['msg'] = 'Panel Not Found';
+            $Output['no_mutation'] = true;
             return $Output;
         }
         if ($Get_Data_Panel['subvip'] == "onsubvip") {
@@ -270,7 +274,8 @@ trait PanelProvisioning
             if ($serviceResult['status'] === false) {
                 return array(
                     'status' => 'Unsuccessful',
-                    'msg' => $serviceResult['msg']
+                    'msg' => $serviceResult['msg'],
+                    'no_mutation' => true
                 );
             }
             $guardIsTestAccount = ($Get_Data_Product['name_product'] ?? '') === 'usertest';
@@ -524,6 +529,7 @@ trait PanelProvisioning
                 $Output['status'] = 'Unsuccessful';
                 $Output['msg'] = $createResponse['msg'];
                 $Output['http_code'] = $createResponse['http_code'] ?? null;
+                $Output['no_mutation'] = ($createResponse['no_mutation'] ?? false) === true;
             } else {
                 $createdData = $createResponse['data'];
                 $subscriptionUrl = is_array($createdData) ? ($createdData['subscription_url'] ?? '') : '';

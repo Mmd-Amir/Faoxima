@@ -42,6 +42,10 @@ final class ProviderState
         if (($data['status'] ?? '') === 'Unsuccessful') {
             $msg = $data['msg'] ?? '';
             $msg = is_scalar($msg) ? (string) $msg : (string) json_encode($msg, JSON_UNESCAPED_UNICODE);
+            if (is_bool($data['verified_missing'] ?? null)) {
+                return ['ok' => $data['verified_missing'] === true, 'exists' => false,
+                    'verified_missing' => $data['verified_missing'] === true, 'error' => $msg];
+            }
             if (\Faoxima\Services\Fulfillment\Delivery::userMissingMessage($msg)) {
                 return ['ok' => true, 'exists' => false, 'error' => $msg];
             }

@@ -2,6 +2,7 @@
 
 ini_set('error_log', 'error_log');
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../function.php';
 
 
 $kind  = isset($_GET['kind']) ? strtolower((string)$_GET['kind']) : 'success';
@@ -17,7 +18,6 @@ if (isset($usernamebot) && is_string($usernamebot) && trim($usernamebot) !== '')
     $botUsername = ltrim(trim($usernamebot), '@');
 }
 if ($botUsername === '') {
-    @require_once __DIR__ . '/../function.php';
     if (\Faoxima\Core\Database\Db::runtimeReady()) {
         $row = \Faoxima\Core\Database\Db::select('setting', 'usernamebot', null, null, 'select');
         if (is_array($row) && !empty($row['usernamebot'])) {

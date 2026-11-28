@@ -20,6 +20,7 @@ if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $__etag) {
 }
 
 $__qrRootDir = dirname(__DIR__);
+require_once $__qrRootDir . '/src/bootstrap.php';
 if (is_file($__qrRootDir . '/config.php') && is_file($__qrRootDir . '/function.php')) {
     @require_once $__qrRootDir . '/config.php';
     @require_once $__qrRootDir . '/function.php';
@@ -62,8 +63,6 @@ foreach ($autoloadCandidates as $auto) {
         break;
     }
 }
-
-require_once __DIR__ . '/../src/bootstrap.php';
 
 return \Faoxima\Api\Endpoints\Qr::handle(
     bBoost: $bBoost ?? null,

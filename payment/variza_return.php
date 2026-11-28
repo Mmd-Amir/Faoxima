@@ -12,6 +12,7 @@
 
 ini_set('error_log', 'error_log');
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../function.php';
 
 $order = isset($_GET['order']) ? (string) $_GET['order'] : '';
 $order = preg_replace('/[^A-Za-z0-9_\-]/', '', $order);

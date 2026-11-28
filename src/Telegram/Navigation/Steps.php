@@ -67,16 +67,6 @@ final class Steps
         static $map = null;
         if ($map === null) {
             $map = [
-                'get_limit'            => 'product',
-                'get_agent'            => 'product',
-                'get_location'         => 'product',
-                'getcategory'          => 'product',
-                'get_time'             => 'product',
-                'get_price'            => 'product',
-                'gettimereset'         => 'product',
-                'getnote'              => 'product',
-                'endstep'              => 'product',
-
                 'add_name_panel'       => 'panel',
                 'add_link_panel'       => 'panel',
                 'add_username_panel'   => 'panel',
@@ -207,31 +197,6 @@ final class Steps
         global $user, $backadmin, $textbotlang, $json_list_marzban_panel, $keyboardtimereset;
         $step = (string) $step;
         switch ($step) {
-            case 'get_limit':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['AddProductStepOne'], $backadmin, 'HTML');
-                return true;
-            case 'get_agent':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['agent']['setagentproduct'], \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_agentGroupKeyboard(false), 'HTML');
-                return true;
-            case 'get_location':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['Service_location'], $json_list_marzban_panel, 'HTML');
-                return true;
-            case 'getcategory':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 نام دسته بندی خود را ارسال نمایید.", \Faoxima\Telegram\Keyboard\AdminCategoryFunctions::KeyboardCategoryadmin(), 'HTML');
-                return true;
-            case 'get_time':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['GetLimit'], $backadmin, 'HTML');
-                return true;
-            case 'get_price':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['GettIime'], $backadmin, 'HTML');
-                return true;
-            case 'gettimereset':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['GetPrice'], $backadmin, 'HTML');
-                return true;
-            case 'getnote':
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Product']['gettimereset'], $keyboardtimereset, 'HTML');
-                return true;
-
             case 'add_name_panel':
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['addpanelname'], \Faoxima\Services\Panels\PanelSetup::rxAddPanelBackKeyboard(self::rxWizardProcessingType($from_id)), 'HTML');
                 return true;

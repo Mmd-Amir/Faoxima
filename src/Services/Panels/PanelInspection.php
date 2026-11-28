@@ -90,6 +90,9 @@ trait PanelInspection
         }
         if ($Get_Data_Panel['type'] == "marzban") {
             $UsernameData = \Faoxima\Services\Panels\Drivers\Marzban::getuser($username, $Get_Data_Panel['name_panel']);
+            if ((int) ($UsernameData['status'] ?? 0) === 404 && empty($UsernameData['error'])) {
+                return self::missingUserResponse($UsernameData);
+            }
             if (!empty($UsernameData['error'])) {
                 $Output = array(
                     'status' => 'Unsuccessful',
@@ -166,6 +169,9 @@ trait PanelInspection
         } elseif ($Get_Data_Panel['type'] == "pasarguard") {
             $pasarguardUserRaw = \Faoxima\Services\Panels\Drivers\PasarGuard::pasarguardGetUser($username, $Get_Data_Panel['name_panel']);
             $UsernameData = $pasarguardUserRaw;
+            if ((int) ($UsernameData['status'] ?? 0) === 404 && empty($UsernameData['error'])) {
+                return self::missingUserResponse($UsernameData);
+            }
             if (!empty($UsernameData['error'])) {
                 $Output = array(
                     'status' => 'Unsuccessful',
@@ -236,7 +242,8 @@ trait PanelInspection
             if ($subscription['status'] === false) {
                 return array(
                     'status' => 'Unsuccessful',
-                    'msg' => $subscription['msg']
+                    'msg' => $subscription['msg'],
+                    'verified_missing' => $subscription['verified_missing'] ?? null,
                 );
             }
             $subscriptionData = $subscription['data'];
@@ -732,5 +739,16 @@ trait PanelInspection
             );
         }
         return $Output;
+    }
+
+    private static function missingUserResponse(array $response): array
+    {
+        $body = json_decode((string) ($response['body'] ?? ''), true);
+        $detail = $body['detail'] ?? null;
+        return [
+            'status' => 'Unsuccessful',
+            'msg' => is_string($detail) ? $detail : 'Unexpected 404 response from panel',
+            'verified_missing' => is_string($detail) && strcasecmp(trim($detail), 'User not found') === 0,
+        ];
     }
 }

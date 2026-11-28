@@ -77,88 +77,42 @@ final class ProductPage
 
     public static function create(PDO $pdo, array $post, $nameProduct): ?string
     {
-        $randomString = bin2hex(random_bytes(2));
+        $catalog = \Faoxima\Orders\Catalog\ProductCatalog::class;
+        $ipLimit = $catalog::parseInteger($post['ip_limit_product'] ?? '0', 0, $catalog::LIMIT_MAX) ?? 0;
+        $hwidLimit = $catalog::parseInteger($post['hwid_limit_product'] ?? '0', 0, $catalog::LIMIT_MAX) ?? 0;
+        $symbolicUsers = $catalog::parseInteger($post['symbolic_limit_users'] ?? '0', 0, $catalog::LIMIT_MAX) ?? 0;
 
-        $product_count = \Faoxima\Core\Database\Db::select("product", "*", "name_product", $nameProduct, "count");
-        if ($product_count != 0) {
-            return "<script>
-alert('محصول از قبل وجود دارد'); window.location.href='product.php';
-</script>";
+        $draft = [
+            'name'       => (string) $nameProduct,
+            'volume'     => (string) ($post['volume_product'] ?? ''),
+            'duration'   => (string) ($post['time_product'] ?? ''),
+            'price'      => (string) ($post['price_product'] ?? ''),
+            'panels'     => explode(',', (string) ($post['namepanel_csv'] ?? '')),
+            'group'      => (string) ($post['agent_product'] ?? ''),
+            'categories' => array_merge(
+                explode(',', (string) ($post['cetegory_product_csv'] ?? '')),
+                [(string) ($post['cetegory_product_new'] ?? '')]
+            ),
+            'ip'         => $ipLimit,
+            'hwid'       => $hwidLimit,
+            'sym_on'     => !empty($post['symbolic_limit_enabled']) && $symbolicUsers > 0,
+            'sym_users'  => $symbolicUsers,
+            'note'       => (string) ($post['note_product'] ?? ''),
+        ];
+
+        $result = $catalog::save($pdo, $draft);
+        if (!empty($result['ok'])) {
+            return null;
         }
 
-        $hidepanel       = "{}";
-        $priceProduct    = $post['price_product']    ?? '';
-        $volumeProduct   = $post['volume_product']   ?? '';
-        $serviceTime     = $post['time_product']     ?? '';
-        $agentProduct    = $post['agent_product']    ?? '';
-        $agentProduct    = strtolower(trim((string)$agentProduct));
-        if (!in_array($agentProduct, ['f', 'n', 'n2', 'all'], true)) {
-            return "<script>alert('گروه کاربری نامعتبر است'); window.location.href='product.php';</script>";
-        }
-
-        $locationArr = explode(',', (string)($post['namepanel_csv'] ?? ''));
-        $locationArr = array_values(array_unique(array_filter(array_map('trim', $locationArr), function ($v) { return $v !== ''; })));
-        if (in_array('/all', $locationArr, true)) $locationArr = ['/all'];
-        $location = implode(',', $locationArr);
-
-        $categoryArr = explode(',', (string)($post['cetegory_product_csv'] ?? ''));
-        $newCategory = trim((string)($post['cetegory_product_new'] ?? ''));
-        if ($newCategory !== '') $categoryArr[] = $newCategory;
-        $categoryArr = array_values(array_unique(array_filter(array_map('trim', $categoryArr), function ($v) { return $v !== ''; })));
-        $category = implode(',', $categoryArr);
-        foreach ($categoryArr as $catValue) {
-            $catCheck = $pdo->prepare("SELECT COUNT(*) FROM category WHERE remark = :r");
-            $catCheck->execute([':r' => $catValue]);
-            if ((int)$catCheck->fetchColumn() === 0) {
-                $pdo->prepare("INSERT IGNORE INTO category (remark) VALUES (:r)")->execute([':r' => $catValue]);
+        $message = (string) $result['message'];
+        foreach ((array) $result['errors'] as $error) {
+            if (($error['code'] ?? '') === 'duplicate') {
+                $message = 'محصول از قبل وجود دارد';
+                break;
             }
         }
-        $note            = $post['note_product']     ?? '';
-        $dataLimitReset  = 'no_reset';
-
-        $ipLimitRaw = trim((string)($post['ip_limit_product'] ?? '0'));
-        if ($ipLimitRaw === '' || !ctype_digit($ipLimitRaw) || (int)$ipLimitRaw > 50) {
-            $ipLimit = '0';
-        } else {
-            $ipLimit = (string)(int)$ipLimitRaw;
-        }
-
-        $hwidLimitRaw = trim((string)($post['hwid_limit_product'] ?? '0'));
-        if ($hwidLimitRaw === '' || !ctype_digit($hwidLimitRaw) || (int)$hwidLimitRaw > 50) {
-            $hwidLimit = '0';
-        } else {
-            $hwidLimit = (string)(int)$hwidLimitRaw;
-        }
-
-        $symbolicLimitEnabled = !empty($post['symbolic_limit_enabled']) ? '1' : '0';
-        $symbolicLimitUsersRaw = trim((string)($post['symbolic_limit_users'] ?? '0'));
-        if ($symbolicLimitUsersRaw === '' || !ctype_digit($symbolicLimitUsersRaw) || (int)$symbolicLimitUsersRaw > 50) {
-            $symbolicLimitUsers = '0';
-        } else {
-            $symbolicLimitUsers = (string)(int)$symbolicLimitUsersRaw;
-        }
-        if ($symbolicLimitEnabled === '1' && (int)$symbolicLimitUsers <= 0) {
-            $symbolicLimitEnabled = '0';
-        }
-
-        $stmt = $pdo->prepare("INSERT IGNORE INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,ip_limit,hwid_limit,symbolic_limit_enabled,symbolic_limit_users) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:ip_limit,:hwid_limit,:symbolic_limit_enabled,:symbolic_limit_users)");
-        $stmt->bindParam(':name_product',     $nameProduct, PDO::PARAM_STR);
-        $stmt->bindParam(':code_product',     $randomString);
-        $stmt->bindParam(':price_product',    $priceProduct, PDO::PARAM_STR);
-        $stmt->bindParam(':Volume_constraint',$volumeProduct, PDO::PARAM_STR);
-        $stmt->bindParam(':Service_time',     $serviceTime, PDO::PARAM_STR);
-        $stmt->bindParam(':Location',         $location, PDO::PARAM_STR);
-        $stmt->bindParam(':agent',            $agentProduct, PDO::PARAM_STR);
-        $stmt->bindParam(':data_limit_reset', $dataLimitReset);
-        $stmt->bindParam(':category',         $category, PDO::PARAM_STR);
-        $stmt->bindParam(':note',             $note, PDO::PARAM_STR);
-        $stmt->bindParam(':hide_panel',       $hidepanel);
-        $stmt->bindParam(':ip_limit',         $ipLimit, PDO::PARAM_STR);
-        $stmt->bindParam(':hwid_limit',       $hwidLimit, PDO::PARAM_STR);
-        $stmt->bindParam(':symbolic_limit_enabled', $symbolicLimitEnabled, PDO::PARAM_STR);
-        $stmt->bindParam(':symbolic_limit_users',   $symbolicLimitUsers, PDO::PARAM_STR);
-        $stmt->execute();
-
-        return null;
+        $encoded = json_encode($message, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        return "<script>alert(" . $encoded . "); window.location.href='product.php';</script>";
     }
 }

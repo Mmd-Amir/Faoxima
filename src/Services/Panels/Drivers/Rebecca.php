@@ -338,11 +338,11 @@ final class Rebecca
 {
     $config = self::getRebeccaPanelConfig($namePanel);
     if ($config['status'] === false) {
-        return $config;
+        return $config + ['no_mutation' => true];
     }
     $serviceResult = self::rebeccaResolveServiceId($namePanel, $serviceValue);
     if ($serviceResult['status'] === false) {
-        return $serviceResult;
+        return $serviceResult + ['no_mutation' => true];
     }
     $payload = [
         "username" => $username,

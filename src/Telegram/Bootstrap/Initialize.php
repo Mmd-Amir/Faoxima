@@ -85,6 +85,10 @@ final class Initialize
         if (intval($from_id) == 0)
             return;
 
+        if (\Faoxima\Admin\Telegram\WalletPurchaseReview::handle($update, $setting, $ManagePanel)) {
+            return;
+        }
+
         if (isset($update['message']['successful_payment']) && method_exists(\Faoxima\Payments\Gateways\Tronado\Runtime::class, 'rxStarsHandleSuccessfulPayment') && \Faoxima\Payments\Gateways\Tronado\Runtime::rxStarsHandleSuccessfulPayment($update)) {
             return;
         }

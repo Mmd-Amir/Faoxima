@@ -386,10 +386,7 @@ final class ConfirmPurchase
                 if (empty($provision['claim_unavailable'])) {
                     \Faoxima\Services\Fulfillment\Purchase::finishWalletInvoice($pdo, (string) $from_id, (string) $randomString, 'manual_review');
                 }
-                if (is_callable([\Faoxima\Payments\Fulfillment\Settlement::class, 'alertAdmin'])) {
-                    $reviewKey = ($marzban_list_get['type'] ?? '') === 'jovadpanel' ? 'jovad:' : 'wallet_purchase:';
-                    \Faoxima\Payments\Fulfillment\Settlement::alertAdmin($reviewKey . $randomString, 'نتیجه ساخت اشتراک کیف پول نامشخص است؛ پیش از ساخت مجدد، سرویس و تسویه بررسی شود.', ['username' => $username_ac, 'panel' => $marzban_list_get['name_panel'], 'invoice' => $randomString]);
-                }
+                \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, (string) $randomString);
                 rxEndProgressMessage($from_id, $rxProgress);
                 self::sendWalletPurchaseStatus((string) $from_id, (string) $randomString, 'service_wallet_purchase_pending', $keyboard);
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
@@ -400,6 +397,9 @@ final class ConfirmPurchase
                     $pdo, (string) $from_id, (string) $randomString,
                     $purchaseAmount, $discountCode, 'بازگشت وجه به دلیل خطای ساخت سرویس'
                 );
+                if ($refund === 'failed') {
+                    \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, (string) $randomString);
+                }
                 $dataoutput['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($dataoutput['msg'] ?? null, $dataoutput['detail'] ?? null);
                 rxEndProgressMessage($from_id, $rxProgress);
                 self::sendWalletPurchaseStatus(
@@ -605,6 +605,9 @@ $textonebuy
                 ? 'service_wallet_purchase_closed' : 'service_wallet_purchase_recorded',
             default => 'service_wallet_purchase_recorded',
         };
+        if ($message === 'service_wallet_purchase_pending' && is_array($order)) {
+            \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, $invoice);
+        }
         self::sendWalletPurchaseStatus($user, $invoice, $message, $keyboard);
     }
 
