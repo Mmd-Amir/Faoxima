@@ -79,25 +79,45 @@ final class BotRuntime
         }
     }
 
-    public static function tetraminatorBotGuard($userId): bool
+    public static function tetraminatorBotGuard($userId, ?int $retryMessageId = null): bool
     {
         global $pdo, $setting;
+        $orderId = '';
+        $keyboard = json_encode(['inline_keyboard' => [[
+            rx_payment_button('tetraminator', 'check_status', [
+                'text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_check_status'),
+                'callback_data' => 'tm_check_active',
+            ]),
+        ]]], JSON_UNESCAPED_UNICODE);
+
         if (!\Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::holdUserLock($pdo, $userId, 5)) {
-            sendmessage($userId, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_processing'), null, 'HTML');
-            return false;
+            $notice = \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_processing');
+        } else {
+            $blocking = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::resolveBlockingInvoice($pdo, $setting, $userId);
+            if ($blocking === null) {
+                if ($retryMessageId !== null) {
+                    Editmessagetext($userId, $retryMessageId, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_active_invoice_cleared'), json_encode(['inline_keyboard' => []]), 'HTML');
+                }
+                return true;
+            }
+
+            $orderId = (string) ($blocking['report']['id_order'] ?? '');
+            if ($orderId === '') {
+                $notice = \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_active_invoice_lookup_failed');
+            } else {
+                $notice = \Faoxima\Telegram\Support\MessageTemplates::get(!empty($blocking['ambiguous']) ? 'payment_tetraminator_active_invoice_unverifiable' : 'payment_tetraminator_active_invoice_blocked');
+                $view = self::tetraminatorBotPaymentView($blocking['report']);
+                $notice .= "\n\n" . $view['text'];
+                $keyboard = $view['keyboard'];
+            }
         }
-        $blocking = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::resolveBlockingInvoice($pdo, $setting, $userId);
-        if ($blocking === null) {
-            return true;
+
+        $response = $retryMessageId === null
+            ? sendmessage($userId, $notice, $keyboard, 'HTML')
+            : Editmessagetext($userId, $retryMessageId, $notice, $keyboard, 'HTML');
+        if ($orderId !== '') {
+            \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($response, $orderId);
         }
-        $notice = \Faoxima\Telegram\Support\MessageTemplates::get(!empty($blocking['ambiguous']) ? 'payment_tetraminator_active_invoice_unverifiable' : 'payment_tetraminator_active_invoice_blocked');
-        if (!empty($blocking['lookup_failed']) || empty($blocking['report']['id_order'])) {
-            sendmessage($userId, $notice, null, 'HTML');
-            return false;
-        }
-        $view = self::tetraminatorBotPaymentView($blocking['report']);
-        $messageId = sendmessage($userId, $notice . "\n\n" . $view['text'], $view['keyboard'], 'HTML');
-        \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($messageId, (string) $blocking['report']['id_order']);
         return false;
     }
 

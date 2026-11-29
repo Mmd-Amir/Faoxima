@@ -116,7 +116,7 @@ final class PaymentFollowup
                 ]], JSON_UNESCAPED_UNICODE);
                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_cancel_confirm'), $tetraminatorCancelKeyboard, 'HTML');
             } elseif ($tetraminatorActionMatch[1] === 'abandon') {
-                $tetraminatorCancelled = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::cancelLocally($pdo, $tetraminatorOrder, $from_id);
+                $tetraminatorCancelled = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::cancelLocally($pdo, $tetraminatorOrder, $from_id, allowGatewayOutage: true);
                 if (empty($tetraminatorCancelled['ok'])) {
                     \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id, (string) $tetraminatorCancelled['message'], true);
                     return;
@@ -148,6 +148,10 @@ final class PaymentFollowup
                 sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_choose_new_method'), $step_payment, 'HTML');
             }
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
+            break;
+        case 'tetraminator_check_active':
+            \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
+            \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotGuard($from_id, (int) $message_id);
             break;
         case 'tetraminator_view':
             preg_match('/^tm_view_([A-Za-z0-9_\-]{1,64})$/', (string) $datain, $tetraminatorViewMatch);

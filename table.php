@@ -3655,6 +3655,7 @@ try {
     rxSafeAddColumn($connect, "Payment_report", "tronado_review_reason", "VARCHAR(255) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tronado_paid_toman", "BIGINT NULL");
     rxSafeAddColumn($connect, "Payment_report", "stars_amount", "INT NULL");
+    rxSafeAddColumn($connect, "Payment_report", "stars_invoice_url", "VARCHAR(500) NULL");
     $connect->query("CREATE TABLE IF NOT EXISTS tronado_dispute_event (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         dispute_id BIGINT NOT NULL,

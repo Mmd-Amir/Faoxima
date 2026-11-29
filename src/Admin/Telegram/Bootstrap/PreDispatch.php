@@ -82,6 +82,10 @@ final class PreDispatch
             return;
         }
 
+        if (\Faoxima\Admin\Telegram\CodeManager::handleUpdate($from_id, $datain ?? '', $text ?? '', $user, ($adminrulecheck['rule'] ?? '') === "administrator")) {
+            return;
+        }
+
         if ((isset($datain) && is_string($datain) && ($datain === 'admin_readiness' || strpos($datain, 'srd_') === 0))
             || (is_string($text) && trim($text) === "🚦 آمادگی فروش")) {
             if (\Faoxima\Admin\Telegram\SalesReadinessView::rx_sr_handle_admin_update()) {

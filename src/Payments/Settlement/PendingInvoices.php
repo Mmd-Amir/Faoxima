@@ -217,16 +217,15 @@ final class PendingInvoices
         }
     }
 
-    public static function findPendingGatewayInvoice($userId, $paymentMethod)
+    public static function findPendingGatewayInvoice($userId, $paymentMethod): ?array
     {
         global $pdo;
         if (!($pdo instanceof PDO)) {
-            return null;
+            throw new PendingInvoiceLookupFailed('Payment database is unavailable.');
         }
 
-        self::rx_purge_stale_gateway_invoices($userId, $paymentMethod);
-
         try {
+            self::rx_purge_stale_gateway_invoices($userId, $paymentMethod);
             $stmt = $pdo->prepare(
                 "SELECT id_order, Payment_Method, payment_Status, price, time
                    FROM Payment_report
@@ -239,7 +238,7 @@ final class PendingInvoices
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             error_log('[findPendingGatewayInvoice] query failed: ' . $e->getMessage());
-            return null;
+            throw new PendingInvoiceLookupFailed('Pending gateway invoice lookup failed.', 0, $e);
         }
 
         return is_array($row) ? $row : null;
@@ -258,7 +257,7 @@ final class PendingInvoices
 
         try {
             $report = $pdo->prepare(
-                "SELECT id_order, Payment_Method, payment_Status, atlaspay_order_id
+                "SELECT id_order, Payment_Method, payment_Status, atlaspay_order_id, atlaspay_gateway_mode, tonpay_gateway_mode
                    FROM Payment_report
                   WHERE id_order = :o
                     AND id_user = :u
@@ -276,20 +275,14 @@ final class PendingInvoices
             return false;
         }
 
-        if ($paymentMethod === 'tonpay' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport')) {
-            $customReport = \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomFetchReport($orderId);
-            if ($customReport !== null) {
-                $customResult = \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomCancel($orderId, (string) $userId);
-                return !empty($customResult['ok']);
-            }
+        if ($paymentMethod === 'tonpay' && ($row['tonpay_gateway_mode'] ?? null) === 'custom') {
+            $customResult = \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomCancel($orderId, (string) $userId);
+            return !empty($customResult['ok']);
         }
 
-        if ($paymentMethod === 'atlaspay' && method_exists(\Faoxima\Payments\Gateways\Atlaspay\BotRuntime::class, 'atlaspayCustomFetchReport')) {
-            $customReport = \Faoxima\Payments\Gateways\Atlaspay\BotRuntime::atlaspayCustomFetchReport($orderId);
-            if ($customReport !== null) {
-                $customResult = \Faoxima\Payments\Gateways\Atlaspay\BotRuntime::atlaspayCustomCancel($orderId, (string) $userId);
-                return !empty($customResult['ok']);
-            }
+        if ($paymentMethod === 'atlaspay' && ($row['atlaspay_gateway_mode'] ?? null) === 'custom') {
+            $customResult = \Faoxima\Payments\Gateways\Atlaspay\BotRuntime::atlaspayCustomCancel($orderId, (string) $userId);
+            return !empty($customResult['ok']);
         }
 
         if ($paymentMethod === 'atlaspay' && is_callable([\Faoxima\Payments\Gateways\Atlaspay\Client::class, 'cancelOrder'])) {

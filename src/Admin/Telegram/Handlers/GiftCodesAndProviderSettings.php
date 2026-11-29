@@ -5,7 +5,7 @@ namespace Faoxima\Admin\Telegram\Handlers;
 use PDO;
 
 /**
- * Handler stage. Inherited by value: $CartManage, $MethodUsername, $MethodUsernameRemna, $_clpg_m, $adminAction, $adminExecution, $adminrulecheck, $backadmin, $from_id, $getNameCustomKb, $keyboardadmin, $keyboardprotocollist, $optionJovad, $optionMarzban, $pdo, $protocoldata, $shopkeyboard, $textbotlang, $update, $user.
+ * Handler stage. Inherited by value: $CartManage, $MethodUsername, $MethodUsernameRemna, $_clpg_m, $adminAction, $adminExecution, $adminrulecheck, $backadmin, $from_id, $getNameCustomKb, $keyboardadmin, $keyboardprotocollist, $optionJovad, $optionMarzban, $pdo, $protocoldata, $textbotlang, $update, $user.
  * Inherited or exported by reference: $status, $stmt, $text.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -28,7 +28,6 @@ final class GiftCodesAndProviderSettings
         $optionMarzban,
         $pdo,
         $protocoldata,
-        $shopkeyboard,
         &$status,
         &$stmt,
         &$text,
@@ -41,30 +40,6 @@ final class GiftCodesAndProviderSettings
         }
 
         switch ($adminAction) {
-        case 1:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 2:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 3:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 4:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 5:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 6:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
         case 7:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Protocol']['RemoveProtocol'], $keyboardprotocollist, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('removeprotocol', $from_id);

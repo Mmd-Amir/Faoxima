@@ -3,15 +3,14 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $CartManage, $SellDiscount, $adminExecution, $adminrulecheck, $affiliates, $backadmin, $callback_query_id, $datain, $datatextbot, $from_id, $json_list_marzban_panel, $json_list_product_list_admin, $keyboardadmin, $message_id, $optionMarzban, $paymentreports, $pdo, $photo, $photoid, $setting, $shopkeyboard, $text, $text_inline, $textbotlang, $update, $user, $username, $usernamebot.
- * Inherited or exported by reference: $adminAction, $adminRouteMatched, $code_product, $dataget, $datagetr, $panel, $product, $stmt, $textcart, $values.
+ * Handler stage. Inherited by value: $CartManage, $adminExecution, $adminrulecheck, $affiliates, $backadmin, $callback_query_id, $datain, $datatextbot, $from_id, $keyboardadmin, $message_id, $optionMarzban, $paymentreports, $pdo, $photo, $photoid, $setting, $text, $text_inline, $textbotlang, $update, $user, $username, $usernamebot.
+ * Inherited or exported by reference: $adminAction, $adminRouteMatched, $datagetr, $panel, $textcart.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class DiscountsAndReferralConfiguration
 {
     public static function handle(
         $CartManage,
-        $SellDiscount,
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
@@ -19,14 +18,10 @@ final class DiscountsAndReferralConfiguration
         $affiliates,
         $backadmin,
         $callback_query_id,
-        &$code_product,
-        &$dataget,
         &$datagetr,
         $datain,
         $datatextbot,
         $from_id,
-        $json_list_marzban_panel,
-        $json_list_product_list_admin,
         $keyboardadmin,
         $message_id,
         $optionMarzban,
@@ -35,10 +30,7 @@ final class DiscountsAndReferralConfiguration
         $pdo,
         $photo,
         $photoid,
-        &$product,
         $setting,
-        $shopkeyboard,
-        &$stmt,
         $text,
         $text_inline,
         $textbotlang,
@@ -46,8 +38,7 @@ final class DiscountsAndReferralConfiguration
         $update,
         $user,
         $username,
-        $usernamebot,
-        &$values
+        $usernamebot
     ) {
         if (!isset($adminExecution) || !$adminExecution instanceof \Faoxima\Admin\Security\TelegramAccess) {
             return;
@@ -58,18 +49,10 @@ final class DiscountsAndReferralConfiguration
             return true;
         }
 
-        if (preg_match('/discounttype_(\w+)/', $datain, $dataget)) {
+        if ($user['step'] == \Faoxima\Admin\Telegram\CodeManager::STEP && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 1;
-        } elseif ($user['step'] == "getuseuser") {
+        } elseif (in_array($user['step'], \Faoxima\Admin\Telegram\CodeManager::LEGACY_STEPS, true) && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 2;
-        } elseif ($user['step'] == "getlocdiscount") {
-            $adminAction = 3;
-        } elseif ($user['step'] == "getproductdiscount") {
-            $adminAction = 4;
-        } elseif ($text == "❌ حذف کد تخفیف" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 5;
-        } elseif ($user['step'] == "remove-Discountsell") {
-            $adminAction = 6;
         } elseif ($text == "/end") {
             $adminAction = 7;
         } elseif ($text == "🧮 تنظیم درصد زیرمجموعه" && $adminrulecheck['rule'] == "administrator") {
@@ -113,19 +96,14 @@ final class DiscountsAndReferralConfiguration
 
         return \Faoxima\Admin\Telegram\Handlers\DiscountsAndReferralConfiguration::handle(
             CartManage: $CartManage ?? null,
-            SellDiscount: $SellDiscount ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
             affiliates: $affiliates ?? null,
             backadmin: $backadmin ?? null,
             callback_query_id: $callback_query_id ?? null,
-            code_product: $code_product,
-            dataget: $dataget ?? null,
             datagetr: $datagetr ?? null,
             datatextbot: $datatextbot ?? null,
             from_id: $from_id ?? null,
-            json_list_marzban_panel: $json_list_marzban_panel ?? null,
-            json_list_product_list_admin: $json_list_product_list_admin ?? null,
             keyboardadmin: $keyboardadmin ?? null,
             message_id: $message_id ?? null,
             optionMarzban: $optionMarzban ?? null,
@@ -134,10 +112,7 @@ final class DiscountsAndReferralConfiguration
             pdo: $pdo ?? null,
             photo: $photo ?? null,
             photoid: $photoid ?? null,
-            product: $product,
             setting: $setting ?? null,
-            shopkeyboard: $shopkeyboard ?? null,
-            stmt: $stmt,
             text: $text ?? null,
             text_inline: $text_inline ?? null,
             textbotlang: $textbotlang ?? null,
@@ -145,8 +120,7 @@ final class DiscountsAndReferralConfiguration
             update: $update ?? null,
             user: $user ?? null,
             username: $username ?? null,
-            usernamebot: $usernamebot ?? null,
-            values: $values
+            usernamebot: $usernamebot ?? null
         );
     }
 }

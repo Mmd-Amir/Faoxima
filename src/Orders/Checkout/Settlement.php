@@ -2,6 +2,7 @@
 
 namespace Faoxima\Orders\Checkout;
 
+use Faoxima\Orders\Discounts\SellDiscounts;
 use PDO;
 use Throwable;
 use RuntimeException;
@@ -49,15 +50,18 @@ final class Settlement
         return $row === false ? null : $row;
     }
 
-    public static function resolveWalletShortfall(PDO $pdo, array $ck, string $orderId, string $userId, int $paid, int $now): array
+    private static function resolveAsWalletCredit(PDO $pdo, array $ck, string $orderId, string $userId, int $paid, int $now, string $code, string $description): array
     {
-        \Faoxima\Wallet\Balance\Balances::incrementLocked($pdo, $userId, $paid);
+        Checkout::releasePurchaseDiscount($pdo, $ck);
+        if (\Faoxima\Wallet\Balance\Balances::incrementLocked($pdo, $userId, $paid)->rowCount() !== 1) {
+            throw new RuntimeException('checkout_credit_wallet_missing');
+        }
         $after = $pdo->prepare("SELECT Balance FROM user WHERE id = ?");
         $after->execute([$userId]);
         $balanceAfter = (int) $after->fetchColumn();
         $pdo->prepare(
             "INSERT INTO wallet_ledger (id_user, direction, amount, balance_after, category, description, id_order, ref_table, ref_id, fulfillment_key) VALUES (?, 'credit', ?, ?, 'checkout_credit', ?, ?, 'checkout_order', ?, ?)"
-        )->execute([$userId, $paid, $balanceAfter, 'اعتبار پرداخت تأییدشده - موجودی کیف پول برای تکمیل خرید کافی نبود', $orderId, (string) $ck['checkout_id'], 'ckcredit:' . $orderId]);
+        )->execute([$userId, $paid, $balanceAfter, $description, $orderId, (string) $ck['checkout_id'], 'ckcredit:' . $orderId]);
         $pdo->prepare(
             "UPDATE checkout_order SET status = 'resolved_credit', resolution = 'wallet_credit', wallet_state = 'none', settle_order_id = ?, payment_order_id = ?, fulfillment_state = 'credited', updated_at = ? WHERE checkout_id = ?"
         )->execute([$orderId, $orderId, $now, $ck['checkout_id']]);
@@ -70,7 +74,7 @@ final class Settlement
             throw new RuntimeException('checkout_credit_finalize_failed');
         }
         $ck['status'] = 'resolved_credit';
-        return ['action' => 'resolved_credit', 'checkout' => $ck, 'code' => 'wallet_insufficient', 'credited' => $paid];
+        return ['action' => 'resolved_credit', 'checkout' => $ck, 'code' => $code, 'credited' => $paid];
     }
 
     public static function gateFulfillment($runtimePdo, array $report, string $token): array
@@ -133,6 +137,19 @@ final class Settlement
                 if ($paid + 1 < (int) $ck['external_amount']) {
                     return $deny('amount_mismatch');
                 }
+                $discountCode = Checkout::purchaseDiscountCode($pdo, $ck);
+                if ($discountCode !== '') {
+                    $reserved = SellDiscounts::discountMarkUsedAtomic($pdo, $discountCode, $userId, 'sell', Checkout::purchaseDiscountReference($ck), true);
+                    if (empty($reserved['ok'])) {
+                        if (in_array($reserved['reason'], ['db_error', 'db_unavailable'], true)) {
+                            throw new RuntimeException('checkout_discount_reservation_failed');
+                        }
+                        if ($paid <= 0) {
+                            return $deny('amount_mismatch');
+                        }
+                        return self::resolveAsWalletCredit($pdo, $ck, $orderId, $userId, $paid, $now, 'discount_unavailable', 'بازگشت مبلغ پرداختی به دلیل عدم اعتبار یا اتمام ظرفیت کد تخفیف');
+                    }
+                }
                 if ($wallet > 0) {
                     $lockStmt = $pdo->prepare("SELECT Balance FROM user WHERE id = ? FOR UPDATE");
                     $lockStmt->execute([$userId]);
@@ -144,7 +161,7 @@ final class Settlement
                         if ($paid <= 0) {
                             return $deny('amount_mismatch');
                         }
-                        return self::resolveWalletShortfall($pdo, $ck, $orderId, $userId, $paid, $now);
+                        return self::resolveAsWalletCredit($pdo, $ck, $orderId, $userId, $paid, $now, 'wallet_insufficient', 'اعتبار پرداخت تأییدشده - موجودی کیف پول برای تکمیل خرید کافی نبود');
                     }
                     $pdo->prepare("UPDATE user SET Balance = Balance - ? WHERE id = ? AND Balance >= ?")->execute([$wallet, $userId, $wallet]);
                     $after = $pdo->prepare("SELECT Balance FROM user WHERE id = ?");
@@ -216,6 +233,7 @@ final class Settlement
                 }
                 $pdo->prepare("UPDATE checkout_order SET status = ?, fulfillment_state = ?, updated_at = ? WHERE checkout_id = ?")
                     ->execute([$newStatus, $reason, time(), $ck['checkout_id']]);
+                Checkout::releasePurchaseDiscount($pdo, $ck);
                 return 'released';
             });
         } catch (Throwable $e) {
@@ -254,6 +272,7 @@ final class Settlement
                 if ($ck === false || in_array((string) $ck['status'], ['completed', 'resolved_credit', 'failed'], true)) {
                     return 'noop';
                 }
+                Checkout::releasePurchaseDiscount($pdo, $ck);
                 $wallet = (int) $ck['wallet_amount'];
                 $restored = false;
                 if ((string) $ck['wallet_state'] === 'debited' && $wallet > 0) {

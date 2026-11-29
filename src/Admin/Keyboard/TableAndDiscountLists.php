@@ -69,42 +69,10 @@ final class TableAndDiscountLists
                     ['text' => $button[0]]
                 ];
             }
-            // Back row appended last so it renders at the bottom of the product
-            // picker. Same fix as the gift-code/discount-code delete lists below.
             $list_product['keyboard'][] = [
                 ['text' => $textbotlang['Admin']['backadmin']],
             ];
             $json_list_product_list_admin = json_encode($list_product);
-        }
-
-        $stmt = $pdo->prepare("SHOW TABLES LIKE 'Discount'");
-        $stmt->execute();
-        $result = $stmt->fetchAll();
-        $table_exists = count($result) > 0;
-        if ($table_exists) {
-            $Discount = [];
-            $stmt = $pdo->prepare("SELECT * FROM Discount");
-            $stmt->execute();
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $Discount[] = [$row['code']];
-            }
-            $list_Discount = [
-                'keyboard' => [],
-                'resize_keyboard' => true,
-            ];
-            foreach ($Discount as $button) {
-                $list_Discount['keyboard'][] = [
-                    ['text' => $button[0]]
-                ];
-            }
-            // Back row goes LAST so it renders at the bottom of the reply keyboard
-            // (matches the convention used by $list_Inbound below + every static
-            // admin keyboard). Previously this was inserted before the foreach loop
-            // which forced the back row to the top of the gift-code delete list.
-            $list_Discount['keyboard'][] = [
-                ['text' => $textbotlang['Admin']['backadmin']],
-            ];
-            $json_list_Discount_list_admin = json_encode($list_Discount);
         }
 
         $stmt = $pdo->prepare("SHOW TABLES LIKE 'Inbound'");
@@ -136,36 +104,6 @@ final class TableAndDiscountLists
                 ['text' => $textbotlang['Admin']['backadmin']],
             ];
             $json_list_Inbound_list_admin = json_encode($list_Inbound);
-        }
-
-        $stmt = $pdo->prepare("SHOW TABLES LIKE 'DiscountSell'");
-        $stmt->execute();
-        $result = $stmt->fetchAll();
-        $table_exists = count($result) > 0;
-        if ($table_exists) {
-            $DiscountSell = [];
-            $stmt = $pdo->prepare("SELECT * FROM DiscountSell");
-            $stmt->execute();
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $DiscountSell[] = [$row['codeDiscount']];
-            }
-            $list_Discountsell = [
-                'keyboard' => [],
-                'resize_keyboard' => true,
-            ];
-            foreach ($DiscountSell as $button) {
-                $list_Discountsell['keyboard'][] = [
-                    ['text' => $button[0]]
-                ];
-            }
-            // Back row appended last so it renders at the bottom (same fix as the
-            // gift-code list above — the original code prepended this row before
-            // the foreach loop, forcing it to the top of the discount-code delete
-            // keyboard).
-            $list_Discountsell['keyboard'][] = [
-                ['text' => $textbotlang['Admin']['backadmin']],
-            ];
-            $json_list_Discount_list_admin_sell = json_encode($list_Discountsell);
         }
 
         return 1;

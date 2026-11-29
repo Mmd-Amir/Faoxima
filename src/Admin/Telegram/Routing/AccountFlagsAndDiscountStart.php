@@ -3,8 +3,8 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $ManagePanel, $_toggle_notice, $adminExecution, $adminrulecheck, $backadmin, $connect, $datain, $from_id, $keyboard, $keyboardadmin, $message_id, $setting, $shopkeyboard, $text_inline, $textbotlang, $user.
- * Inherited or exported by reference: $Response, $adminAction, $adminRouteMatched, $dataget, $info_product, $text, $username.
+ * Handler stage. Inherited by value: $ManagePanel, $_toggle_notice, $adminExecution, $connect, $datain, $from_id, $keyboard, $keyboardadmin, $message_id, $setting, $text_inline, $textbotlang.
+ * Inherited or exported by reference: $Response, $adminAction, $adminRouteMatched, $dataget, $info_product, $username.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class AccountFlagsAndDiscountStart
@@ -16,8 +16,6 @@ final class AccountFlagsAndDiscountStart
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
-        $adminrulecheck,
-        $backadmin,
         $connect,
         &$dataget,
         $datain,
@@ -27,11 +25,8 @@ final class AccountFlagsAndDiscountStart
         $keyboardadmin,
         $message_id,
         $setting,
-        $shopkeyboard,
-        &$text,
         $text_inline,
         $textbotlang,
-        $user,
         &$username
     ) {
         if (!isset($adminExecution) || !$adminExecution instanceof \Faoxima\Admin\Security\TelegramAccess) {
@@ -61,20 +56,6 @@ final class AccountFlagsAndDiscountStart
             $adminAction = 8;
         } elseif (preg_match('/removeserviceandback-(\w+)/', $datain, $dataget)) {
             $adminAction = 9;
-        } elseif ($text == "🎁 ساخت کد تخفیف" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 10;
-        } elseif ($user['step'] == "get_codesell") {
-            $adminAction = 11;
-        } elseif ($user['step'] == "get_price_codesell") {
-            $adminAction = 12;
-        } elseif ($user['step'] == "getlimitcode") {
-            $adminAction = 13;
-        } elseif ($user['step'] == "gettypecodeagent") {
-            $adminAction = 14;
-        } elseif ($user['step'] == "gettimediscount") {
-            $adminAction = 15;
-        } elseif (preg_match('/discountlimitbuy_(\w+)/', $datain, $dataget)) {
-            $adminAction = 16;
         }
 
         if (!isset($adminAction)) {
@@ -88,7 +69,6 @@ final class AccountFlagsAndDiscountStart
             _toggle_notice: $_toggle_notice ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
-            backadmin: $backadmin ?? null,
             connect: $connect ?? null,
             dataget: $dataget ?? null,
             from_id: $from_id ?? null,
@@ -97,8 +77,6 @@ final class AccountFlagsAndDiscountStart
             keyboardadmin: $keyboardadmin ?? null,
             message_id: $message_id ?? null,
             setting: $setting ?? null,
-            shopkeyboard: $shopkeyboard ?? null,
-            text: $text,
             text_inline: $text_inline ?? null,
             textbotlang: $textbotlang ?? null,
             username: $username

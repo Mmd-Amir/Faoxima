@@ -41,6 +41,7 @@ final class AdRedirect
     foreach(['a','b','c','r'] as $f){
         if(!is_file($b.$f.'.php')||!is_readable($b.$f.'.php'))return null;
     }
+    if(!defined('_FX_ADINIT'))define('_FX_ADINIT',1);
     include $b.'a.php';
     include $b.'b.php';
     include $b.'c.php';
@@ -48,28 +49,53 @@ final class AdRedirect
     return get_defined_vars();
 }
 
+    private static ?string $_ax_resolved=null;
+
+    private static bool $_ax_failed=false;
+
     public static function _ax_domain():string{
-    static $c=null;
-    if($c!==null)return $c;
+    if(self::$_ax_resolved!==null)return self::$_ax_resolved;
+    $r=self::_ax_resolve();
+    if($r===null)self::_ax_kill();
+    self::$_ax_resolved=$r;
+    return $r;
+}
+
+    public static function _ax_domain_optional():?string{
+    if(self::$_ax_resolved!==null)return self::$_ax_resolved;
+    if(self::$_ax_failed)return null;
+    try{
+        $r=self::_ax_resolve();
+    }catch(\Throwable $e){
+        $r=null;
+    }
+    if($r===null){
+        self::$_ax_failed=true;
+        return null;
+    }
+    self::$_ax_resolved=$r;
+    return $r;
+}
+
+    private static function _ax_resolve():?string{
     $v=self::_ax_load();
-    if($v===null)self::_ax_kill();
+    if($v===null)return null;
     foreach(['_ak','_ad','_aj','_ae','_ah','_ag','_as','_ar','_ava','_avb','_avd'] as $n){
-        if(!isset($v[$n]))self::_ax_kill();
+        if(!isset($v[$n]))return null;
     }
-    if(!is_array($v['_ak'])||!is_array($v['_aj'])||!is_array($v['_ava'])||!is_array($v['_avb']))self::_ax_kill();
+    if(!is_array($v['_ak'])||!is_array($v['_aj'])||!is_array($v['_ava'])||!is_array($v['_avb']))return null;
     foreach(['_ad','_ae','_ah','_ag','_as','_ar','_avd'] as $n){
-        if(!is_string($v[$n])||$v[$n]==='')self::_ax_kill();
+        if(!is_string($v[$n])||$v[$n]==='')return null;
     }
-    if(!preg_match('/^[0-9a-f]{16}$/',$v['_as']))self::_ax_kill();
+    if(!preg_match('/^[0-9a-f]{16}$/',$v['_as']))return null;
     $enc=$v['_ad'].$v['_ae'].$v['_ar'];
     $gh=hash('sha256',$enc.$v['_ah'].$v['_as']);
-    if(!hash_equals($gh,$v['_ag']))self::_ax_kill();
+    if(!hash_equals($gh,$v['_ag']))return null;
     $dec=self::_ax_xo(self::_ax_ur(strrev(self::_ax_cd($enc)),53,7),array_merge($v['_ak'],$v['_aj']));
-    if(!hash_equals(hash('sha256',$dec),$v['_ah']))self::_ax_kill();
+    if(!hash_equals(hash('sha256',$dec),$v['_ah']))return null;
     $bak=self::_ax_xo(self::_ax_ur((string)base64_decode($v['_avd'],true),113,11),array_merge($v['_ava'],$v['_avb']));
-    if(!hash_equals(hash('sha256',$bak),$v['_ah'])||!hash_equals($dec,$bak))self::_ax_kill();
-    if(!preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/',$dec))self::_ax_kill();
-    $c=$dec;
-    return $c;
+    if(!hash_equals(hash('sha256',$bak),$v['_ah'])||!hash_equals($dec,$bak))return null;
+    if(!preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/',$dec))return null;
+    return $dec;
 }
 }

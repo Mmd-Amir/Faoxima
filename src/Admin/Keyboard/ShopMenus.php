@@ -29,12 +29,8 @@ final class ShopMenus
             LayoutFunctions::rx_kb_style(['text' => "🛍 مدیریت محصولات", 'callback_data' => 'shop_products'], 'shop_products', $styles)
         ],
         [
-            LayoutFunctions::rx_kb_style(['text' => "🎁 ساخت کد هدیه", 'callback_data' => 'shop_giftadd'], 'shop_giftadd', $styles),
-            LayoutFunctions::rx_kb_style(['text' => "❌ حذف کد هدیه", 'callback_data' => 'shop_giftdel'], 'shop_giftdel', $styles)
-        ],
-        [
-            LayoutFunctions::rx_kb_style(['text' => "🎁 ساخت کد تخفیف", 'callback_data' => 'shop_discountadd'], 'shop_discountadd', $styles),
-            LayoutFunctions::rx_kb_style(['text' => "❌ حذف کد تخفیف", 'callback_data' => 'shop_discountdel'], 'shop_discountdel', $styles)
+            LayoutFunctions::rx_kb_style(['text' => "🏷 مدیریت کد تخفیف", 'callback_data' => 'shop_discounts'], 'shop_discounts', $styles),
+            LayoutFunctions::rx_kb_style(['text' => "🎁 مدیریت کد هدیه", 'callback_data' => 'shop_gifts'], 'shop_gifts', $styles)
         ],
         [
             LayoutFunctions::rx_kb_style(['text' => "⬇️ کف خرید عمده", 'callback_data' => 'shop_minbulk'], 'shop_minbulk', $styles),

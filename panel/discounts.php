@@ -127,7 +127,7 @@ unset($adminWebPage);
             <?php endif; ?>
             <?php if ($flash['err']): ?>
                 <div class="alert" style="background:var(--color-danger-soft); border:1px solid var(--color-danger); color:var(--color-danger); padding:12px 16px; border-radius:var(--radius-md); margin-bottom:18px;">
-                    <?php echo htmlspecialchars($flash['err'], ENT_QUOTES); ?>
+                    <?php echo nl2br(htmlspecialchars($flash['err'], ENT_QUOTES)); ?>
                 </div>
             <?php endif; ?>
 
@@ -563,6 +563,7 @@ unset($adminWebPage);
             <div class="form-group">
                 <label class="form-label">انقضا (روز) <small style="color:var(--text-muted)">(۰ = بدون انقضا)</small></label>
                 <input type="number" name="expire_days" id="ed_exp" class="form-control" min="0">
+                <input type="hidden" name="expire_days_orig" id="ed_exp_orig" value="">
             </div>
 
             <div class="form-group">
@@ -669,6 +670,7 @@ unset($adminWebPage);
                 <div class="form-group">
                     <label class="form-label">انقضا (روز) <small style="color:var(--text-muted)">(۰ = بدون انقضا)</small></label>
                     <input type="number" name="gift_expire_days" id="ed_g_exp" class="form-control" min="0">
+                    <input type="hidden" name="gift_expire_days_orig" id="ed_g_exp_orig" value="">
                 </div>
             </div>
             <div class="form-group">
@@ -847,6 +849,7 @@ function editDiscount(btn) {
     document.getElementById('ed_price').value   = btn.getAttribute('data-price');
     document.getElementById('ed_limit').value   = btn.getAttribute('data-limit');
     document.getElementById('ed_exp').value      = btn.getAttribute('data-exp');
+    document.getElementById('ed_exp_orig').value = btn.getAttribute('data-exp');
     document.getElementById('ed_target').value  = btn.getAttribute('data-target');
     document.getElementById('ed_first').checked   = btn.getAttribute('data-first') === '1';
     document.getElementById('ed_useuser').checked = btn.getAttribute('data-useuser') === '1';
@@ -879,6 +882,7 @@ function editGift(btn) {
     document.getElementById('ed_g_limit').value  = btn.getAttribute('data-limit');
     document.getElementById('ed_g_target').value = btn.getAttribute('data-target');
     document.getElementById('ed_g_exp').value    = btn.getAttribute('data-exp');
+    document.getElementById('ed_g_exp_orig').value = btn.getAttribute('data-exp');
     openModal('modal-edit-gift');
 }
 </script>

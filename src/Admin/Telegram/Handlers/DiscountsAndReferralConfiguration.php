@@ -2,32 +2,26 @@
 
 namespace Faoxima\Admin\Telegram\Handlers;
 
-use PDO;
 use RuntimeException;
 use Throwable;
 
 /**
- * Handler stage. Inherited by value: $CartManage, $SellDiscount, $adminAction, $adminExecution, $affiliates, $backadmin, $callback_query_id, $dataget, $datagetr, $datatextbot, $from_id, $json_list_marzban_panel, $json_list_product_list_admin, $keyboardadmin, $message_id, $optionMarzban, $paymentreports, $pdo, $photo, $photoid, $setting, $shopkeyboard, $text, $text_inline, $textbotlang, $update, $user, $username, $usernamebot.
- * Inherited or exported by reference: $code_product, $panel, $product, $stmt, $textcart, $values.
+ * Handler stage. Inherited by value: $CartManage, $adminAction, $adminExecution, $affiliates, $backadmin, $callback_query_id, $datagetr, $datatextbot, $from_id, $keyboardadmin, $message_id, $optionMarzban, $paymentreports, $pdo, $photo, $photoid, $setting, $text, $text_inline, $textbotlang, $update, $user, $username, $usernamebot.
+ * Inherited or exported by reference: $panel, $textcart.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class DiscountsAndReferralConfiguration
 {
     public static function handle(
         $CartManage,
-        $SellDiscount,
         $adminAction,
         $adminExecution,
         $affiliates,
         $backadmin,
         $callback_query_id,
-        &$code_product,
-        $dataget,
         $datagetr,
         $datatextbot,
         $from_id,
-        $json_list_marzban_panel,
-        $json_list_product_list_admin,
         $keyboardadmin,
         $message_id,
         $optionMarzban,
@@ -36,10 +30,7 @@ final class DiscountsAndReferralConfiguration
         $pdo,
         $photo,
         $photoid,
-        &$product,
         $setting,
-        $shopkeyboard,
-        &$stmt,
         $text,
         $text_inline,
         $textbotlang,
@@ -47,8 +38,7 @@ final class DiscountsAndReferralConfiguration
         $update,
         $user,
         $username,
-        $usernamebot,
-        &$values
+        $usernamebot
     ) {
         if (!isset($adminExecution) || !$adminExecution instanceof \Faoxima\Admin\Security\TelegramAccess) {
             return;
@@ -56,94 +46,10 @@ final class DiscountsAndReferralConfiguration
 
         switch ($adminAction) {
         case 1:
-            $discountbuytype = $dataget[1];
-            rxRemoveMessageKeyboard($from_id, $message_id);
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "typediscount", $discountbuytype);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌محدودیت استفاده برای یک کاربر را ارسال نمایید.", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('getuseuser', $from_id);
+            \Faoxima\Admin\Telegram\CodeManager::handleTextInput($from_id, $text, $user);
             break;
         case 2:
-            $userdata = json_decode($user['Processing_value'], true);
-            $numberlimit = $userdata['limitDiscount'];
-            if (intval($text) > intval($userdata['limitDiscount'])) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 تعداد استفاده برای یک کاربر باید کوچیک تر از محدودیت کل باشد", $backadmin, 'HTML');
-                return;
-            }
-            \Faoxima\Telegram\Navigation\Steps::step('getlocdiscount', $from_id);
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "useuser", $text);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 برای تنظیم  کد تخفیف مخصوص یک محصول ابتدا موقعیت محصول راانتخاب نمایید.
-توجه : برای انتخاب تمام پنل ها کلمه<code>/all</code> را ارسال کنید", $json_list_marzban_panel, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('getlocdiscount', $from_id);
-            break;
-        case 3:
-            if ($text == "/all") {
-                $panel = ['code_panel' => "/all", 'name_panel' => '/all'];
-            } else {
-                $panel = method_exists(\Faoxima\Telegram\Support\AdminInput::class, 'rx_resolvePanelFromInput') ? \Faoxima\Telegram\Support\AdminInput::rx_resolvePanelFromInput($text, $pdo) : \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $text, "select");
-            }
-            if ($panel == false || empty($panel))
-                return;
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "code_panel", $panel['code_panel']);
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "name_panel", $panel['name_panel']);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌  میخواهید کد تخفیف برای کدام محصول باشد. توجه داشتید درصورتی که میخواهید کد تخفیف برای تمامی محصولات باشد کلمه all را ارسال کنید", $json_list_product_list_admin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('getproductdiscount', $from_id);
-            break;
-        case 4:
-            if ($text != "all") {
-                $product = \Faoxima\Core\Database\Db::select("product", "*", "name_product", $text, "select");
-            } else {
-                $product['code_product'] = "all";
-            }
-            if ($product == false) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ محصول انتخابی وجود ندارد", $keyboardadmin, 'HTML');
-                return;
-            }
-            $userdata = json_decode($user['Processing_value'], true);
-            $stmt = $pdo->prepare("INSERT INTO DiscountSell (codeDiscount, usedDiscount, price, limitDiscount, agent, usefirst, useuser, code_panel, code_product, time,type) VALUES (:codeDiscount, :usedDiscount, :price, :limitDiscount, :agent, :usefirst, :useuser, :code_panel, :code_product, :time,:type)");
-            $values = "0";
-            $values1 = "1";
-            $code_product = "0";
-            $stmt->bindParam(':codeDiscount', $userdata['code'], PDO::PARAM_STR);
-            $stmt->bindParam(':usedDiscount', $values, PDO::PARAM_STR);
-            $stmt->bindParam(':price', $userdata['price'], PDO::PARAM_STR);
-            $stmt->bindParam(':limitDiscount', $userdata['limitDiscount'], PDO::PARAM_STR);
-            $stmt->bindParam(':agent', $userdata['agent'], PDO::PARAM_STR);
-            $stmt->bindParam(':usefirst', $userdata['usefirst'], PDO::PARAM_STR);
-            $stmt->bindParam(':useuser', $userdata['useuser'], PDO::PARAM_STR);
-            $stmt->bindParam(':code_panel', $userdata['code_panel'], PDO::PARAM_STR);
-            $stmt->bindParam(':code_product', $product['code_product'], PDO::PARAM_STR);
-            $stmt->bindParam(':time', $userdata['time'], PDO::PARAM_STR);
-            $stmt->bindParam(':type', $userdata['typediscount'], PDO::PARAM_STR);
-            $stmt->execute();
-            $textdiscount = "
-🎁 کد تخفیف شما با موفقیت ساخته شد.
-
-📩 نام کد تخفیف: <code>{$userdata['code']}</code>
-🧮 درصد کد تخفیف: {$userdata['price']}
-🎛 پنل :  {$userdata['name_panel']}
-📌  محصول : $text
-♻️ نوع کاربری :‌ {$userdata['agent']}
-🔴 محدودیت استفاده :‌ {$userdata['limitDiscount']}";
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textdiscount, $keyboardadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 5:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 6:
-            if (!in_array($text, $SellDiscount)) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['NotCode'], null, 'HTML');
-                return;
-            }
-            $stmt = $pdo->prepare("DELETE FROM Giftcodeconsumed WHERE code = :code");
-            $stmt->bindParam(':code', $text, PDO::PARAM_STR);
-            $stmt->execute();
-            $stmt = $pdo->prepare("DELETE FROM DiscountSell WHERE codeDiscount = :codeDiscount");
-            $stmt->bindParam(':codeDiscount', $text, PDO::PARAM_STR);
-            $stmt->execute();
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['RemovedCode'], $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Admin\Telegram\CodeManager::recoverLegacyStep($from_id, $user);
             break;
         case 7:
             $userdata = json_decode($user['Processing_value'], true);

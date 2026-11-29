@@ -2,6 +2,7 @@
 
 namespace Faoxima\Payments\Gateways\Rialit;
 
+use Faoxima\Payments\Settlement\PendingInvoiceLookupFailed;
 use PDO;
 use Throwable;
 
@@ -204,11 +205,11 @@ final class PaymentOrders
         }
     }
 
-    public static function findPendingForUser($runtimePdo, $userId, $invoice, $amount, array $context = [])
+    public static function findPendingForUser($runtimePdo, $userId, $invoice, $amount, array $context = []): ?array
     {
         $pdo = $runtimePdo;
         if (!($pdo instanceof PDO)) {
-            return null;
+            throw new PendingInvoiceLookupFailed('Payment database is unavailable.');
         }
         try {
             $stmt = $pdo->prepare(
@@ -242,7 +243,7 @@ final class PaymentOrders
             return is_array($row) ? $row : null;
         } catch (Throwable $e) {
             \Faoxima\Payments\Gateways\Rialit\Client::logEvent('RIALIT_FIND_PENDING_FAILED', $e->getMessage(), ['user_id' => (string) $userId]);
-            return null;
+            throw new PendingInvoiceLookupFailed('Pending Rialit invoice lookup failed.', 0, $e);
         }
     }
 

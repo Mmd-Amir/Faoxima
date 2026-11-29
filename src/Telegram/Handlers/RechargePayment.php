@@ -3,6 +3,8 @@
 namespace Faoxima\Telegram\Handlers;
 
 use Faoxima\Payments\Settlement\PendingInvoices;
+use Faoxima\Payments\Settlement\PendingInvoiceLookupFailed;
+use Faoxima\Telegram\Support\MessageTemplates;
 use Throwable;
 
 /**
@@ -71,13 +73,13 @@ final class RechargePayment
                     $locked = false;
                 }
                 if (!$locked) {
-                    sendmessage($from_id, '⏳ فاکتور پرداخت در حال بررسی است. لطفاً کمی بعد دوباره تلاش کنید.', $keyboard, 'HTML');
+                    self::sendInvoiceRetry($from_id, $method, 'payment_gateway_invoice_busy', $callback_query_id);
                     return;
                 }
             }
 
             try {
-                if ($lockName !== null && self::stopForExistingInvoice($pdo, $method, (string) $from_id, $user, $keyboard)) {
+                if ($lockName !== null && self::stopForExistingInvoice($pdo, $method, (string) $from_id, $user)) {
                     return;
                 }
             $__chargeBonus = is_callable([\Faoxima\Cashback\ChargeBonus::class, 'pendingChargeBonus']) ? \Faoxima\Cashback\ChargeBonus::pendingChargeBonus($user) : 0;
@@ -177,6 +179,9 @@ final class RechargePayment
                     }
                 }
             }
+            } catch (PendingInvoiceLookupFailed $e) {
+                self::sendInvoiceRetry($from_id, $method, 'payment_gateway_invoice_lookup_failed', $callback_query_id);
+                return;
             } finally {
                 if ($lockName !== null) {
                     PendingInvoices::releaseCreationLock($pdo, $lockName);
@@ -188,7 +193,19 @@ final class RechargePayment
         return true;
     }
 
-    private static function stopForExistingInvoice(\PDO $pdo, string $method, string $userId, array $user, $keyboard): bool
+    private static function sendInvoiceRetry($userId, string $method, string $template, $callbackQueryId): void
+    {
+        if (!empty($callbackQueryId)) {
+            telegram('answerCallbackQuery', ['callback_query_id' => $callbackQueryId]);
+        }
+        $button = rx_payment_button($method, 'retry', [
+            'text' => MessageTemplates::plain('payment_btn_gateway_invoice_retry'),
+            'callback_data' => $method,
+        ]);
+        sendmessage($userId, MessageTemplates::get($template), json_encode(['inline_keyboard' => [[$button]]], JSON_UNESCAPED_UNICODE), 'HTML');
+    }
+
+    private static function stopForExistingInvoice(\PDO $pdo, string $method, string $userId, array $user): bool
     {
         try {
             if ($method === 'iranpay2') {
@@ -202,15 +219,26 @@ final class RechargePayment
             }
         } catch (Throwable $e) {
             error_log('[payment invoice lookup] ' . $e->getMessage());
-            sendmessage($userId, '⏳ بررسی فاکتور پرداخت موقتاً ممکن نیست. لطفاً کمی بعد دوباره تلاش کنید.', $keyboard, 'HTML');
-            return true;
+            throw new PendingInvoiceLookupFailed('Recent payment invoice lookup failed.', 0, $e);
         }
         if ($pendingOrder === null) {
             return false;
         }
 
-        $orderCode = htmlspecialchars($pendingOrder, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        sendmessage($userId, "⏳ برای ادامه، فاکتور قبلی را در ربات یا مینی‌اپ باز کنید.\nکد پیگیری <code>{$orderCode}</code>", $keyboard, 'HTML');
+        $report = \Faoxima\Core\Database\Db::select('Payment_report', '*', 'id_order', $pendingOrder, 'select', ['cache' => false]);
+        $linkColumn = $method === 'iranpay2' ? 'tronado_payment_url' : 'stars_invoice_url';
+        $link = trim((string) ($report[$linkColumn] ?? ''));
+        $rows = [];
+        $template = $method === 'iranpay2' ? 'payment_gateway_invoice_resume_miniapp' : 'payment_gateway_invoice_resume_bot';
+        if ((string) ($report['id_user'] ?? '') === $userId
+            && in_array(strtolower((string) ($report['payment_Status'] ?? '')), ['unpaid', 'pending', 'waiting'], true)
+            && empty($report['direct_payment_done'])
+            && str_starts_with($link, 'https://')
+            && filter_var($link, FILTER_VALIDATE_URL) !== false) {
+            $rows[] = [rx_payment_button($method, 'pay_link', ['text' => MessageTemplates::plain('payment_btn_gateway_invoice_continue'), 'url' => $link])];
+            $template = 'payment_gateway_invoice_resume_link';
+        }
+        sendmessage($userId, MessageTemplates::get($template, ['order_id' => $pendingOrder]), json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE), 'HTML');
         return true;
     }
 }

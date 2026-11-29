@@ -6,10 +6,15 @@ final class DateFilter
 {
     public static function fx_date_filter_resolve(string $suffix = ''): array
     {
+        return self::fx_date_filter_resolve_from($_GET, $suffix);
+    }
+
+    public static function fx_date_filter_resolve_from(array $source, string $suffix = ''): array
+    {
         $none = ['from' => null, 'to' => null, 'active' => false, 'label' => ''];
 
-        $dfrom = trim((string)($_GET['dfrom' . $suffix] ?? ''));
-        $dto   = trim((string)($_GET['dto' . $suffix] ?? ''));
+        $dfrom = trim((string)($source['dfrom' . $suffix] ?? ''));
+        $dto   = trim((string)($source['dto' . $suffix] ?? ''));
         if ($dfrom !== '' && $dto !== '') {
             $f = preg_split('/[-\/]/', $dfrom);
             $t = preg_split('/[-\/]/', $dto);
@@ -23,14 +28,14 @@ final class DateFilter
             return $none;
         }
 
-        $ddays = (int)($_GET['ddays' . $suffix] ?? 0);
+        $ddays = (int)($source['ddays' . $suffix] ?? 0);
         if ($ddays > 0) {
             $to = time();
             $from = $to - ($ddays * 86400);
             return ['from' => $from, 'to' => $to, 'active' => true, 'label' => $ddays . ' روز اخیر'];
         }
 
-        $preset = trim((string)($_GET['dpreset' . $suffix] ?? ''));
+        $preset = trim((string)($source['dpreset' . $suffix] ?? ''));
         if ($preset !== '') {
             $to = time();
             switch ($preset) {

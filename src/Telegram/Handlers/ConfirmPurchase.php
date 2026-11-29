@@ -141,19 +141,14 @@ final class ConfirmPurchase
                 $info_product = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyToProduct($info_product, $marzban_list_get);
             }
             if ($datain == "confirmandgetserviceDiscount") {
-                $discountcode = \Faoxima\Core\Database\Db::select("DiscountSell", "*", "codeDiscount", $partsdic[0], "count");
-                if ($discountcode == 0) {
-                    sendmessage($from_id, $datatextbot['dyn_errors_discount_code_not_applicable'] ?? "❌ امکان خرید با این کد کد تخفیف وجود ندارد", null, 'HTML');
+                $fxRecheck = \Faoxima\Orders\Discounts\DiscountRules::validateSell($pdo, (string) $partsdic[0], 'buy', (string)($info_product['code_product'] ?? ''), (string)($marzban_list_get['code_panel'] ?? ''), (string)($info_product['category'] ?? ''), $user);
+                if (empty($fxRecheck['ok'])) {
+                    sendmessage($from_id, (string)($fxRecheck['reason'] ?? $textbotlang['Admin']['Discount']['invalidcodedis']), $backuser, 'HTML');
                     return;
                 }
                 $priceproduct = $partsdic[1];
                 $fxBuyDiscountKey = \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('buy_discount', (string) $user['Processing_value_one']);
                 if (!\Faoxima\Orders\Pricing\ExchangePricing::fxQuoteCheck($from_id, $fxBuyDiscountKey, $priceproduct, $marzban_list_get, $fxBuyKinds)) {
-                    $fxRecheck = \Faoxima\Orders\Discounts\DiscountRules::validateSell($pdo, (string) $partsdic[0], 'buy', (string)($info_product['code_product'] ?? ''), (string)($marzban_list_get['code_panel'] ?? ''), (string)($info_product['category'] ?? ''), $user);
-                    if (empty($fxRecheck['ok'])) {
-                        sendmessage($from_id, (string)($fxRecheck['reason'] ?? $textbotlang['Admin']['Discount']['invalidcodedis']), null, 'HTML');
-                        return;
-                    }
                     $fxNewDiscounted = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyDiscountRule(\Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBuyKinds), (string) $fxRecheck['value_type'], (float) $fxRecheck['value']);
                     $fxNewDiscounted = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($fxNewDiscounted, $marzban_list_get, $fxBuyKinds);
                     \Faoxima\Core\Database\Db::update("user", "Processing_value_four", $partsdic[0] . "_" . $fxNewDiscounted, "id", $from_id);
@@ -234,9 +229,13 @@ final class ConfirmPurchase
             $invoiceHwidLimit = (string)(isset($info_product['hwid_limit']) ? intval($info_product['hwid_limit']) : 0);
             $invoiceSymbolicLimitEnabled = (string)($info_product['symbolic_limit_enabled'] ?? '0');
             $invoiceSymbolicLimitUsers = (string)(isset($info_product['symbolic_limit_users']) ? intval($info_product['symbolic_limit_users']) : 0);
-            $stmt = $connect->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions,ip_limit,hwid_limit,symbolic_limit_enabled,symbolic_limit_users) VALUES (?,  ?, ?, ?, ?, ?, ?,?,?,?,?,?,?,?,?,?,?)");
+            $discountCode = isset($fxRecheck) ? (string) $partsdic[0] : '';
+            $invoiceDiscount = $discountCode !== '' ? $discountCode : null;
+            $invoiceDiscountAmount = $invoiceDiscount !== null ? (string) ((float) $fxBuyListPrice - (float) $priceproduct) : '0';
+            $invoicePriceBeforeDiscount = $invoiceDiscount !== null ? (string) $fxBuyListPrice : null;
+            $stmt = $connect->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions,ip_limit,hwid_limit,symbolic_limit_enabled,symbolic_limit_users,discount_code,discount_amount,price_before_discount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $Status = "unpaid";
-            $stmt->bind_param("sssssssssssssssss", $from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $priceproduct, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $userdate['nameconfig'], $user['affiliates'], $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers);
+            $stmt->bind_param("ssssssssssssssssssss", $from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $priceproduct, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $userdate['nameconfig'], $user['affiliates'], $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers, $invoiceDiscount, $invoiceDiscountAmount, $invoicePriceBeforeDiscount);
             $stmt->execute();
             $invoiceInserted = $stmt->affected_rows === 1;
             $stmt->close();
@@ -271,7 +270,7 @@ final class ConfirmPurchase
                         'message_id' => $message_id,
                         'one' => $username_ac,
                         'tow' => 'getconfigafterpay',
-                        'four' => $datain == "confirmandgetserviceDiscount" ? "dis_{$partsdic[0]}" : '',
+                        'discount_code' => $discountCode,
                     ]);
                 }
                 return;
@@ -283,15 +282,6 @@ final class ConfirmPurchase
                 }
             }
             $rxProgress = rxBeginProgressMessage($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_provisioning_progress'));
-            $SellDiscountlimit = false;
-            if ($datain == "confirmandgetserviceDiscount") {
-                $SellDiscountlimit = \Faoxima\Core\Database\Db::select("DiscountSell", "*", "codeDiscount", $partsdic[0], "select");
-                if ($SellDiscountlimit != false) {
-                    \Faoxima\Core\Database\Db::update('invoice', 'discount_code', $partsdic[0], 'id_invoice', $randomString);
-                    \Faoxima\Core\Database\Db::update('invoice', 'discount_amount', (string)((float)($info_product['price_product'] ?? 0) - (float)$priceproduct), 'id_invoice', $randomString);
-                    \Faoxima\Core\Database\Db::update('invoice', 'price_before_discount', (string)($info_product['price_product'] ?? 0), 'id_invoice', $randomString);
-                }
-            }
             $datetimestep = strtotime("+" . $info_product['Service_time'] . "days");
             if ($info_product['Service_time'] == 0) {
                 $datetimestep = 0;
@@ -313,7 +303,6 @@ final class ConfirmPurchase
                     ]
                 ]
             ];
-            $discountCode = is_array($SellDiscountlimit) ? (string) $partsdic[0] : '';
             $confirmation = 'telegram:' . ($message_id ?: 'invoice:' . $randomString);
             $stockPurchase = \Faoxima\Services\Fulfillment\Inventory::nmPanelNationalEnabled($marzban_list_get);
             $existingInvoice = \Faoxima\Services\Fulfillment\Purchase::walletInvoiceForConfirmation($pdo, (string) $from_id, $confirmation);

@@ -68,7 +68,10 @@ final class PaymentDelivery
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'checkout_gate_error:' . $rxGateCode, true);
         }
         if ($rxGateAction === 'resolved_credit') {
-            sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('payment_wallet_insufficient_credited', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($rxGate['credited'])]), $keyboard, 'HTML');
+            $message = $rxGateCode === 'discount_unavailable'
+                ? '❌ کد تخفیف دیگر قابل استفاده نیست. مبلغ پرداختی به کیف پول شما برگشت داده شد.'
+                : \Faoxima\Telegram\Support\MessageTemplates::get('payment_wallet_insufficient_credited', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($rxGate['credited'])]);
+            sendmessage($Balance_id['id'], $message, $keyboard, 'HTML');
             return \Faoxima\Payments\Fulfillment\Claims::result('completed', 'wallet_credit', ['resolved' => 'wallet_credit']);
         }
         if ($rxGateAction === 'deny') {

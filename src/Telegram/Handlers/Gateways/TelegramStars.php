@@ -115,6 +115,11 @@ final class TelegramStars
                     }
                     return;
                 }
+                try {
+                    \Faoxima\Core\Database\Db::update('Payment_report', 'stars_invoice_url', $straCreateLink['result'], 'id_order', $randomString);
+                } catch (\Throwable $e) {
+                    error_log('[Stars invoice link] ' . $e->getMessage());
+                }
                 $paymentkeyboard = json_encode([
                     'inline_keyboard' => [
                         [

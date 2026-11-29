@@ -207,8 +207,8 @@ final class Settlement
 
     public static function fail($runtimePdo, string $orderId, string $token, string $reason, ?string $refundOutcome = null): array
     {
-        self::transition($runtimePdo, $orderId, $token, ['claimed', 'applying', 'reconciling'], 'failed', $reason, null, false);
-        if (is_callable([\Faoxima\Orders\Checkout\Settlement::class, 'releaseFailedFulfillment'])) {
+        $state = self::transition($runtimePdo, $orderId, $token, ['claimed', 'applying', 'reconciling'], 'failed', $reason, null, false);
+        if (in_array($state, ['failed', 'state_failed'], true)) {
             \Faoxima\Orders\Checkout\Settlement::releaseFailedFulfillment($runtimePdo, $orderId, 'fail:' . $reason);
         }
         return \Faoxima\Payments\Fulfillment\Claims::result($refundOutcome === 'refunded' ? 'refunded' : 'failed', $reason, ['refund' => $refundOutcome]);

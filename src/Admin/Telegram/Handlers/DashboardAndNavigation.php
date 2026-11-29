@@ -83,6 +83,7 @@ final class DashboardAndNavigation
                 $miniAppInstructionText = \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::rxBuildMiniAppInstructionText($domainhostsEscaped, $rxCronAutoStatus);
             }
             $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
+            $text_admin = \Faoxima\Admin\Telegram\Advertising\VersionMessageAd::append($text_admin);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_admin, $keyboardadmin, 'HTML');
             $miniAppInstructionHidden = isset($user['hide_mini_app_instruction']) ? (string) $user['hide_mini_app_instruction'] : '0';
             if ($miniAppInstructionHidden !== '1') {
@@ -116,6 +117,7 @@ final class DashboardAndNavigation
             }
             $version_mini_app = file_get_contents('app/version');
             $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
+            $text_admin = \Faoxima\Admin\Telegram\Advertising\VersionMessageAd::append($text_admin);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_admin, $keyboardadmin, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             return;
@@ -151,6 +153,10 @@ final class DashboardAndNavigation
             break;
         case 5:
             $currentStep = isset($user['step']) ? (string) $user['step'] : '';
+            if (in_array($currentStep, \Faoxima\Admin\Telegram\CodeManager::LEGACY_STEPS, true)) {
+                \Faoxima\Admin\Telegram\CodeManager::recoverLegacyStep($from_id, $user);
+                return;
+            }
             if (\Faoxima\Services\Panels\PanelSetup::rxAddPanelIsStep($currentStep)) {
                 $draft = json_decode((string) ($user['Processing_value'] ?? ''), true);
                 $panelTypeBack = is_array($draft) ? (string) ($draft['type'] ?? '') : '';
@@ -480,11 +486,9 @@ final class DashboardAndNavigation
                 }
 
                 $discountSteps = [
-                    'getdiscont', 'getfirstdiscount', 'getlimitcode', 'getlimitcodedis',
-                    'getlocdiscount', 'getproductdiscount', 'gettimediscount', 'gettypeagentoflist',
-                    'gettypecodeagent', 'getuseuser', 'getmaxbuyagent', 'getpercentuser',
-                    'setpercentage', 'remove-Discount', 'remove-Discountsell', 'get_price_code',
-                    'get_price_codesell', 'get_price_Negative', 'Negative_Balance',
+                    'getdiscont', 'gettypeagentoflist',
+                    'getmaxbuyagent', 'getpercentuser',
+                    'setpercentage', 'get_price_Negative', 'Negative_Balance',
                     'getagent', 'getpricecashback', 'stependforaddorder',
                     'getnameproduct', 'add_Balance_all', 'setbanner', 'show_info', 'reject-dec',
                     'get_number_limit',
@@ -527,7 +531,7 @@ final class DashboardAndNavigation
 
                 $settingsSteps = [
                     'getnamepanelconfig', 'getusernameconfig',
-                    'idsupportset', 'get_codesell',
+                    'idsupportset',
                 ];
                 if (in_array($currentStep, $settingsSteps, true)) {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Back-menu'], $setting_panel, 'HTML');
@@ -558,8 +562,6 @@ final class DashboardAndNavigation
                     "GetPriceexstratime",
                     "GetPricecustomtime",
                     "GetPricecustomvolume",
-                    "get_code",
-                    "get_codesell",
                     "minbalancebulk",
                     "gettypeextra",
                     "gettypeextracustom",

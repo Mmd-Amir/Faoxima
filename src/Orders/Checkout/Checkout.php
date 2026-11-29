@@ -2,6 +2,7 @@
 
 namespace Faoxima\Orders\Checkout;
 
+use Faoxima\Orders\Discounts\SellDiscounts;
 use PDO;
 use Throwable;
 use RuntimeException;
@@ -174,10 +175,76 @@ final class Checkout
                 . "AND NOT EXISTS (SELECT 1 FROM Payment_report pr WHERE pr.id_user = checkout_order.id_user AND pr.id_invoice = checkout_order.op_key AND pr.payment_Status IN ('Unpaid','pending','waiting','AwaitingHash','processing','reconciling','manual_review'))"
             );
             $stmt->execute([$now, $now]);
-            return $stmt->rowCount();
+            $expired = $stmt->rowCount();
+            $stale = $pdo->prepare(
+                "SELECT checkout_id FROM checkout_order WHERE operation = 'getconfigafterpay' "
+                . "AND status = 'awaiting_payment' AND expires_at > 0 AND expires_at <= ? "
+                . "AND COALESCE(settle_order_id, '') = '' AND " . self::noLivePayment() . " ORDER BY expires_at LIMIT 100"
+            );
+            $stale->execute([$now]);
+            foreach ($stale->fetchAll(PDO::FETCH_COLUMN) as $checkoutId) {
+                $expired += (int) self::tx($pdo, static function (PDO $pdo) use ($checkoutId, $now) {
+                    $ck = self::lock($pdo, $checkoutId);
+                    return $ck !== null && self::expireUnpaidPurchase($pdo, $ck, $now);
+                });
+            }
+            return $expired;
         } catch (Throwable $e) {
             self::log('CHECKOUT_EXPIRE_FAILED', $e->getMessage());
             return 0;
+        }
+    }
+
+    private static function noLivePayment(): string
+    {
+        $live = implode("','", array_merge(self::livePaymentStatuses(), ['paid']));
+        return "NOT EXISTS (SELECT 1 FROM Payment_report pr WHERE pr.id_user = checkout_order.id_user "
+            . "AND pr.id_invoice = checkout_order.op_key AND pr.payment_Status IN ('$live') AND COALESCE(pr.direct_payment_done, 0) = 0)";
+    }
+
+    private static function expireUnpaidPurchase(PDO $pdo, array $ck, int $now): bool
+    {
+        $stmt = $pdo->prepare("UPDATE checkout_order SET status = 'expired', updated_at = ? "
+            . "WHERE checkout_id = ? AND status IN ('confirmed', 'awaiting_payment') AND expires_at > 0 AND expires_at <= ? "
+            . "AND COALESCE(settle_order_id, '') = '' AND " . self::noLivePayment());
+        $stmt->execute([$now, $ck['checkout_id'], $now]);
+        if ($stmt->rowCount() === 0) {
+            return false;
+        }
+        self::releasePurchaseDiscount($pdo, $ck);
+        return true;
+    }
+
+    public static function purchaseDiscountCode(PDO $pdo, array $ck): string
+    {
+        if ($ck['operation'] !== 'getconfigafterpay') {
+            return '';
+        }
+        $meta = self::meta($ck);
+        if (isset($meta['discount_code'])) {
+            return (string) $meta['discount_code'];
+        }
+        $four = (string) ($meta['four'] ?? '');
+        if (str_starts_with($four, 'dis_')) {
+            return substr($four, 4);
+        }
+        $invoiceId = (string) ($meta['order_id'] ?? '');
+        $column = $invoiceId !== '' ? 'id_invoice' : 'username';
+        $invoice = $pdo->prepare("SELECT discount_code FROM invoice WHERE id_user = ? AND $column = ? ORDER BY id_invoice DESC LIMIT 1");
+        $invoice->execute([$ck['id_user'], $invoiceId !== '' ? $invoiceId : $ck['target']]);
+        return trim((string) $invoice->fetchColumn());
+    }
+
+    public static function purchaseDiscountReference(array $ck): string
+    {
+        return 'checkout:' . $ck['checkout_id'];
+    }
+
+    public static function releasePurchaseDiscount(PDO $pdo, array $ck): void
+    {
+        $code = self::purchaseDiscountCode($pdo, $ck);
+        if ($code !== '' && !SellDiscounts::releaseWalletDiscount($pdo, $code, ['id' => $ck['id_user']], self::purchaseDiscountReference($ck))) {
+            throw new RuntimeException('checkout_discount_release_failed');
         }
     }
 
@@ -386,6 +453,7 @@ final class Checkout
                 $pdo->prepare(
                     "UPDATE checkout_order SET status = 'cancelled', fulfillment_state = ?, updated_at = ? WHERE checkout_id = ? AND status NOT IN ('completed', 'resolved_credit')"
                 )->execute([$reason, time(), $checkoutId]);
+                self::releasePurchaseDiscount($pdo, $ck);
                 $ck['status'] = 'cancelled';
                 return ['ok' => true, 'code' => 'cancelled', 'checkout' => $ck];
             });
@@ -409,15 +477,27 @@ final class Checkout
                 if (!in_array($status, ['confirmed', 'awaiting_payment'], true)) {
                     return ['ok' => false, 'code' => $status === 'awaiting_choice' ? 'choice_required' : $status, 'checkout' => $ck];
                 }
+                if ($ck['operation'] === 'getconfigafterpay' && self::expireUnpaidPurchase($pdo, $ck, $now)) {
+                    $ck['status'] = 'expired';
+                    return ['ok' => false, 'code' => 'expired', 'checkout' => $ck];
+                }
                 $wallet = (int) $ck['wallet_amount'];
                 if ((string) $ck['wallet_choice'] === 'use' && $wallet > 0 && (string) ($ck['settle_order_id'] ?? '') === '') {
                     $state = self::walletState($runtimePdo, $userId, null, false);
                     if ($state['balance'] < $wallet) {
+                        self::releasePurchaseDiscount($pdo, $ck);
                         $pdo->prepare(
                             "UPDATE checkout_order SET wallet_choice = 'pending', wallet_amount = 0, external_amount = final_price, status = 'awaiting_choice', updated_at = ? WHERE checkout_id = ?"
                         )->execute([$now, $checkoutId]);
                         $ck = self::lock($pdo, $checkoutId, $userId);
                         return ['ok' => false, 'code' => 'refresh_required', 'checkout' => $ck, 'preview' => self::preview($runtimePdo, $ck)];
+                    }
+                }
+                $discountCode = self::purchaseDiscountCode($pdo, $ck);
+                if ($discountCode !== '') {
+                    $reserved = SellDiscounts::discountMarkUsedAtomic($pdo, $discountCode, $userId, 'sell', self::purchaseDiscountReference($ck), true);
+                    if (empty($reserved['ok'])) {
+                        return ['ok' => false, 'code' => 'discount_' . $reserved['reason'], 'checkout' => $ck];
                     }
                 }
                 $pdo->prepare("UPDATE checkout_order SET status = 'awaiting_payment', payment_method = ?, updated_at = ?, expires_at = ? WHERE checkout_id = ?")

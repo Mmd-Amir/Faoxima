@@ -408,7 +408,7 @@ final class PaymentOrders
         }
     }
 
-    public static function cancelLocally($runtimePdo, $orderId, $userId, $runtimeSetting = null): array
+    public static function cancelLocally($runtimePdo, $orderId, $userId, $runtimeSetting = null, bool $allowGatewayOutage = false): array
     {
         $pdo = $runtimePdo;
         if (!($pdo instanceof PDO) || $pdo->inTransaction()) {
@@ -426,10 +426,14 @@ final class PaymentOrders
                 ['source' => 'cancel', 'timeout' => 10, 'attempts' => 1, 'lock_wait' => 3]
             );
             $reconciledState = (string) ($reconciled['state'] ?? 'error');
+            $reconciledReason = (string) ($reconciled['reason'] ?? '');
             if ($reconciledState === 'paid') {
                 return ['ok' => false, 'paid' => true, 'message' => 'پرداخت این فاکتور در تترامیناتور تأیید شده است و در حال تکمیل می‌باشد؛ امکان انصراف وجود ندارد.'];
             }
-            if (in_array($reconciledState, ['retry', 'busy', 'mismatch'], true) || ($reconciledState === 'error' && (string) ($reconciled['reason'] ?? '') === 'exception')) {
+            $gatewayOutage = $reconciledState === 'retry'
+                && in_array($reconciledReason, ['transport_error', 'upstream_unavailable', 'rate_limit_exceeded', 'bad_response'], true);
+            if ((in_array($reconciledState, ['retry', 'busy', 'mismatch'], true) || ($reconciledState === 'error' && $reconciledReason === 'exception'))
+                && !($allowGatewayOutage && $gatewayOutage)) {
                 return ['ok' => false, 'ambiguous' => true, 'message' => 'وضعیت پرداخت در تترامیناتور هم‌اکنون قابل بررسی نیست؛ برای جلوگیری از انصراف یک پرداخت تأییدشده، چند لحظه بعد دوباره تلاش کنید.'];
             }
         }

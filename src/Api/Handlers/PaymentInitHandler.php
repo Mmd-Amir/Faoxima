@@ -313,6 +313,8 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
 
             \Faoxima\Api\Runtime\Response::badRequest('Unknown payment method: ' . $method);
+        } catch (\Faoxima\Payments\Settlement\PendingInvoiceLookupFailed $e) {
+            \Faoxima\Api\Runtime\Response::fail(503, '⏳ بررسی فاکتور پرداخت موقتاً ممکن نیست. لطفاً دوباره تلاش کنید.');
         } finally {
             $releaseStmt = $pdo->prepare('SELECT RELEASE_LOCK(:n)');
             $releaseStmt->execute([':n' => $lockName]);

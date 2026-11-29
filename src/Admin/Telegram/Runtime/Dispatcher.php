@@ -29,7 +29,6 @@ final class Dispatcher
         $NowPaymentsManage = &$GLOBALS['NowPaymentsManage'];
         $Percent = &$GLOBALS['Percent'];
         $Response = &$GLOBALS['Response'];
-        $SellDiscount = &$GLOBALS['SellDiscount'];
         $Startelegram = &$GLOBALS['Startelegram'];
         $Trust_auto_cart_keyboard = &$GLOBALS['Trust_auto_cart_keyboard'];
         $_toggle_notice = &$GLOBALS['_toggle_notice'];
@@ -873,7 +872,6 @@ final class Dispatcher
                 optionMarzban: $optionMarzban ?? null,
                 pdo: $pdo ?? null,
                 protocoldata: $protocoldata ?? null,
-                shopkeyboard: $shopkeyboard ?? null,
                 status: $status,
                 stmt: $stmt,
                 text: $text,
@@ -1129,8 +1127,6 @@ final class Dispatcher
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
-                adminrulecheck: $adminrulecheck ?? null,
-                backadmin: $backadmin ?? null,
                 connect: $connect ?? null,
                 dataget: $dataget,
                 datain: $datain ?? null,
@@ -1140,18 +1136,14 @@ final class Dispatcher
                 keyboardadmin: $keyboardadmin ?? null,
                 message_id: $message_id ?? null,
                 setting: $setting ?? null,
-                shopkeyboard: $shopkeyboard ?? null,
-                text: $text,
                 text_inline: $text_inline ?? null,
                 textbotlang: $textbotlang ?? null,
-                user: $user ?? null,
                 username: $username
             ) !== true) {
                 return;
             }
             if (\Faoxima\Admin\Telegram\Routing\DiscountsAndReferralConfiguration::handle(
                 CartManage: $CartManage ?? null,
-                SellDiscount: $SellDiscount ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
@@ -1159,14 +1151,10 @@ final class Dispatcher
                 affiliates: $affiliates ?? null,
                 backadmin: $backadmin ?? null,
                 callback_query_id: $callback_query_id ?? null,
-                code_product: $code_product,
-                dataget: $dataget,
                 datagetr: $datagetr,
                 datain: $datain ?? null,
                 datatextbot: $datatextbot ?? null,
                 from_id: $from_id ?? null,
-                json_list_marzban_panel: $json_list_marzban_panel ?? null,
-                json_list_product_list_admin: $json_list_product_list_admin ?? null,
                 keyboardadmin: $keyboardadmin ?? null,
                 message_id: $message_id ?? null,
                 optionMarzban: $optionMarzban ?? null,
@@ -1175,10 +1163,7 @@ final class Dispatcher
                 pdo: $pdo ?? null,
                 photo: $photo ?? null,
                 photoid: $photoid ?? null,
-                product: $product,
                 setting: $setting ?? null,
-                shopkeyboard: $shopkeyboard ?? null,
-                stmt: $stmt,
                 text: $text ?? null,
                 text_inline: $text_inline ?? null,
                 textbotlang: $textbotlang ?? null,
@@ -1186,8 +1171,7 @@ final class Dispatcher
                 update: $update ?? null,
                 user: $user ?? null,
                 username: $username ?? null,
-                usernamebot: $usernamebot ?? null,
-                values: $values
+                usernamebot: $usernamebot ?? null
             ) !== true) {
                 return;
             }

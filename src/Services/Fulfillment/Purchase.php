@@ -2,6 +2,8 @@
 
 namespace Faoxima\Services\Fulfillment;
 
+use Faoxima\Orders\Checkout\Checkout;
+use Faoxima\Orders\Discounts\SellDiscounts;
 use PDO;
 use Throwable;
 use RuntimeException;
@@ -644,6 +646,30 @@ final class Purchase
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'already_refunded', false);
         }
 
+        $discountCode = $rxCk !== null ? Checkout::purchaseDiscountCode($pdo, $rxCk) : trim((string) ($get_invoice['discount_code'] ?? ''));
+        $legacyDiscountReference = '';
+        if ($rxCk === null && $discountCode !== '') {
+            $legacyDiscountReference = 'payment:' . $order_id;
+            $reserved = SellDiscounts::discountMarkUsedAtomic($pdo, $discountCode, $__invOwner, 'sell', $legacyDiscountReference, true);
+            if (empty($reserved['ok'])) {
+                $reason = 'purchase_discount_' . $reserved['reason'];
+                if ($rxPhase === 'reconcile') {
+                    return \Faoxima\Payments\Fulfillment\Settlement::manualReview($pdo, $order_id, $rxToken, $reason);
+                }
+                if (in_array($reserved['reason'], ['db_error', 'db_unavailable'], true)) {
+                    return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, $reason, true);
+                }
+                $refund = \Faoxima\Payments\Settlement\Refunds::paymentOnce($pdo, $order_id, $__invOwner, $Payment_report['price'], 'بازگشت مبلغ پرداختی به دلیل عدم اعتبار یا اتمام ظرفیت کد تخفیف', (string) $get_invoice['id_invoice']);
+                if ($refund === 'failed') {
+                    return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, $reason, true);
+                }
+                if ($refund === 'refunded') {
+                    sendmessage($__invOwner, '❌ کد تخفیف دیگر قابل استفاده نیست. مبلغ پرداختی به کیف پول شما برگشت داده شد.', $keyboard, 'HTML');
+                }
+                return \Faoxima\Payments\Fulfillment\Settlement::fail($pdo, $order_id, $rxToken, $reason, $refund);
+            }
+        }
+
         // [username normalize] اگر یوزرنیم فاکتور خالی/کوتاه‌تر از 3 کاراکتر بود، یکی معتبر بساز.
         // این از خطای پنل "Username must be at least 3 characters long" جلوگیری می‌کنه.
         if (!is_string($username_ac) || trim($username_ac) === '' || strlen(trim($username_ac)) < 3) {
@@ -696,6 +722,9 @@ final class Purchase
                 return \Faoxima\Payments\Fulfillment\Claims::result('completed', 'national_stock');
             }
             $__refundNs = \Faoxima\Payments\Settlement\Refunds::paymentOnce($pdo, $order_id, $Balance_id['id'], $Payment_report['price'], 'بازگشت وجه - موجودی انبار ملی تمام شده', (string)$get_invoice['id_invoice']);
+            if ($legacyDiscountReference !== '') {
+                SellDiscounts::releaseWalletDiscount($pdo, $discountCode, $Balance_id, $legacyDiscountReference);
+            }
             if ($__refundNs === 'refunded') {
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_purchase_stock_empty_refunded'), $keyboard, 'HTML');
             } elseif ($__refundNs === 'failed') {
@@ -796,6 +825,9 @@ final class Purchase
         if ($dataoutput['username'] == null) {
             $dataoutput['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($dataoutput['msg'] ?? null, $dataoutput['detail'] ?? null);
             $__refundCu = \Faoxima\Payments\Settlement\Refunds::paymentOnce($pdo, $order_id, $Balance_id['id'], $Payment_report['price'], 'بازگشت وجه - خطا در ساخت سرویس', (string)$get_invoice['id_invoice']);
+            if ($legacyDiscountReference !== '') {
+                SellDiscounts::releaseWalletDiscount($pdo, $discountCode, $Balance_id, $legacyDiscountReference);
+            }
             if ($__refundCu === 'duplicate') {
                 return \Faoxima\Payments\Fulfillment\Settlement::fail($pdo, $order_id, $rxToken, 'create_failed', $__refundCu);
             }
@@ -891,23 +923,9 @@ final class Purchase
             \Faoxima\Core\Database\Db::update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
         \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image);
-        $partsdic = explode("_", $Balance_id['Processing_value_four']);
-        if ($partsdic[0] == "dis") {
-            $__discountUseLegacy = true;
-            if (is_callable([\Faoxima\Orders\Discounts\SellDiscounts::class, 'discountMarkUsedAtomic'])) {
-                $__discountMark = \Faoxima\Orders\Discounts\SellDiscounts::discountMarkUsedAtomic($pdo, $partsdic[1], $Balance_id['id'], 'sell');
-                $__discountUseLegacy = empty($__discountMark['ok']) && (string)($__discountMark['reason'] ?? '') === 'db_unavailable';
-            }
-            if ($__discountUseLegacy) {
-                $SellDiscountlimit = \Faoxima\Core\Database\Db::select("DiscountSell", "*", "codeDiscount", $partsdic[1], "select");
-                $value = intval($SellDiscountlimit['usedDiscount']) + 1;
-                \Faoxima\Core\Database\Db::update("DiscountSell", "usedDiscount", $value, "codeDiscount", $partsdic[1]);
-                $stmt = $pdo->prepare("INSERT INTO Giftcodeconsumed (id_user,code) VALUES (:id_user,:code)");
-                $stmt->bindParam(':id_user', $Balance_id['id']);
-                $stmt->bindParam(':code', $partsdic[1]);
-                $stmt->execute();
-            }
-            $text_report = "⭕️ یک کاربر با نام کاربری @{$Balance_id['username']}  و آیدی عددی {$Balance_id['id']} از کد تخفیف {$partsdic[1]} استفاده کرد.";
+        if ($discountCode !== '') {
+            $safeDiscountCode = htmlspecialchars($discountCode, ENT_QUOTES, 'UTF-8');
+            $text_report = "⭕️ یک کاربر با نام کاربری @{$Balance_id['username']}  و آیدی عددی {$Balance_id['id']} از کد تخفیف {$safeDiscountCode} استفاده کرد.";
             if (strlen($setting['Channel_Report']) > 0) {
                 telegram('sendmessage', [
                     'chat_id' => $setting['Channel_Report'],

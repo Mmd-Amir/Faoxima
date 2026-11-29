@@ -2,6 +2,9 @@
 
 namespace Faoxima\Admin\Web\Pages;
 
+use Faoxima\Orders\Discounts\CodeCatalogSupport;
+use Faoxima\Orders\Discounts\DiscountCodeCatalog;
+use Faoxima\Wallet\Gifts\GiftCodeCatalog;
 use PDO;
 
 /**
@@ -39,30 +42,19 @@ final class DiscountSearchResults
         }
 
         try {
-            $where1 = '1=1';
-            $params1 = [];
-            if ($df1['active']) {
-                $where1 .= ' AND `time` BETWEEN :dfrom1 AND :dto1';
-                $params1[':dfrom1'] = $df1['from'];
-                $params1[':dto1'] = $df1['to'];
-            }
-            if ($discQ !== '') {
-                $where1 .= ' AND (codeDiscount LIKE :dq1 OR target_user LIKE :dq2)';
-                $params1[':dq1'] = '%' . $discQ . '%';
-                $params1[':dq2'] = '%' . $discQ . '%';
-            }
+            $criteria1 = [
+                'q' => $discQ,
+                'from' => $df1['active'] ? $df1['from'] : null,
+                'to' => $df1['active'] ? $df1['to'] : null,
+            ];
+            [$where1, $params1] = CodeCatalogSupport::listWhere('codeDiscount', 'time', $criteria1);
             if (\Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_requested('1')) {
-                [$fdMatched, $fdDeleted] = $discFilterActive ? \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_where($pdo, 'DiscountSell', $where1, $params1) : [0, 0];
+                $fd = $discFilterActive ? DiscountCodeCatalog::deleteMatching($pdo, $criteria1) : ['matched' => 0, 'deleted' => 0, 'failed' => false];
                 $fdParams = array_merge(['q1' => $discQ !== '' ? $discQ : null, 'q2' => $giftQ !== '' ? $giftQ : null, 'p2' => isset($_GET['p2']) && (int)$_GET['p2'] > 1 ? (string)(int)$_GET['p2'] : null], $discDateKeep, $giftDateKeep);
-                \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_redirect('discounts.php', $fdParams, $fdMatched, $fdDeleted, '1');
+                \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_redirect('discounts.php', $fdParams, $fd['matched'], $fd['deleted'], '1', $fd['failed']);
             }
             $pg1 = \Faoxima\Admin\Web\Support\Pagination::fx_paginate($pdo, "SELECT COUNT(*) FROM DiscountSell WHERE $where1", $params1, 5, 'p1');
-            $r = $pdo->prepare("SELECT * FROM DiscountSell WHERE $where1 ORDER BY id DESC LIMIT :perPage OFFSET :offset");
-            foreach ($params1 as $k => $v) $r->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
-            $r->bindValue(':perPage', $pg1['perPage'], PDO::PARAM_INT);
-            $r->bindValue(':offset', $pg1['offset'], PDO::PARAM_INT);
-            $r->execute();
-            $list = $r->fetchAll(PDO::FETCH_ASSOC);
+            $list = DiscountCodeCatalog::rows($pdo, $criteria1, $pg1['perPage'], $pg1['offset']);
         } catch (\Throwable $e) {
             $flash['err'] = 'بارگذاری ناموفق: ' . $e->getMessage();
         }
@@ -70,30 +62,19 @@ final class DiscountSearchResults
         $giftList = [];
         $pg2 = ['page' => 1, 'perPage' => 5, 'offset' => 0, 'total' => 0, 'pages' => 1];
         try {
-            $where2 = '1=1';
-            $params2 = [];
-            if ($df2['active']) {
-                $where2 .= ' AND expire_at BETWEEN :dfrom2 AND :dto2';
-                $params2[':dfrom2'] = $df2['from'];
-                $params2[':dto2'] = $df2['to'];
-            }
-            if ($giftQ !== '') {
-                $where2 .= ' AND (code LIKE :gq1 OR target_user LIKE :gq2)';
-                $params2[':gq1'] = '%' . $giftQ . '%';
-                $params2[':gq2'] = '%' . $giftQ . '%';
-            }
+            $criteria2 = [
+                'q' => $giftQ,
+                'from' => $df2['active'] ? $df2['from'] : null,
+                'to' => $df2['active'] ? $df2['to'] : null,
+            ];
+            [$where2, $params2] = CodeCatalogSupport::listWhere('code', 'expire_at', $criteria2);
             if (\Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_requested('2')) {
-                [$fdMatched, $fdDeleted] = $giftFilterActive ? \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_where($pdo, 'Discount', $where2, $params2) : [0, 0];
+                $fd = $giftFilterActive ? GiftCodeCatalog::deleteMatching($pdo, $criteria2) : ['matched' => 0, 'deleted' => 0, 'failed' => false];
                 $fdParams = array_merge(['q1' => $discQ !== '' ? $discQ : null, 'q2' => $giftQ !== '' ? $giftQ : null, 'p1' => $pg1['page'] > 1 ? (string)$pg1['page'] : null], $discDateKeep, $giftDateKeep);
-                \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_redirect('discounts.php', $fdParams, $fdMatched, $fdDeleted, '2');
+                \Faoxima\Admin\Web\Support\BulkDelete::fx_filter_delete_redirect('discounts.php', $fdParams, $fd['matched'], $fd['deleted'], '2', $fd['failed']);
             }
             $pg2 = \Faoxima\Admin\Web\Support\Pagination::fx_paginate($pdo, "SELECT COUNT(*) FROM Discount WHERE $where2", $params2, 5, 'p2');
-            $rg = $pdo->prepare("SELECT * FROM Discount WHERE $where2 ORDER BY id DESC LIMIT :perPage OFFSET :offset");
-            foreach ($params2 as $k => $v) $rg->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
-            $rg->bindValue(':perPage', $pg2['perPage'], PDO::PARAM_INT);
-            $rg->bindValue(':offset', $pg2['offset'], PDO::PARAM_INT);
-            $rg->execute();
-            $giftList = $rg->fetchAll(PDO::FETCH_ASSOC);
+            $giftList = GiftCodeCatalog::rows($pdo, $criteria2, $pg2['perPage'], $pg2['offset']);
         } catch (\Throwable $e) {  }
 
         $listcategory = [];

@@ -25,19 +25,11 @@ final class PanelState
             // expect $user['Processing_value'] to be a SCALAR panel name. This shim
             // extracts the panel name from a JSON-encoded state and writes it back
             // as a scalar — but doing that UNCONDITIONALLY destroys the multi-key
-            // JSON state used by the discount/gift creation flows.
-            //
-            // Symptom: in step `getproductdiscount` the admin types "all", the
-            // handler runs json_decode($user['Processing_value']) and gets NULL
-            // (because this shim just overwrote the JSON with "/all"), every key
-            // looks "missing", and the bot replies "اطلاعات ساخت کد تخفیف ناقص".
+            // JSON state used by the multi-step flows.
             //
             // Skip the shim while the user is mid-flow in one of those JSON-state
             // steps. Other steps keep their previous behavior.
             $jsonStateSteps = [
-                'get_code','get_price_code','getlimitcodedis',
-                'get_codesell','get_price_codesell','getlimitcode','gettypecodeagent',
-                'gettimediscount','getfirstdiscount','getuseuser','getlocdiscount','getproductdiscount',
                 'switchtype_pick','switchtype_link_panel','switchtype_username_panel',
                 'switchtype_password_panel','switchtype_guard_api_key','switchtype_remna_token',
                 'switchtype_xui_api_mode','switchtype_xui_token','switchtype_confirm',

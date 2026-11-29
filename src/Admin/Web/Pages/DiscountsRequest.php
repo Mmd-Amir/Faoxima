@@ -2,6 +2,9 @@
 
 namespace Faoxima\Admin\Web\Pages;
 
+use Faoxima\Orders\Discounts\CodeCatalogSupport;
+use Faoxima\Orders\Discounts\DiscountCodeCatalog;
+use Faoxima\Wallet\Gifts\GiftCodeCatalog;
 use PDO;
 
 /**
@@ -49,431 +52,61 @@ final class DiscountsRequest
 
         $flash = ['ok' => '', 'err' => ''];
 
-        $discountSectionOptions = [
-            'all'    => 'همه بخش‌ها',
-            'buy'    => 'خرید سرویس',
-            'extend' => 'تمدید سرویس',
-            'volume' => 'حجم اضافه',
-            'time'   => 'زمان اضافه',
-            'charge' => 'شارژ کیف پول',
-        ];
-        $discountAgentOptions = [
-            'allusers' => 'همه کاربران',
-            'f'        => 'فقط کاربر عادی',
-            'n'        => 'فقط نمایندگان',
-            'n2'       => 'فقط نمایندگان پیشرفته',
-        ];
-
+        $discountSectionOptions = DiscountCodeCatalog::sectionOptions();
+        $discountAgentOptions = DiscountCodeCatalog::agentOptions();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $action = $_POST['_action'] ?? '';
 
             if ($action === 'add') {
-                $code    = trim((string)($_POST['codeDiscount'] ?? ''));
-                $vtype   = (string)($_POST['type']            ?? 'percent');
-                $value   = (string)($_POST['price']           ?? '0');
-                $limit   = (int)($_POST['limitDiscount']      ?? 0);
-                $first   = !empty($_POST['usefirst']) ? '1' : '0';
-                $oneper  = !empty($_POST['useuser'])  ? '1' : '0';
-                $target  = trim((string)($_POST['target_user'] ?? ''));
-                $expDays = (int)($_POST['expire_days'] ?? 0);
-
-
-                $errors = [];
-
-
-                if ($code === '') {
-                    $errors[] = 'کد تخفیف نمی‌تواند خالی باشد.';
-                } elseif (!preg_match('/^[A-Za-z0-9_\-]{2,40}$/', $code)) {
-                    $errors[] = 'کد تخفیف فقط شامل حروف انگلیسی، عدد، خط تیره و آندرلاین (۲ تا ۴۰ کاراکتر).';
-                }
-
-
-                if (!in_array($vtype, ['percent', 'amount', 'free'], true)) {
-                    $errors[] = 'نوع تخفیف نامعتبر است.';
-                }
-
-                $sectionList = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)($_POST['section_csv'] ?? 'all'))))));
-                if (empty($sectionList)) {
-                    $errors[] = 'حداقل یک بخش کد باید انتخاب شود.';
-                } elseif (array_diff($sectionList, array_keys($discountSectionOptions)) !== []) {
-                    $errors[] = 'بخش کد نامعتبر است.';
-                }
-                $section = implode(',', $sectionList);
-
-
-                $numericValue = (float)$value;
-                if ($vtype === 'percent') {
-                    if ($numericValue <= 0 || $numericValue > 100) {
-                        $errors[] = 'درصد تخفیف باید بین ۱ تا ۱۰۰ باشد.';
-                    }
-                } elseif ($vtype === 'amount') {
-                    if ($numericValue <= 0) {
-                        $errors[] = 'مبلغ تخفیف باید بزرگ‌تر از صفر باشد.';
-                    } elseif ($numericValue > 100000000) {
-                        $errors[] = 'مبلغ تخفیف بیش از حد بزرگ است.';
-                    }
+                $result = DiscountCodeCatalog::create($pdo, self::discountDraft($_POST, null));
+                self::applyResult($flash, $result, 'کد تخفیف افزوده شد.');
+            } elseif ($action === 'edit') {
+                $id = (int)($_POST['id'] ?? 0);
+                $existing = DiscountCodeCatalog::find($pdo, $id);
+                if ($existing === null) {
+                    $flash['err'] = 'کد تخفیف مورد نظر یافت نشد.';
                 } else {
-                    $value = '0';
+                    $result = DiscountCodeCatalog::update($pdo, $id, self::discountDraft($_POST, $existing), DiscountCodeCatalog::fingerprint($existing));
+                    self::applyResult($flash, $result, 'کد تخفیف ویرایش شد.');
                 }
-
-
-                if ($limit < 0) {
-                    $errors[] = 'سقف کل استفاده نمی‌تواند منفی باشد.';
-                }
-
-
-                $agentList = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)($_POST['agent_csv'] ?? 'allusers'))))));
-                if (empty($agentList)) {
-                    $errors[] = 'گروه هدف نامعتبر است.';
-                } elseif (array_diff($agentList, array_keys($discountAgentOptions)) !== []) {
-                    $errors[] = 'گروه هدف نامعتبر است.';
-                }
-                $agent = implode(',', $agentList);
-
-                if ($target !== '' && !ctype_digit($target)) {
-                    $errors[] = 'آیدی عددی کاربر هدف نامعتبر است.';
-                }
-
-                $targetingMode = (string)($_POST['targeting_mode'] ?? 'none');
-                if (!in_array($targetingMode, ['none', 'category', 'panel'], true)) {
-                    $errors[] = 'نحوه هدف‌گیری نامعتبر است.';
-                }
-                $codeCategorySave = 'all';
-                $codePanelTargeted = '/all';
-                if ($targetingMode === 'category') {
-                    $categoryList = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['code_category_csv'] ?? '')))));
-                    if (empty($categoryList)) {
-                        $errors[] = 'حداقل یک دسته‌بندی باید انتخاب شود.';
-                    } else {
-                        $codeCategorySave = implode(',', $categoryList);
-                    }
-                } elseif ($targetingMode === 'panel') {
-                    $panelList = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['code_panel_csv'] ?? '')))));
-                    if (empty($panelList)) {
-                        $errors[] = 'حداقل یک پنل باید انتخاب شود.';
-                    } else {
-                        $codePanelTargeted = implode(',', $panelList);
-                    }
-                }
-
-
-                if (empty($errors)) {
-                    try {
-                        $dup = $pdo->prepare("SELECT 1 FROM DiscountSell WHERE codeDiscount = :c LIMIT 1");
-                        $dup->execute([':c' => $code]);
-                        if ($dup->fetchColumn()) {
-                            $errors[] = 'این کد تخفیف از قبل ثبت شده است.';
-                        }
-                    } catch (\Throwable $e) {  }
-                }
-
-                if (!empty($errors)) {
-                    $flash['err'] = '• ' . implode("<br>• ", array_map(fn($e) => htmlspecialchars($e, ENT_QUOTES, 'UTF-8'), $errors));
+            } elseif ($action === 'gift_add') {
+                $result = GiftCodeCatalog::create($pdo, self::giftDraft($_POST, null));
+                self::applyResult($flash, $result, 'کد هدیه افزوده شد.');
+            } elseif ($action === 'gift_edit') {
+                $id = (int)($_POST['id'] ?? 0);
+                $existing = GiftCodeCatalog::find($pdo, $id);
+                if ($existing === null) {
+                    $flash['err'] = 'کد هدیه مورد نظر یافت نشد.';
                 } else {
-                    try {
-                        $expiry = $expDays > 0 ? (string)(time() + $expDays * 86400) : '0';
-                        $stmt = $pdo->prepare(
-                            "INSERT INTO DiscountSell
-                     (codeDiscount, price, limitDiscount, agent, usefirst, useuser, code_product, code_panel, time, type, usedDiscount, section, value_type, target_user, status, targeting_mode, code_category)
-                     VALUES (:c, :p, :l, :a, :f, :u, 'all', :cpanel, :t, :sec, '0', :sec2, :vt, :tg, 'active', :tm, :ccat)"
-                        );
-                        $stmt->execute([
-                            ':c'   => $code,
-                            ':p'   => $value,
-                            ':l'   => (string)$limit,
-                            ':a'   => $agent,
-                            ':f'   => $first,
-                            ':u'   => $oneper,
-                            ':t'   => $expiry,
-                            ':sec' => $section,
-                            ':sec2'=> $section,
-                            ':vt'  => $vtype,
-                            ':tg'  => ($target === '' ? null : $target),
-                            ':cpanel' => $codePanelTargeted,
-                            ':tm'  => $targetingMode,
-                            ':ccat'=> $codeCategorySave,
-                        ]);
-                        $flash['ok'] = 'کد تخفیف افزوده شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'خطا: ' . $e->getMessage();
-                    }
+                    $result = GiftCodeCatalog::update($pdo, $id, self::giftDraft($_POST, $existing), GiftCodeCatalog::fingerprint($existing));
+                    self::applyResult($flash, $result, 'کد هدیه ویرایش شد.');
                 }
-            }
-            elseif ($action === 'edit') {
-                $id      = (int)($_POST['id'] ?? 0);
-                $code    = trim((string)($_POST['codeDiscount'] ?? ''));
-                $vtype   = (string)($_POST['type']            ?? 'percent');
-                $value   = (string)($_POST['price']           ?? '0');
-                $limit   = (int)($_POST['limitDiscount']      ?? 0);
-                $first   = !empty($_POST['usefirst']) ? '1' : '0';
-                $oneper  = !empty($_POST['useuser'])  ? '1' : '0';
-                $target  = trim((string)($_POST['target_user'] ?? ''));
-                $expDays = (int)($_POST['expire_days'] ?? 0);
-
-                $errors = [];
-                if ($id <= 0) {
-                    $errors[] = 'شناسه کد نامعتبر است.';
-                }
-                if ($code === '') {
-                    $errors[] = 'کد تخفیف نمی‌تواند خالی باشد.';
-                } elseif (!preg_match('/^[A-Za-z0-9_\-]{2,40}$/', $code)) {
-                    $errors[] = 'کد تخفیف فقط شامل حروف انگلیسی، عدد، خط تیره و آندرلاین (۲ تا ۴۰ کاراکتر).';
-                }
-                if (!in_array($vtype, ['percent', 'amount', 'free'], true)) {
-                    $errors[] = 'نوع تخفیف نامعتبر است.';
-                }
-                $sectionList = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)($_POST['section_csv'] ?? 'all'))))));
-                if (empty($sectionList)) {
-                    $errors[] = 'حداقل یک بخش کد باید انتخاب شود.';
-                } elseif (array_diff($sectionList, array_keys($discountSectionOptions)) !== []) {
-                    $errors[] = 'بخش کد نامعتبر است.';
-                }
-                $section = implode(',', $sectionList);
-                $numericValue = (float)$value;
-                if ($vtype === 'percent') {
-                    if ($numericValue <= 0 || $numericValue > 100) {
-                        $errors[] = 'درصد تخفیف باید بین ۱ تا ۱۰۰ باشد.';
-                    }
-                } elseif ($vtype === 'amount') {
-                    if ($numericValue <= 0) {
-                        $errors[] = 'مبلغ تخفیف باید بزرگ‌تر از صفر باشد.';
-                    } elseif ($numericValue > 100000000) {
-                        $errors[] = 'مبلغ تخفیف بیش از حد بزرگ است.';
-                    }
-                } else {
-                    $value = '0';
-                }
-                if ($limit < 0) {
-                    $errors[] = 'سقف کل استفاده نمی‌تواند منفی باشد.';
-                }
-                $agentList = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)($_POST['agent_csv'] ?? 'allusers'))))));
-                if (empty($agentList)) {
-                    $errors[] = 'گروه هدف نامعتبر است.';
-                } elseif (array_diff($agentList, array_keys($discountAgentOptions)) !== []) {
-                    $errors[] = 'گروه هدف نامعتبر است.';
-                }
-                $agent = implode(',', $agentList);
-                if ($target !== '' && !ctype_digit($target)) {
-                    $errors[] = 'آیدی عددی کاربر هدف نامعتبر است.';
-                }
-                $targetingMode = (string)($_POST['targeting_mode'] ?? 'none');
-                if (!in_array($targetingMode, ['none', 'category', 'panel'], true)) {
-                    $errors[] = 'نحوه هدف‌گیری نامعتبر است.';
-                }
-                $codeCategorySave = 'all';
-                $codePanelTargeted = '/all';
-                if ($targetingMode === 'category') {
-                    $categoryList = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['code_category_csv'] ?? '')))));
-                    if (empty($categoryList)) {
-                        $errors[] = 'حداقل یک دسته‌بندی باید انتخاب شود.';
-                    } else {
-                        $codeCategorySave = implode(',', $categoryList);
-                    }
-                } elseif ($targetingMode === 'panel') {
-                    $panelList = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['code_panel_csv'] ?? '')))));
-                    if (empty($panelList)) {
-                        $errors[] = 'حداقل یک پنل باید انتخاب شود.';
-                    } else {
-                        $codePanelTargeted = implode(',', $panelList);
-                    }
-                }
-                if (empty($errors)) {
-                    try {
-                        $dup = $pdo->prepare("SELECT 1 FROM DiscountSell WHERE codeDiscount = :c AND id <> :id LIMIT 1");
-                        $dup->execute([':c' => $code, ':id' => $id]);
-                        if ($dup->fetchColumn()) {
-                            $errors[] = 'این کد تخفیف از قبل ثبت شده است.';
-                        }
-                    } catch (\Throwable $e) {  }
-                }
-                if (!empty($errors)) {
-                    $flash['err'] = '• ' . implode("<br>• ", array_map(fn($e) => htmlspecialchars($e, ENT_QUOTES, 'UTF-8'), $errors));
-                } else {
-                    try {
-                        $expiry = $expDays > 0 ? (string)(time() + $expDays * 86400) : '0';
-                        $stmt = $pdo->prepare(
-                            "UPDATE DiscountSell
-                        SET codeDiscount = :c, price = :p, limitDiscount = :l, agent = :a,
-                            usefirst = :f, useuser = :u, time = :t, section = :sec,
-                            value_type = :vt, type = :sec2, target_user = :tg,
-                            code_panel = :cpanel, code_product = 'all', targeting_mode = :tm, code_category = :ccat
-                      WHERE id = :id"
-                        );
-                        $stmt->execute([
-                            ':c'   => $code,
-                            ':p'   => $value,
-                            ':l'   => (string)$limit,
-                            ':a'   => $agent,
-                            ':f'   => $first,
-                            ':u'   => $oneper,
-                            ':t'   => $expiry,
-                            ':sec' => $section,
-                            ':sec2'=> $section,
-                            ':vt'  => $vtype,
-                            ':tg'  => ($target === '' ? null : $target),
-                            ':cpanel' => $codePanelTargeted,
-                            ':tm'  => $targetingMode,
-                            ':ccat'=> $codeCategorySave,
-                            ':id'  => $id,
-                        ]);
-                        $flash['ok'] = 'کد تخفیف ویرایش شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'خطا: ' . $e->getMessage();
-                    }
-                }
-            }
-            elseif ($action === 'gift_add') {
-                $code    = trim((string)($_POST['code'] ?? ''));
-                $price   = (int)($_POST['gift_price'] ?? 0);
-                $limit   = (int)($_POST['gift_limit'] ?? 0);
-                $target  = trim((string)($_POST['gift_target'] ?? ''));
-                $expDays = (int)($_POST['gift_expire_days'] ?? 0);
-
-                $errors = [];
-                if ($code === '' || !preg_match('/^[A-Za-z0-9_\-]{2,40}$/', $code)) {
-                    $errors[] = 'کد هدیه نامعتبر است (۲ تا ۴۰ کاراکتر، حروف/عدد/-/_).';
-                }
-                if ($price <= 0) {
-                    $errors[] = 'مبلغ کد هدیه باید بزرگ‌تر از صفر باشد.';
-                }
-                if ($limit < 0) {
-                    $errors[] = 'سقف استفاده نمی‌تواند منفی باشد.';
-                }
-                if ($target !== '' && !ctype_digit($target)) {
-                    $errors[] = 'آیدی عددی کاربر هدف نامعتبر است.';
-                }
-                if (empty($errors)) {
-                    try {
-                        $dup = $pdo->prepare("SELECT 1 FROM Discount WHERE code = :c LIMIT 1");
-                        $dup->execute([':c' => $code]);
-                        if ($dup->fetchColumn()) {
-                            $errors[] = 'این کد هدیه از قبل ثبت شده است.';
-                        }
-                    } catch (\Throwable $e) {  }
-                }
-                if (!empty($errors)) {
-                    $flash['err'] = '• ' . implode("<br>• ", array_map(fn($e) => htmlspecialchars($e, ENT_QUOTES, 'UTF-8'), $errors));
-                } else {
-                    try {
-                        $expiry = $expDays > 0 ? (string)(time() + $expDays * 86400) : null;
-                        $stmt = $pdo->prepare(
-                            "INSERT INTO Discount (code, price, limituse, limitused, target_user, expire_at, status)
-                     VALUES (:c, :p, :l, '0', :tg, :ex, 'active')"
-                        );
-                        $stmt->execute([
-                            ':c'  => $code,
-                            ':p'  => (string)$price,
-                            ':l'  => (string)$limit,
-                            ':tg' => ($target === '' ? null : $target),
-                            ':ex' => $expiry,
-                        ]);
-                        $flash['ok'] = 'کد هدیه افزوده شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'خطا: ' . $e->getMessage();
-                    }
-                }
-            }
-            elseif ($action === 'gift_edit') {
-                $id      = (int)($_POST['id'] ?? 0);
-                $code    = trim((string)($_POST['code'] ?? ''));
-                $price   = (int)($_POST['gift_price'] ?? 0);
-                $limit   = (int)($_POST['gift_limit'] ?? 0);
-                $target  = trim((string)($_POST['gift_target'] ?? ''));
-                $expDays = (int)($_POST['gift_expire_days'] ?? 0);
-
-                $errors = [];
-                if ($id <= 0) {
-                    $errors[] = 'شناسه کد نامعتبر است.';
-                }
-                if ($code === '' || !preg_match('/^[A-Za-z0-9_\-]{2,40}$/', $code)) {
-                    $errors[] = 'کد هدیه نامعتبر است (۲ تا ۴۰ کاراکتر، حروف/عدد/-/_).';
-                }
-                if ($price <= 0) {
-                    $errors[] = 'مبلغ کد هدیه باید بزرگ‌تر از صفر باشد.';
-                }
-                if ($limit < 0) {
-                    $errors[] = 'سقف استفاده نمی‌تواند منفی باشد.';
-                }
-                if ($target !== '' && !ctype_digit($target)) {
-                    $errors[] = 'آیدی عددی کاربر هدف نامعتبر است.';
-                }
-                if (empty($errors)) {
-                    try {
-                        $dup = $pdo->prepare("SELECT 1 FROM Discount WHERE code = :c AND id <> :id LIMIT 1");
-                        $dup->execute([':c' => $code, ':id' => $id]);
-                        if ($dup->fetchColumn()) {
-                            $errors[] = 'این کد هدیه از قبل ثبت شده است.';
-                        }
-                    } catch (\Throwable $e) {  }
-                }
-                if (!empty($errors)) {
-                    $flash['err'] = '• ' . implode("<br>• ", array_map(fn($e) => htmlspecialchars($e, ENT_QUOTES, 'UTF-8'), $errors));
-                } else {
-                    try {
-                        $expiry = $expDays > 0 ? (string)(time() + $expDays * 86400) : null;
-                        $stmt = $pdo->prepare(
-                            "UPDATE Discount SET code = :c, price = :p, limituse = :l, target_user = :tg, expire_at = :ex WHERE id = :id"
-                        );
-                        $stmt->execute([
-                            ':c'  => $code,
-                            ':p'  => (string)$price,
-                            ':l'  => (string)$limit,
-                            ':tg' => ($target === '' ? null : $target),
-                            ':ex' => $expiry,
-                            ':id' => $id,
-                        ]);
-                        $flash['ok'] = 'کد هدیه ویرایش شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'خطا: ' . $e->getMessage();
-                    }
-                }
-            }
-            elseif ($action === 'gift_delete') {
+            } elseif ($action === 'gift_delete') {
                 $id = (int)($_POST['id'] ?? 0);
                 if ($id > 0) {
-                    try {
-                        $pdo->prepare("DELETE FROM Discount WHERE id = :id")->execute([':id' => $id]);
-                        $flash['ok'] = 'کد هدیه حذف شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'حذف ناموفق: ' . $e->getMessage();
-                    }
+                    self::applyResult($flash, GiftCodeCatalog::delete($pdo, $id), 'کد هدیه حذف شد.');
                 }
-            }
-            elseif ($action === 'delete') {
+            } elseif ($action === 'delete') {
                 $id = (int)($_POST['id'] ?? 0);
                 if ($id > 0) {
-                    try {
-                        $pdo->prepare("DELETE FROM DiscountSell WHERE id = :id")->execute([':id' => $id]);
-                        $flash['ok'] = 'کد تخفیف حذف شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'حذف ناموفق: ' . $e->getMessage();
-                    }
+                    self::applyResult($flash, DiscountCodeCatalog::delete($pdo, $id), 'کد تخفیف حذف شد.');
                 }
-            }
-            elseif ($action === 'reset_usage') {
+            } elseif ($action === 'reset_usage') {
                 $id = (int)($_POST['id'] ?? 0);
                 if ($id > 0) {
-                    try {
-                        $pdo->prepare("UPDATE DiscountSell SET usedDiscount = '0' WHERE id = :id")->execute([':id' => $id]);
-                        $flash['ok'] = 'شمارنده استفاده صفر شد.';
-                    } catch (\Throwable $e) {
-                        $flash['err'] = 'بازنشانی ناموفق: ' . $e->getMessage();
-                    }
+                    self::applyResult($flash, DiscountCodeCatalog::resetUsage($pdo, $id), 'شمارنده استفاده صفر شد.');
                 }
-            }
-            elseif ($action === 'bulk_delete') {
-                $requestedIds = $_POST['ids'] ?? [];
-                $deletedCount = \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_ids($pdo, 'DiscountSell', 'id', $requestedIds);
-                \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_redirect('discounts.php', count($requestedIds), $deletedCount, '1');
-            }
-            elseif ($action === 'gift_bulk_delete') {
-                $requestedIds = $_POST['ids'] ?? [];
-                $deletedCount = \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_ids($pdo, 'Discount', 'id', $requestedIds);
-                \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_redirect('discounts.php', count($requestedIds), $deletedCount, '2');
+            } elseif ($action === 'bulk_delete') {
+                $requestedIds = is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [];
+                $outcome = DiscountCodeCatalog::deleteMany($pdo, \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_positive_ids($requestedIds));
+                \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_redirect('discounts.php', count($requestedIds), $outcome['deleted'], '1', [], $outcome['failed']);
+            } elseif ($action === 'gift_bulk_delete') {
+                $requestedIds = is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [];
+                $outcome = GiftCodeCatalog::deleteMany($pdo, \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_positive_ids($requestedIds));
+                \Faoxima\Admin\Web\Support\BulkDelete::fx_bulk_delete_redirect('discounts.php', count($requestedIds), $outcome['deleted'], '2', [], $outcome['failed']);
             }
         }
-
 
         $df1 = \Faoxima\Admin\Web\Support\DateFilter::fx_date_filter_resolve('1');
         $df2 = \Faoxima\Admin\Web\Support\DateFilter::fx_date_filter_resolve('2');
@@ -490,5 +123,57 @@ final class DiscountsRequest
         $pg1 = ['page' => 1, 'perPage' => 5, 'offset' => 0, 'total' => 0, 'pages' => 1];
 
         return true;
+    }
+
+    private static function discountDraft(array $post, ?array $existing): array
+    {
+        $draft = $existing !== null ? DiscountCodeCatalog::draftFromRow($existing) : DiscountCodeCatalog::defaults();
+        $draft['code'] = trim((string)($post['codeDiscount'] ?? ''));
+        $draft['vtype'] = (string)($post['type'] ?? 'percent');
+        $draft['value'] = (string)($post['price'] ?? '0');
+        $draft['limit'] = (int)($post['limitDiscount'] ?? 0);
+        $draft['first'] = !empty($post['usefirst']);
+        $draft['once'] = !empty($post['useuser']);
+        $draft['target'] = CodeCatalogSupport::normalizeNumber($post['target_user'] ?? '');
+        $draft['sections'] = CodeCatalogSupport::splitCsv($post['section_csv'] ?? 'all');
+        $draft['agents'] = CodeCatalogSupport::splitCsv($post['agent_csv'] ?? 'allusers');
+        $draft['tmode'] = (string)($post['targeting_mode'] ?? 'none');
+        $draft['categories'] = $draft['tmode'] === 'category' ? CodeCatalogSupport::splitCsv($post['code_category_csv'] ?? '') : [];
+        $draft['panels'] = $draft['tmode'] === 'panel' ? CodeCatalogSupport::splitCsv($post['code_panel_csv'] ?? '') : [];
+        return self::withExpiry($draft, $post, 'expire_days', 'expire_days_orig', $existing !== null);
+    }
+
+    private static function giftDraft(array $post, ?array $existing): array
+    {
+        $draft = $existing !== null ? GiftCodeCatalog::draftFromRow($existing) : GiftCodeCatalog::defaults();
+        $draft['code'] = trim((string)($post['code'] ?? ''));
+        $draft['price'] = (string)($post['gift_price'] ?? '0');
+        $draft['limit'] = (int)($post['gift_limit'] ?? 0);
+        $draft['target'] = CodeCatalogSupport::normalizeNumber($post['gift_target'] ?? '');
+        return self::withExpiry($draft, $post, 'gift_expire_days', 'gift_expire_days_orig', $existing !== null);
+    }
+
+    private static function withExpiry(array $draft, array $post, string $daysKey, string $originalKey, bool $editing): array
+    {
+        $days = (int)($post[$daysKey] ?? 0);
+        $unchanged = $editing && isset($post[$originalKey]) && (int)$post[$originalKey] === $days;
+        if (!$unchanged) {
+            $draft['exp'] = CodeCatalogSupport::expiryFromDays($days);
+            $draft['exp_set'] = true;
+        }
+        return $draft;
+    }
+
+    private static function applyResult(array &$flash, array $result, string $success): void
+    {
+        if (!empty($result['ok'])) {
+            $flash['ok'] = $success;
+            return;
+        }
+        $messages = [];
+        foreach ((array)($result['errors'] ?? []) as $error) {
+            $messages[] = '• ' . (string)($error['message'] ?? '');
+        }
+        $flash['err'] = $messages ? implode("\n", $messages) : (string)($result['message'] ?? 'عملیات ناموفق بود.');
     }
 }

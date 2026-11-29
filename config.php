@@ -1,5 +1,11 @@
 <?php
 
+if (!defined('FAOXIMA_TELEGRAM_AD_PUBLIC_KEYS') && getenv('FAOXIMA_TELEGRAM_AD_PUBLIC_KEYS') === false) {
+    define('FAOXIMA_TELEGRAM_AD_PUBLIC_KEYS', [
+        'db4bfbacf113239d' => '8goR6pLxgcMGrtf34CmMiD67gl/1z+FLPiuLVBVDgc4=',
+    ]);
+}
+
 if (!defined('_FX_SHARD')) {
     define('_FX_SHARD','b08d416dac363b09');
 }

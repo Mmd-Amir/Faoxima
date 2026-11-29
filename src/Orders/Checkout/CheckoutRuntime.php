@@ -183,7 +183,12 @@ final class CheckoutRuntime
             'target' => (string) ($p['target'] ?? ''),
             'final_price' => $p['final_price'],
             'source' => 'bot',
-            'meta' => ['one' => (string) ($p['one'] ?? ''), 'tow' => (string) ($p['tow'] ?? ''), 'four' => (string) ($p['four'] ?? '')],
+            'meta' => [
+                'one' => (string) ($p['one'] ?? ''),
+                'tow' => (string) ($p['tow'] ?? ''),
+                'four' => (string) ($p['four'] ?? ''),
+                'discount_code' => $p['discount_code'] ?? null,
+            ],
         ]);
         if ($ck === null) {
             sendmessage($chatId, self::rx_ck_text('dyn_ck_failed', '❌ خطایی در آماده‌سازی پرداخت رخ داد. لطفاً مراحل را دوباره انجام دهید.'), null, 'HTML');
@@ -306,7 +311,11 @@ final class CheckoutRuntime
             return true;
         }
         $opKey = $tow . '|' . $one;
-        $ck = self::rx_ck_find_for_key($user['id'], $opKey, ['awaiting_choice', 'confirmed', 'awaiting_payment']);
+        $statuses = ['awaiting_choice', 'confirmed', 'awaiting_payment'];
+        if ($tow === 'getconfigafterpay') {
+            $statuses = array_merge($statuses, ['expired', 'cancelled', 'failed', 'completed', 'resolved_credit']);
+        }
+        $ck = self::rx_ck_find_for_key($user['id'], $opKey, $statuses);
         if ($ck === null) {
             return true;
         }
@@ -318,6 +327,18 @@ final class CheckoutRuntime
         }
         $res = self::rx_ck_validate_payment((string) $ck['checkout_id'], $user['id']);
         if (empty($res['ok'])) {
+            $discountMessage = match ($res['code'] ?? '') {
+                'discount_capacity' => '❌ ظرفیت استفاده از این کد تخفیف به پایان رسیده است.',
+                'discount_per_user_limit' => '❌ سقف استفاده شما از این کد تخفیف پر شده است.',
+                'discount_expired' => '❌ زمان کد تخفیف به پایان رسیده است.',
+                'discount_inactive', 'discount_not_found' => '❌ این کد تخفیف دیگر قابل استفاده نیست.',
+                default => null,
+            };
+            if ($discountMessage !== null) {
+                sendmessage($user['id'], $discountMessage, $keyboard, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $user['id']);
+                return false;
+            }
             $fresh = self::rx_ck_fetch((string) $ck['checkout_id'], $user['id']);
             if ($fresh !== null && (string) $fresh['status'] === 'awaiting_choice') {
                 $preview = self::rx_ck_preview($fresh);

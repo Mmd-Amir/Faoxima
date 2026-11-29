@@ -271,7 +271,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             \Faoxima\Orders\Pricing\ExchangePricing::fxStoreInvoiceSnapshot($orderId, $fxSnapshot);
 
-            $opened = $this->openCheckout('getconfigafterpay', 'getconfigafterpay|' . $usernameAc, (string) $usernameAc, (int) round((float) $product['price_product']), ['order_id' => $orderId]);
+            $opened = $this->openCheckout('getconfigafterpay', 'getconfigafterpay|' . $usernameAc, (string) $usernameAc, (int) round((float) $product['price_product']), ['order_id' => $orderId, 'discount_code' => $discountCode]);
             $amountDue = (int) $opened['checkout']['external_amount'];
 
             \Faoxima\Api\Runtime\Logger::debug('Direct-buy initiated', [

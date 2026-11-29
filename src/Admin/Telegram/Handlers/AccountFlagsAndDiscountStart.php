@@ -3,8 +3,8 @@
 namespace Faoxima\Admin\Telegram\Handlers;
 
 /**
- * Handler stage. Inherited by value: $ManagePanel, $_toggle_notice, $adminAction, $adminExecution, $backadmin, $connect, $dataget, $from_id, $keyboard, $keyboardadmin, $message_id, $setting, $shopkeyboard, $text_inline, $textbotlang.
- * Inherited or exported by reference: $Response, $info_product, $text, $username.
+ * Handler stage. Inherited by value: $ManagePanel, $_toggle_notice, $adminAction, $adminExecution, $connect, $dataget, $from_id, $keyboard, $keyboardadmin, $message_id, $setting, $text_inline, $textbotlang.
+ * Inherited or exported by reference: $Response, $info_product, $username.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class AccountFlagsAndDiscountStart
@@ -15,7 +15,6 @@ final class AccountFlagsAndDiscountStart
         $_toggle_notice,
         $adminAction,
         $adminExecution,
-        $backadmin,
         $connect,
         $dataget,
         $from_id,
@@ -24,8 +23,6 @@ final class AccountFlagsAndDiscountStart
         $keyboardadmin,
         $message_id,
         $setting,
-        $shopkeyboard,
-        &$text,
         $text_inline,
         $textbotlang,
         &$username
@@ -195,88 +192,6 @@ $iduser  در ربات  رفع مسدود گردید
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['ManageUser']['RemovedService'], $keyboardadmin, 'HTML');
             rxRemoveMessageKeyboard($from_id, $message_id);
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 10:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🌐 ساخت و مدیریت کد تخفیف و کد هدیه از طریق ربات غیرفعال شده است.\n\nلطفاً برای ساخت یا مدیریت کدهای تخفیف و هدیه به پنل تحت وب مراجعه کنید.", $shopkeyboard, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-            break;
-        case 11:
-            if (!preg_match('/^[A-Za-z\d]+$/', $text)) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['ErrorCode'], null, 'HTML');
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['PriceCodesell'], null, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('get_price_codesell', $from_id);
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("clear", "code", strtolower($text));
-            break;
-        case 12:
-            if (!ctype_digit($text)) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Balance']['Invalidprice'], $backadmin, 'HTML');
-                return;
-            }
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "price", $text);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discountsell']['getlimit'], $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('getlimitcode', $from_id);
-            break;
-        case 13:
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "limitDiscount", $text);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['agentcode'], \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_agentGroupKeyboard(true), 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('gettypecodeagent', $from_id);
-            break;
-        case 14:
-            $agentst = ["n", "n2", "f", "allusers"];
-            $text = \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_resolveAgentGroupFromReplyButton($text, $agentst);
-            if ($text === null) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['invalidagentcode'], \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_agentGroupKeyboard(true), 'HTML');
-                return;
-            }
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "agent", $text);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 کد تخفیف برای چند ساعت فعال باشد . در صورتی که میخواهید نامحدود باشد عدد 0 را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('gettimediscount', $from_id);
-            break;
-        case 15:
-            if (!ctype_digit($text)) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['agent']['invalidvlue'], $backadmin, 'HTML');
-                return;
-            }
-            if (intval($text) == 0) {
-                $text = "0";
-            } else {
-                $text = time() + (intval($text) * 3600);
-            }
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "time", $text);
-            $keyboarddiscount = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => "تمامی خرید ها", 'callback_data' => "discountlimitbuy_0"],
-                        ['text' => "خرید اول", 'callback_data' => "discountlimitbuy_1"],
-                    ],
-                ]
-            ]);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Discount']['firstdiscount'], $keyboarddiscount, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('getfirstdiscount', $from_id);
-            break;
-        case 16:
-            $discountbuylimit = $dataget[1];
-            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "usefirst", $discountbuylimit);
-            if (intval($discountbuylimit) == 1) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌محدودیت استفاده برای یک کاربر را ارسال نمایید.", $backadmin, 'HTML');
-                \Faoxima\Telegram\Navigation\Steps::step('getuseuser', $from_id);
-                \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "typediscount", "all");
-            } else {
-                $keyboarddiscount = json_encode([
-                    'inline_keyboard' => [
-                        [
-                            ['text' => "خرید", 'callback_data' => "discounttype_buy"],
-                            ['text' => "تمدید", 'callback_data' => "discounttype_extend"],
-                        ],
-                        [
-                            ['text' => "هردو", 'callback_data' => "discounttype_all"]
-                        ]
-                    ]
-                ]);
-                Editmessagetext($from_id, $message_id, "📌 کد تخفیف برای کدوم بخش باشد", $keyboarddiscount);
-            }
             break;
         }
 

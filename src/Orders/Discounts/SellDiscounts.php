@@ -234,7 +234,7 @@ final class SellDiscounts
         }
     }
 
-    public static function discountMarkUsedAtomic($runtimePdo, $code, $userId, $kind = 'sell', $operationId = '')
+    public static function discountMarkUsedAtomic($runtimePdo, $code, $userId, $kind = 'sell', $operationId = '', bool $requireActive = false)
     {
         $pdo = $runtimePdo;
         $code = trim((string)$code);
@@ -273,6 +273,15 @@ final class SellDiscounts
                     return ['ok' => true, 'replayed' => true];
                 }
             }
+            if ($requireActive) {
+                $expiry = (int) ($row['time'] ?? 0);
+                if ($expiry !== 0 && time() >= $expiry) {
+                    throw new RuntimeException('expired');
+                }
+                if (!in_array((string) ($row['status'] ?? ''), ['', 'active'], true)) {
+                    throw new RuntimeException('inactive');
+                }
+            }
             $limit = (int)($row['limitDiscount'] ?? 0);
             $used = (int)($row['usedDiscount'] ?? 0);
             if ($limit > 0 && $used >= $limit) {
@@ -280,7 +289,7 @@ final class SellDiscounts
             }
             $useUser = (int)($row['useuser'] ?? 0);
             if ($useUser > 0) {
-                $cnt = $pdo->prepare("SELECT COUNT(*) FROM Giftcodeconsumed WHERE id_user = :u AND code = :c AND COALESCE(released, 0) = 0");
+                $cnt = $pdo->prepare("SELECT COUNT(*) FROM Giftcodeconsumed WHERE id_user = :u AND code = :c AND COALESCE(released, 0) = 0 FOR UPDATE");
                 $cnt->execute([':u' => $userId, ':c' => $code]);
                 if ((int)$cnt->fetchColumn() >= $useUser) {
                     throw new RuntimeException('per_user_limit');
@@ -326,7 +335,7 @@ final class SellDiscounts
                 }
             }
             $reason = $e->getMessage();
-            if (!in_array($reason, ['not_found', 'capacity', 'per_user_limit'], true)) {
+            if (!in_array($reason, ['not_found', 'expired', 'inactive', 'capacity', 'per_user_limit'], true)) {
                 error_log('rx_discount_mark_used_atomic failed: ' . $reason);
                 $reason = 'db_error';
             }
@@ -352,7 +361,7 @@ final class SellDiscounts
                 $pdo->exec('SAVEPOINT ' . $savepoint);
             }
             if ($code !== '') {
-                $reserved = self::discountMarkUsedAtomic($pdo, $code, (string)$user['id'], 'sell', $operationId);
+                $reserved = self::discountMarkUsedAtomic($pdo, $code, (string)$user['id'], 'sell', $operationId, true);
                 if (empty($reserved['ok']) || !empty($reserved['replayed'])) {
                     throw new RuntimeException('discount_' . ($reserved['reason'] ?? 'already_reserved'));
                 }
