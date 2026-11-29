@@ -10,7 +10,10 @@ use DOMText;
 
 final class Markup
 {
-    public static function rx_richUi_extractText($node, string $glue = ''): string
+    public const EMOJI_OPEN = "\u{E000}";
+    public const EMOJI_CLOSE = "\u{E001}";
+
+    public static function rx_richUi_extractText($node, string $glue = '', bool $markEmoji = false): string
     {
         if (is_string($node)) {
             return $node;
@@ -22,6 +25,9 @@ final class Markup
         if ($type === 'buttons' || $type === 'button') {
             return '';
         }
+        if ($markEmoji && $type === 'custom_emoji' && isset($node['custom_emoji_id']) && ctype_digit((string) $node['custom_emoji_id'])) {
+            return self::EMOJI_OPEN . $node['custom_emoji_id'] . self::EMOJI_CLOSE;
+        }
         $skip = [
             'type' => 1, 'url' => 1, 'callback_data' => 1, 'style' => 1, 'align' => 1, 'valign' => 1, 'name' => 1, 'id' => 1, 'is_rtl' => 1, 'language' => 1,
             'custom_emoji_id' => 1, 'date_time_format' => 1, 'unix_time' => 1, 'file_id' => 1, 'file_unique_id' => 1, 'mime_type' => 1, 'size' => 1,
@@ -31,7 +37,7 @@ final class Markup
         if ($type === 'table' && isset($node['cells']) && is_array($node['cells'])) {
             $lines = [];
             if (isset($node['caption'])) {
-                $caption = trim(self::rx_richUi_extractText($node['caption']));
+                $caption = trim(self::rx_richUi_extractText($node['caption'], '', $markEmoji));
                 if ($caption !== '') {
                     $lines[] = $caption;
                 }
@@ -42,7 +48,7 @@ final class Markup
                 }
                 $cells = [];
                 foreach ($row as $cell) {
-                    $cellText = trim((string) preg_replace('/[\x{200E}\x{200F}\x{2066}-\x{2069}]/u', '', self::rx_richUi_extractText(is_array($cell) && array_key_exists('text', $cell) ? $cell['text'] : $cell)));
+                    $cellText = trim((string) preg_replace('/[\x{200E}\x{200F}\x{2066}-\x{2069}]/u', '', self::rx_richUi_extractText(is_array($cell) && array_key_exists('text', $cell) ? $cell['text'] : $cell, '', $markEmoji)));
                     $cellText = trim((string) preg_replace('/\s+/u', ' ', $cellText));
                     if ($cellText !== '') {
                         $cells[] = $cellText;
@@ -61,7 +67,7 @@ final class Markup
                 continue;
             }
             $piece = self::rx_richUi_extractText($value, $key === 'blocks' ? "
-" : '');
+" : '', $markEmoji);
             if ($piece !== '') {
                 $parts[] = $piece;
             }
@@ -340,7 +346,8 @@ final class Markup
         if (!preg_match('~<table\b~i', $html)) {
             return $html;
         }
-        $body = self::rx_richUi_fallbackDom($html);
+        $emoji = [];
+        $body = self::rx_richUi_fallbackDom(self::rx_richUi_protectEmoji($html, $emoji));
         if (!$body || $body->getElementsByTagName('table')->length === 0) {
             return $html;
         }
@@ -361,7 +368,124 @@ final class Markup
         foreach ($body->childNodes as $child) {
             $output .= $doc->saveHTML($child);
         }
-        return $output;
+        return $emoji ? self::rx_richUi_restoreEmojiMarkup($output, $emoji) : $output;
+    }
+
+    public static function rx_richUi_protectEmoji(string $html, array &$emoji): string
+    {
+        if (stripos($html, '<tg-emoji') === false) {
+            return $html;
+        }
+        $segments = preg_split('~(<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)~s', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($segments === false) {
+            return $html;
+        }
+        $found = [];
+        $base = count($emoji);
+        $literal = 0;
+        $open = null;
+        $inner = '';
+        $out = '';
+        foreach ($segments as $index => $segment) {
+            if ($index % 2 === 0) {
+                if ($open !== null) {
+                    $inner .= $segment;
+                } else {
+                    $out .= $segment;
+                }
+                continue;
+            }
+            $selfClosing = preg_match('~/\s*>$~', $segment) === 1;
+            if (preg_match('~^<\s*(/?)\s*([a-z][a-z0-9-]*)\b~i', $segment, $tag)) {
+                $name = strtolower($tag[2]);
+                $closing = $tag[1] === '/';
+                if ($name === 'tg-emoji') {
+                    if (!$closing && !$selfClosing && $literal === 0 && $open === null
+                        && preg_match('~\bemoji-id\s*=\s*["\'](\d+)["\']~i', $segment, $id)) {
+                        $open = ['id' => $id[1], 'tag' => $segment];
+                        $inner = '';
+                        continue;
+                    }
+                    if ($closing && $open !== null) {
+                        $alt = trim(html_entity_decode(strip_tags($inner), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8'));
+                        $found[] = ['id' => $open['id'], 'alt' => $alt === '' ? '⭐' : $alt, 'html' => $open['tag'] . $inner . $segment];
+                        $out .= self::EMOJI_OPEN . ($base + count($found) - 1) . self::EMOJI_CLOSE;
+                        $open = null;
+                        continue;
+                    }
+                } elseif ($name === 'code' || $name === 'pre') {
+                    $literal = max(0, $literal + ($closing ? -1 : ($selfClosing ? 0 : 1)));
+                }
+            }
+            if ($open !== null) {
+                $inner .= $segment;
+            } else {
+                $out .= $segment;
+            }
+        }
+        if ($open !== null) {
+            return $html;
+        }
+        foreach ($found as $entry) {
+            $emoji[] = $entry;
+        }
+        return $out;
+    }
+
+    public static function rx_richUi_restoreEmoji(string $text, array $emoji, bool $asHtml): string
+    {
+        $pieces = preg_split('~(\x{E000}\d+\x{E001})~u', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($pieces === false) {
+            return $asHtml ? htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $text;
+        }
+        $out = '';
+        foreach ($pieces as $index => $piece) {
+            if ($index % 2 === 0) {
+                $out .= $asHtml ? htmlspecialchars($piece, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $piece;
+                continue;
+            }
+            if (!preg_match('~(\d+)~', $piece, $position) || !isset($emoji[(int) $position[1]])) {
+                continue;
+            }
+            $entry = $emoji[(int) $position[1]];
+            $out .= $asHtml
+                ? '<tg-emoji emoji-id="' . $entry['id'] . '">' . htmlspecialchars($entry['alt'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</tg-emoji>'
+                : $entry['alt'];
+        }
+        return $out;
+    }
+
+    public static function rx_richUi_restoreEmojiMarkup(string $html, array $emoji): string
+    {
+        return (string) preg_replace_callback('~\x{E000}(\d+)\x{E001}~u', static function ($match) use ($emoji) {
+            return $emoji[(int) $match[1]]['html'] ?? '';
+        }, $html);
+    }
+
+    public static function rx_richUi_hasEmojiPlaceholder(string $text): bool
+    {
+        return preg_match('~\x{E000}\d+\x{E001}~u', $text) === 1;
+    }
+
+    public static function rx_richUi_plainParts($text, $parseMode, bool $preserveSpacing = false): array
+    {
+        $mode = strtolower(trim((string) $parseMode));
+        $text = self::rx_richUi_stripRtlMarker($text);
+        if ($mode === 'html' || (($mode === '' || $mode === 'none') && self::rx_richUi_htmlLike($text))) {
+            $emoji = [];
+            $protected = self::rx_richUi_protectEmoji($text, $emoji);
+            return ['text' => self::rx_richUi_plainFromHtml($protected, $preserveSpacing), 'emoji' => $emoji];
+        }
+        return ['text' => $text, 'emoji' => []];
+    }
+
+    public static function rx_richUi_plainEmojiHtml($text, $parseMode, bool $preserveSpacing = false, bool $keepEmoji = true): string
+    {
+        $parts = self::rx_richUi_plainParts($text, $parseMode, $preserveSpacing);
+        if ($keepEmoji && $parts['emoji']) {
+            return self::rx_richUi_restoreEmoji($parts['text'], $parts['emoji'], true);
+        }
+        return htmlspecialchars(self::rx_richUi_restoreEmoji($parts['text'], $parts['emoji'], false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     public static function rx_richUi_plainText($text, $parseMode, bool $preserveSpacing = false): string

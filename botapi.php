@@ -3152,6 +3152,18 @@ function rxNormalizeVisibleText($text): string
     return trim((string) preg_replace('/\s+/u', ' ', $text));
 }
 
+function rxRichBodyUnchanged($text, $parseMode, $richMessage): bool
+{
+    $candidate = (string) $text;
+    if (function_exists('applyPremiumEmojiTransform')) {
+        $candidate = (string) applyPremiumEmojiTransform($candidate, $parseMode);
+    }
+    $candidate = (string) preg_replace_callback('~<tg-emoji\b[^>]*\bemoji-id\s*=\s*["\'](\d+)["\'][^>]*>[\s\S]*?</tg-emoji\s*>~i', static function ($match) {
+        return "\u{E000}" . $match[1] . "\u{E001}";
+    }, $candidate);
+    return rxNormalizeVisibleText($candidate) === rxNormalizeVisibleText(\Faoxima\Telegram\Rich\Markup::rx_richUi_extractText($richMessage, '', true));
+}
+
 function rxRemoveMessageKeyboard($chat_id, $message_id, $keyboard = null)
 {
     $message_id = (int) $message_id;
@@ -3218,14 +3230,27 @@ function rxMediaCaptionRejected($result): bool
 
 function rxSendRequiredMediaText(array $destination, string $caption, $token = null, int $startChunk = 0, ?callable $checkpoint = null): array
 {
+    $keepEmoji = method_exists(\Faoxima\Telegram\Rich\Dispatcher::class, 'rx_richUi_chatIsUserUi')
+        && \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_chatIsUserUi($destination['chat_id'] ?? null);
+    if ($keepEmoji && empty($destination['_rx_already_transformed']) && function_exists('applyPremiumEmojiTransform')) {
+        $caption = (string) applyPremiumEmojiTransform($caption, 'HTML');
+    }
+    $source = null;
+    $emoji = [];
     try {
-        $plain = method_exists(\Faoxima\Telegram\Rich\Markup::class, 'rx_richUi_plainText')
-            ? \Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($caption, 'HTML', true)
-            : trim(html_entity_decode(strip_tags($caption), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        if (method_exists(\Faoxima\Telegram\Rich\Markup::class, 'rx_richUi_plainParts')) {
+            $parts = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainParts($caption, 'HTML', true);
+            $source = $parts['text'];
+            $emoji = $parts['emoji'];
+            $plain = \Faoxima\Telegram\Rich\Markup::rx_richUi_restoreEmoji($source, $emoji, false);
+        } else {
+            $plain = trim(html_entity_decode(strip_tags($caption), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        }
     } catch (Throwable $e) {
         return ['state' => 'failed', 'chunks_confirmed' => $startChunk, 'result' => null];
     }
-    $chunks = method_exists(\Faoxima\Telegram\Rich\Dispatcher::class, 'rx_richUi_plainChunks') ? \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_plainChunks($plain) : [$plain];
+    $source = $source ?? $plain;
+    $chunks = method_exists(\Faoxima\Telegram\Rich\Dispatcher::class, 'rx_richUi_plainChunks') ? \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_plainChunks($source, $emoji) : [$plain];
     $payload = array_intersect_key($destination, array_flip(['chat_id', 'message_thread_id', 'disable_notification', 'protect_content']));
     $result = null;
     $state = 'failed';
@@ -3248,13 +3273,19 @@ function rxSendRequiredMediaText(array $destination, string $caption, $token = n
         $payload['text'] = $chunk;
         $payload['_rx_already_transformed'] = true;
         $payload['_rx_no_network_retry'] = true;
+        $chunkHasEmoji = $keepEmoji && $emoji && \Faoxima\Telegram\Rich\Markup::rx_richUi_hasEmojiPlaceholder($chunk);
         if ($index === $last && isset($destination['reply_markup'])) {
             $payload['reply_markup'] = $destination['reply_markup'];
-            unset($payload['_rx_already_transformed']);
+            if ($chunkHasEmoji && function_exists('rxPrepareTelegramTextAndKeyboard')) {
+                $preparedChunk = rxPrepareTelegramTextAndKeyboard($destination['chat_id'] ?? null, '', $destination['reply_markup'], null);
+                $payload['reply_markup'] = $preparedChunk[1];
+            } else {
+                unset($payload['_rx_already_transformed']);
+            }
         }
         try {
-            $result = method_exists(\Faoxima\Telegram\Rich\Dispatcher::class, 'rx_richUi_plainCall')
-                ? \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_plainCall('sendmessage', $payload, $token)
+            $result = method_exists(\Faoxima\Telegram\Rich\Dispatcher::class, 'rx_richUi_sendTextChunk')
+                ? \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_sendTextChunk('sendmessage', $payload, $chunk, $emoji, $token, $keepEmoji)
                 : telegram('sendmessage', $payload, $token);
             $state = rxMediaResultState($result);
         } catch (Throwable $e) {
@@ -3482,7 +3513,7 @@ function Editmessagetext($chat_id, $message_id, $text, $keyboard,$parse_mode = '
     if ($__targetIsRich && $__callbackMsgId === $message_id && is_string($text) && trim($text) !== ''
         && rxIsKeyboardOnlyCompatible($keyboard)
         && method_exists(\Faoxima\Telegram\Rich\Markup::class, 'rx_richUi_extractText')
-        && rxNormalizeVisibleText($text) === rxNormalizeVisibleText(\Faoxima\Telegram\Rich\Markup::rx_richUi_extractText($__callbackMsg['rich_message']))) {
+        && rxRichBodyUnchanged($text, $parse_mode, $__callbackMsg['rich_message'])) {
         return rxRemoveMessageKeyboard($chat_id, $message_id, $keyboard);
     }
     [$text, $keyboard] = rxPrepareTelegramTextAndKeyboard($chat_id, $text, $keyboard, $parse_mode);

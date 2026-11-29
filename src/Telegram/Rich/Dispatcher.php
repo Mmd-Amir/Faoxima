@@ -155,17 +155,19 @@ final class Dispatcher
         if ($text === '') {
             return null;
         }
-        $plain = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($text, $datas['parse_mode'] ?? '');
+        $parts = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainParts($text, $datas['parse_mode'] ?? '');
+        $emoji = $parts['emoji'];
+        $keepEmoji = $emoji && self::rx_richUi_chatIsUserUi($datas['chat_id'] ?? null);
+        $plain = \Faoxima\Telegram\Rich\Markup::rx_richUi_restoreEmoji($parts['text'], $emoji, false);
         if (trim($plain) === '') {
             return null;
         }
         $payload = $datas;
-        $payload['text'] = $plain;
         $payload['_rx_already_transformed'] = true;
         unset($payload['parse_mode'], $payload['entities'], $payload['caption_entities'], $payload['rich_message']);
-        $chunks = self::rx_richUi_plainChunks($plain);
+        $chunks = self::rx_richUi_plainChunks($parts['text'], $emoji);
         if (count($chunks) === 1) {
-            $single = self::rx_richUi_plainCall($method, $payload, $token);
+            $single = self::rx_richUi_sendTextChunk($method, $payload, $chunks[0], $emoji, $token, $keepEmoji);
             $state = rxMediaResultState($single);
             return $single;
         }
@@ -185,7 +187,6 @@ final class Dispatcher
         $last = count($chunks) - 1;
         foreach ($chunks as $index => $chunk) {
             $part = $payload;
-            $part['text'] = $chunk;
             $partMethod = $index === 0 ? $method : 'sendmessage';
             if ($index !== $last) {
                 unset($part['reply_markup']);
@@ -196,7 +197,7 @@ final class Dispatcher
             if ($index > 0) {
                 unset($part['message_id'], $part['inline_message_id'], $part['reply_parameters'], $part['reply_to_message_id']);
             }
-            $result = self::rx_richUi_plainCall($partMethod, $part, $token);
+            $result = self::rx_richUi_sendTextChunk($partMethod, $part, $chunk, $emoji, $token, $keepEmoji);
             $notModified = $index === 0 && strtolower($method) === 'editmessagetext'
                 && is_array($result) && (int) ($result['error_code'] ?? 0) === 400
                 && stripos((string) ($result['description'] ?? ''), 'message is not modified') !== false;
@@ -212,9 +213,35 @@ final class Dispatcher
         return $result;
     }
 
-    public static function rx_richUi_plainChunks(string $text): array
+    public static function rx_richUi_emojiHtmlRejected($result): bool
     {
-        if (preg_match_all('~[a-z][a-z0-9+.-]*://[^\s<>]+|\X~iu', $text, $matches) === false) {
+        return is_array($result) && empty($result['ok']) && (int) ($result['error_code'] ?? 0) === 400
+            && preg_match("~can't parse entities|unsupported start tag|entity|entities|custom emoji|DOCUMENT_INVALID|tg-emoji~i", (string) ($result['description'] ?? '')) === 1;
+    }
+
+    public static function rx_richUi_sendTextChunk(string $method, array $payload, string $chunk, array $emoji, $token, bool $keepEmoji = true)
+    {
+        $payload['text'] = \Faoxima\Telegram\Rich\Markup::rx_richUi_restoreEmoji($chunk, $emoji, false);
+        if (!$keepEmoji || !$emoji || !\Faoxima\Telegram\Rich\Markup::rx_richUi_hasEmojiPlaceholder($chunk)) {
+            return self::rx_richUi_plainCall($method, $payload, $token);
+        }
+        $formatted = $payload;
+        $formatted['text'] = \Faoxima\Telegram\Rich\Markup::rx_richUi_restoreEmoji($chunk, $emoji, true);
+        $formatted['parse_mode'] = 'HTML';
+        $formatted['_rx_already_transformed'] = true;
+        $result = self::rx_richUi_plainCall($method, $formatted, $token);
+        if (self::rx_richUi_emojiHtmlRejected($result)) {
+            return self::rx_richUi_plainCall($method, $payload, $token);
+        }
+        return $result;
+    }
+
+    public static function rx_richUi_plainChunks(string $text, array $emoji = []): array
+    {
+        $pattern = $emoji
+            ? '~\x{E000}\d+\x{E001}|[a-z][a-z0-9+.-]*://[^\s<>\x{E000}]+|\X~iu'
+            : '~[a-z][a-z0-9+.-]*://[^\s<>]+|\X~iu';
+        if (preg_match_all($pattern, $text, $matches) === false) {
             return [$text];
         }
         $chars = [];
@@ -237,6 +264,9 @@ final class Dispatcher
         $units = 0;
         foreach ($chars as $char) {
             $width = (int) (strlen(mb_convert_encoding($char, 'UTF-16LE', 'UTF-8')) / 2);
+            if ($emoji && preg_match('~^\x{E000}(\d+)\x{E001}$~u', $char, $position) === 1) {
+                $width = isset($emoji[(int) $position[1]]) ? (int) (strlen(mb_convert_encoding($emoji[(int) $position[1]]['alt'], 'UTF-16LE', 'UTF-8')) / 2) : 0;
+            }
             if ($units + $width > 4096) {
                 $chunks[] = $chunk;
                 $chunk = '';
@@ -259,7 +289,7 @@ final class Dispatcher
         }
         $plain = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($caption, $datas['parse_mode'] ?? '', true);
         $payload = $datas;
-        $payload['caption'] = trim($plain) === '' ? $caption : htmlspecialchars($plain, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $payload['caption'] = trim($plain) === '' ? $caption : \Faoxima\Telegram\Rich\Markup::rx_richUi_plainEmojiHtml($caption, $datas['parse_mode'] ?? '', true, self::rx_richUi_chatIsUserUi($datas['chat_id'] ?? null));
         $payload['_rx_already_transformed'] = true;
         $payload['parse_mode'] = 'HTML';
         unset($payload['caption_entities']);
@@ -506,12 +536,8 @@ final class Dispatcher
         if (trim($text) === '') {
             return null;
         }
-        if ($toLegacy) {
-            $text = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($text, $parseMode);
-            $parseMode = null;
-            if (trim($text) === '') {
-                return null;
-            }
+        if ($toLegacy && trim(\Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($text, $parseMode)) === '') {
+            return null;
         }
         $send = [
             'chat_id' => $datas['chat_id'],
@@ -596,7 +622,7 @@ final class Dispatcher
         if (isset($mediaDatas['caption'])) {
             $plainCaption = \Faoxima\Telegram\Rich\Markup::rx_richUi_plainText($caption, $parseMode, true);
             $mediaDatas['caption'] = trim($plainCaption) !== ''
-                ? htmlspecialchars($plainCaption, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                ? \Faoxima\Telegram\Rich\Markup::rx_richUi_plainEmojiHtml($caption, $parseMode, true)
                 : $caption;
             $mediaDatas['parse_mode'] = 'HTML';
         }
