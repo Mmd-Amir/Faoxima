@@ -131,8 +131,11 @@ final class ServiceKeyboardServiceScreens
                     'pending_list' => '⏳ تراکنش‌های در انتظار', 'list_view' => '🔍 جزئیات تراکنش در فهرست',
                     'list_cancel' => '❌ لغو تراکنش در فهرست',
                 ];
-                if ($gateway === 'tonpay') $roles['receipt_back'] = '🔙 بازگشت از ارسال رسید';
-                else $roles['list_receipt'] = '📤 ارسال رسید از فهرست تراکنش‌ها';
+                $roles['list_receipt'] = '📤 ارسال رسید — فهرست تراکنش‌های در انتظار';
+                if ($gateway === 'tonpay') {
+                    $roles['list_refund'] = '💳 ثبت کارت عودت — فهرست تراکنش‌های در انتظار';
+                    $roles['receipt_back'] = '🔙 بازگشت از ارسال رسید';
+                }
             } elseif ($gateway === 'startelegrams') {
                 $roles = ['pay_link' => '⭐ پرداخت با ستاره تلگرام'];
             } elseif ($gateway === 'pending') {

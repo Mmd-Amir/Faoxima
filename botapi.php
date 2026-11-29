@@ -1745,13 +1745,15 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
                 if (!is_array($btn)) continue;
                 $rxKeep = !empty($btn['_rxkeep']);
                 $rxAp = !empty($btn['_rxap']);
+                $rxPref = !empty($btn['_rxpref']);
                 $rxCk = isset($btn['_rxck']) ? (string) $btn['_rxck'] : '';
                 $rxSk = isset($btn['_rxsk']) ? (string) $btn['_rxsk'] : '';
                 $rxColorDefaults = false;
                 $rxColorKey = rx_button_color_key($btn, $rxColorDefaults);
-                unset($btn['_rxkeep'], $btn['_rxap'], $btn['_rxck'], $btn['_rxsk'], $btn['_rxcolor'], $btn['_rxcron']);
+                unset($btn['_rxkeep'], $btn['_rxap'], $btn['_rxpref'], $btn['_rxck'], $btn['_rxsk'], $btn['_rxcolor'], $btn['_rxcron']);
                 if ($rxAp) { unset($btn['style']); continue; }
                 if ($rxPlainAdmin && !$rxKeep && !$rxIsUserKb) { unset($btn['style']); continue; }
+                if ($rxPref && isset($btn['style']) && in_array($btn['style'], ['none', 'primary', 'success', 'danger'], true)) { continue; }
                 $rxItemStyle = $rxColorKey !== null ? ($_rx_kb_list_styles['items'][$rxColorKey] ?? null) : null;
                 if (in_array($rxItemStyle, ['none', 'primary', 'success', 'danger'], true)) {
                     $btn['style'] = $rxItemStyle;
@@ -1844,7 +1846,7 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
             foreach ($rxCleanRow as &$rxCleanBtn) {
                 if (!is_array($rxCleanBtn)) { continue; }
                 if (($rxCleanBtn['style'] ?? null) === 'none') { unset($rxCleanBtn['style']); }
-                unset($rxCleanBtn['_rxsk'], $rxCleanBtn['_rxck'], $rxCleanBtn['_rxap'], $rxCleanBtn['_rxkeep'], $rxCleanBtn['_rxcolor'], $rxCleanBtn['_rxcron']);
+                unset($rxCleanBtn['_rxsk'], $rxCleanBtn['_rxck'], $rxCleanBtn['_rxap'], $rxCleanBtn['_rxpref'], $rxCleanBtn['_rxkeep'], $rxCleanBtn['_rxcolor'], $rxCleanBtn['_rxcron']);
             }
             unset($rxCleanBtn);
         }

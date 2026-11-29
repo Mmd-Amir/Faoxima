@@ -156,7 +156,7 @@ final class PaymentCallbacks
                         \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                     }
                     \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_mark_cancelled($from_id, $message_id, !empty($_sbv_res['ok'])
-                        ? "❌ این پرداخت لغو شد و دیگر قابل واریز نیست.\n🛒 کد پیگیری: <code>" . htmlspecialchars($_sbvm[2], ENT_QUOTES, 'UTF-8') . "</code>\n\nاکنون می‌توانید پرداخت جدیدی ایجاد کنید."
+                        ? \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_cancelled_notice', ['order_id' => $_sbvm[2]])
                         : $_sbv_res['message']);
                 }
             } elseif (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_resume($from_id, $_sbvm[2], $user)) {
@@ -165,7 +165,7 @@ final class PaymentCallbacks
             } else {
                 telegram('answerCallbackQuery', [
                     'callback_query_id' => $callback_query_id,
-                    'text' => 'این پرداخت دیگر قابل ادامه نیست.',
+                    'text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_resume_unavailable_alert'),
                     'show_alert' => true,
                     'cache_time' => 0,
                 ]);

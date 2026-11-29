@@ -326,6 +326,8 @@ final class LayoutRuntime
         }
         unset($_rxStyleRef);
 
+        $rxAccBackExplicit = in_array($_rx_acc_styles['backuser'] ?? null, ['none', 'primary', 'success', 'danger'], true);
+
         if (function_exists('rx_getKeyboardDefaultStyles') && (!function_exists('rx_kb_use_defaults') || rx_kb_use_defaults())) {
             $_rx_acc_styles   = $_rx_acc_styles   + rx_getKeyboardDefaultStyles('account');
             $_rx_tx_styles    = $_rx_tx_styles    + rx_getKeyboardDefaultStyles('tx_stats');
@@ -333,6 +335,9 @@ final class LayoutRuntime
             $_rx_nav_styles   = $_rx_nav_styles   + rx_getKeyboardDefaultStyles('user_nav');
         }
         $_rx_adm_styles = $_rx_set_styles = $_rx_shp_styles = $_rx_rol_styles = $_rx_gw_styles = $_rx_feat_styles = $_rx_chan_styles = $_rx_helpa_styles = $_rx_cat_styles = $_rx_prod_styles = $_rx_pedit_styles = ['__rxplain__' => 1];
+        if ($rxAccBackExplicit) {
+            $_rx_acc_styles['__rxexp__'] = ['backuser' => true];
+        }
         $_rx_svc_styles['__rxkeep__'] = $_rx_acc_styles['__rxkeep__'] = $_rx_pay_styles['__rxkeep__'] = $_rx_payrcpt_styles['__rxkeep__'] = $_rx_nav_styles['__rxkeep__'] = $_rx_tx_styles['__rxkeep__'] = 1;
         $GLOBALS['_rx_acc_styles'] = $_rx_acc_styles;
         $GLOBALS['_rx_tx_styles'] = $_rx_tx_styles;

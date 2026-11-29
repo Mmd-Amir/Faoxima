@@ -4,6 +4,7 @@ namespace Faoxima\Cron\Backup;
 
 use PDO;
 use CURLFile;
+use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -387,7 +388,7 @@ final class BackupRuntime
         if ($ok) {
             $done = $pdo->prepare("UPDATE cron_backup_delivery SET state = 'sent', last_error = NULL, next_attempt_at = 0, updated_at = NOW() WHERE id = ? AND state = 'sending'");
             $done->execute([$id]);
-            if (is_file($filePath)) {
+            if ($done->rowCount() === 1 && is_file($filePath)) {
                 @unlink($filePath);
             }
             return 'sent';
@@ -426,19 +427,8 @@ final class BackupRuntime
         try {
             $expire = $pdo->prepare("UPDATE cron_backup_delivery SET state = 'failed', next_attempt_at = 0, last_error = 'catchup_window_elapsed', updated_at = NOW() WHERE state = 'pending' AND occurrence < ?");
             $expire->execute([$now - \Faoxima\Cron\Runtime\TaskState::rx_cron_catchup_seconds()]);
-            $old = $pdo->prepare("SELECT id, file_path FROM cron_backup_delivery WHERE state IN ('sent','failed','superseded') AND updated_at < FROM_UNIXTIME(?) LIMIT 100");
+            $old = $pdo->prepare("DELETE FROM cron_backup_delivery WHERE state IN ('sent','failed','superseded') AND updated_at < FROM_UNIXTIME(?) LIMIT 100");
             $old->execute([$now - 2592000]);
-            $oldIds = [];
-            foreach ($old->fetchAll(PDO::FETCH_ASSOC) as $oldRow) {
-                $oldPath = (string) ($oldRow['file_path'] ?? '');
-                if ($oldPath !== '' && is_file($oldPath) && preg_match('/^backup-[0-9]+-[a-f0-9]+\.zip$/', basename($oldPath))) {
-                    @unlink($oldPath);
-                }
-                $oldIds[] = (int) $oldRow['id'];
-            }
-            if ($oldIds) {
-                $pdo->exec('DELETE FROM cron_backup_delivery WHERE id IN (' . implode(',', $oldIds) . ')');
-            }
             $stale = $pdo->prepare("UPDATE cron_backup_delivery SET state = 'uncertain', next_attempt_at = ?, last_error = 'delivery_interrupted', updated_at = NOW() WHERE state = 'sending' AND updated_at < FROM_UNIXTIME(?)");
             $stale->execute([$now + 300, $now - 600]);
             $stmt = $pdo->prepare("SELECT * FROM cron_backup_delivery WHERE state = 'pending' AND attempts < 5 AND next_attempt_at <= ? ORDER BY id ASC LIMIT 3");
@@ -463,5 +453,58 @@ final class BackupRuntime
             }
         }
         return $stats;
+    }
+
+    public static function pruneArchives(PDO $pdo, string $runtimeDir, float $deadline): void
+    {
+        $deadline = min($deadline, microtime(true) + 2);
+        if (microtime(true) >= $deadline) {
+            return;
+        }
+        $orphanCutoff = time() - 86400;
+        try {
+            if ($pdo->inTransaction()) {
+                return;
+            }
+            $lookup = $pdo->prepare("SELECT state, file_path FROM cron_backup_delivery WHERE occurrence = ? AND file_path <> ''");
+            if ($lookup === false) {
+                return;
+            }
+            foreach (new FilesystemIterator($runtimeDir) as $file) {
+                if (microtime(true) >= $deadline) {
+                    break;
+                }
+                $name = $file->getFilename();
+                if (!preg_match('/^backup-([0-9]+)-[a-f0-9]+\.zip$/D', $name, $parts) || $file->isLink() || !$file->isFile()) {
+                    continue;
+                }
+                if (!$lookup->execute([$parts[1]])) {
+                    break;
+                }
+                $rows = $lookup->fetchAll(PDO::FETCH_ASSOC);
+                if ($lookup->errorCode() !== '00000') {
+                    break;
+                }
+
+                $sent = false;
+                foreach ($rows as $row) {
+                    // Match the archive name even after a change to the installation path.
+                    $registeredName = basename(str_replace('\\', '/', $row['file_path']));
+                    if (strcasecmp($registeredName, $name) !== 0) {
+                        continue;
+                    }
+                    if ($row['state'] !== 'sent') {
+                        continue 2;
+                    }
+                    $sent = true;
+                }
+                $modified = $file->getMTime();
+                if ($sent || ($modified !== false && $modified <= $orphanCutoff)) {
+                    @unlink($file->getPathname());
+                }
+            }
+        } catch (Throwable $e) {
+            self::logException($e, ['function' => 'pruneArchives']);
+        }
     }
 }

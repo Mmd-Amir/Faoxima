@@ -183,14 +183,46 @@ final class ReceiptRuntime
 
     public static function rx_sbv_payment_block(array $view): string
     {
-        return "\n\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_auto_verification', [
+        $template = self::rx_sbv_plain_breakdown(\Faoxima\Telegram\Support\MessageTemplates::template('payment_forapp_auto_verification'));
+        $values = [
             'principal' => self::rx_sbv_money($view['principal_toman']),
             'fee' => self::rx_sbv_money($view['fee_toman']),
             'payable' => self::rx_sbv_money($view['payable_toman']),
-            'payable_rial' => (int) $view['payable_rial'],
-            'expires_at' => $view['expires_at_clock'],
-            'receipt_after' => $view['receipt_after_clock'],
+            'payable_rial' => (string) (int) $view['payable_rial'],
+            'expires_at' => (string) $view['expires_at_clock'],
+            'receipt_after' => (string) $view['receipt_after_clock'],
+        ];
+        $replacements = [];
+        foreach ($values as $name => $value) {
+            $replacements['{' . $name . '}'] = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+        return "\n\n" . strtr($template, $replacements);
+    }
+
+    public static function rx_card_two_cards_text(array $card, array $card2, $price): string
+    {
+        return \Faoxima\Telegram\Support\MessageTemplates::get('payment_card_two_cards', [], [
+            'card_number' => (string) ($card['cardnumber'] ?? ''),
+            'card_holder' => (string) ($card['namecard'] ?? ''),
+            'card_number_2' => (string) ($card2['cardnumber'] ?? ''),
+            'card_holder_2' => (string) ($card2['namecard'] ?? ''),
+            'price' => (string) $price,
         ]);
+    }
+
+    public static function rx_sbv_plain_breakdown(string $template): string
+    {
+        $amount = '~\{(?:principal|fee|payable|payable_rial)\}~';
+        for ($pass = 0; $pass < 3; $pass++) {
+            $next = preg_replace_callback('~<(blockquote|code|pre)\b[^>]*>(.*?)</\1>~is', static function (array $m) use ($amount): string {
+                return preg_match($amount, $m[2]) === 1 ? $m[2] : $m[0];
+            }, $template);
+            if (!is_string($next) || $next === $template) {
+                break;
+            }
+            $template = $next;
+        }
+        return $template;
     }
 
     public static function rx_sbv_bot_payment_view(string $orderId): ?array
@@ -806,13 +838,46 @@ final class ReceiptRuntime
         return json_encode($kb, JSON_UNESCAPED_UNICODE);
     }
 
+    private static function rx_sbv_receipt_styles(): array
+    {
+        if (isset($GLOBALS['_rx_payrcpt_styles']) && is_array($GLOBALS['_rx_payrcpt_styles'])) {
+            return $GLOBALS['_rx_payrcpt_styles'];
+        }
+        $styles = [];
+        try {
+            $row = \Faoxima\Core\Database\Db::runtimeReady() ? \Faoxima\Core\Database\Db::select('setting', 'keyboard_styles_all', null, null, 'select') : null;
+            $all = is_array($row) && !empty($row['keyboard_styles_all']) ? json_decode((string) $row['keyboard_styles_all'], true) : null;
+            if (is_array($all) && !empty($all['pay_receipt']) && is_array($all['pay_receipt'])) {
+                $styles = array_filter($all['pay_receipt'], static function ($v) { return $v !== 'default'; });
+            }
+        } catch (Throwable $e) {
+        }
+        $styles['__rxkeep__'] = 1;
+        return $styles;
+    }
+
+    private static function rx_sbv_cancel_button(string $text, string $orderId, string $styleKey): array
+    {
+        $btn = ['text' => $text, 'callback_data' => 'sbvcancel_' . $orderId];
+        $style = self::rx_sbv_receipt_styles()[$styleKey] ?? null;
+        if (in_array($style, ['none', 'primary', 'success', 'danger'], true)) {
+            $btn['style'] = $style;
+            $btn['_rxkeep'] = 1;
+        } elseif (!function_exists('rx_kb_use_defaults') || rx_kb_use_defaults()) {
+            $btn['_rxsk'] = 'pay_cancel';
+        } else {
+            $btn['_rxap'] = 1;
+        }
+        return $btn;
+    }
+
     public static function rx_sbv_cancel_row(string $orderId): ?array
     {
         $csp = self::rx_sbv_get($orderId);
         if ($csp === null || (string) $csp['state'] !== 'open' || $csp['deposit_id'] !== null) {
             return null;
         }
-        return [['text' => '❌ لغو پرداخت', 'callback_data' => 'sbvcancel_' . $orderId, '_rxsk' => 'pay_cancel']];
+        return [self::rx_sbv_cancel_button(\Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_btn_cancel_payment'), $orderId, 'pay_cancel_active')];
     }
 
     public static function rx_sbv_cancel_keyboard(string $orderId): ?string
@@ -843,18 +908,21 @@ final class ReceiptRuntime
     public static function rx_sbv_bot_pending_notice($chatId, $messageId, array $active): void
     {
         $s = \Faoxima\Payments\Receipts\ReceiptOrders::pendingSummary($active);
-        $text = "⚠️ " . self::rx_sbv_bot_pending_message() . "\n\n"
-            . "<blockquote>🛒 کد پیگیری: <code>" . htmlspecialchars($s['order_id'], ENT_QUOTES, 'UTF-8') . "</code>\n"
-            . "💰 مبلغ سفارش/شارژ: " . self::rx_sbv_money($s['principal_toman']) . " تومان\n"
-            . "✅ مبلغ دقیق قابل واریز: " . self::rx_sbv_money($s['payable_toman']) . " تومان\n"
-            . "⏳ مهلت پرداخت: تا ساعت " . self::rx_sbv_clock($s['expires_at']) . "\n"
-            . "📌 وضعیت: " . $s['status_label'] . "</blockquote>";
+        $text = \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_pending_notice', [
+            'order_id' => $s['order_id'],
+            'principal' => self::rx_sbv_money($s['principal_toman']),
+            'payable' => self::rx_sbv_money($s['payable_toman']),
+            'expires_at' => self::rx_sbv_clock($s['expires_at']),
+        ], [
+            'message' => self::rx_sbv_bot_pending_message(),
+            'status' => $s['status_label'],
+        ]);
         $rows = [];
         if ($s['resumable']) {
-            $rows[] = [['text' => '▶️ ادامه پرداخت قبلی', 'callback_data' => 'sbvresume_' . $s['order_id'], '_rxsk' => 'pay_resume']];
+            $rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_btn_resume_previous'), 'callback_data' => 'sbvresume_' . $s['order_id'], '_rxsk' => 'pay_resume']];
         }
         if ($s['cancellable']) {
-            $rows[] = [['text' => '❌ لغو پرداخت قبلی', 'callback_data' => 'sbvcancel_' . $s['order_id'], '_rxsk' => 'pay_cancel']];
+            $rows[] = [self::rx_sbv_cancel_button(\Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_btn_cancel_previous'), (string) $s['order_id'], 'pay_cancel_previous')];
         }
         $rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_main'), 'callback_data' => 'backuser']];
         $kb = json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
@@ -872,22 +940,22 @@ final class ReceiptRuntime
         $userId = trim((string) $userId);
         $active = self::rx_sbv_active_payment($userId);
         if ($active === null || (string) $active['id_order'] !== $orderId) {
-            return ['ok' => false, 'code' => 'not_active', 'message' => 'این پرداخت دیگر فعال نیست. اکنون می‌توانید پرداخت جدید ایجاد کنید.'];
+            return ['ok' => false, 'code' => 'not_active', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_cancel_not_active')];
         }
         if (empty($active['cancellable'])) {
-            return ['ok' => false, 'code' => 'not_cancellable', 'message' => 'این پرداخت قابل لغو نیست؛ واریز یا رسید آن در حال بررسی است.'];
+            return ['ok' => false, 'code' => 'not_cancellable', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_cancel_not_cancellable')];
         }
         if (!method_exists(\Faoxima\Payments\Receipts\ReceiptActions::class, 'rxCancelAbandonedCardPayment')) {
-            return ['ok' => false, 'code' => 'unavailable', 'message' => 'لغو پرداخت در حال حاضر ممکن نیست.'];
+            return ['ok' => false, 'code' => 'unavailable', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_cancel_unavailable')];
         }
         $res = \Faoxima\Payments\Receipts\ReceiptActions::rxCancelAbandonedCardPayment($orderId, $userId, 'user_cancel');
         if (empty($res['ok'])) {
-            return ['ok' => false, 'code' => (string) ($res['reason'] ?? 'error'), 'message' => 'لغو پرداخت انجام نشد؛ ممکن است واریز یا رسید آن در حال بررسی باشد.'];
+            return ['ok' => false, 'code' => (string) ($res['reason'] ?? 'error'), 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_cancel_failed')];
         }
         if (method_exists(\Faoxima\Orders\Checkout\CheckoutRuntime::class, 'rx_ck_release_for_order')) {
             \Faoxima\Orders\Checkout\CheckoutRuntime::rx_ck_release_for_order($orderId, 'cancelled', 'payment_reset');
         }
-        return ['ok' => true, 'code' => 'cancelled', 'message' => '✅ پرداخت قبلی لغو شد. اکنون می‌توانید پرداخت جدید ایجاد کنید.'];
+        return ['ok' => true, 'code' => 'cancelled', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_cancel_done')];
     }
 
     public static function rx_sbv_bot_resume($chatId, string $orderId, array $user): bool
@@ -921,10 +989,11 @@ final class ReceiptRuntime
             $verified = $stmt->fetchAll(PDO::FETCH_COLUMN);
             if (!empty($verified)) {
                 $rows = [];
+                $rcptStyles = self::rx_sbv_receipt_styles();
                 foreach ($verified as $l4) {
-                    $rows[] = [['text' => "💳 **** **** **** {$l4}", 'callback_data' => "cv_use_{$l4}"]];
+                    $rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "💳 **** **** **** {$l4}", 'callback_data' => "cv_use_{$l4}"], 'cv_use', $rcptStyles)];
                 }
-                $rows[] = [['text' => "📷 پرداخت با کارت جدید", 'callback_data' => "cv_new"]];
+                $rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_new_card'), 'callback_data' => "cv_new"], 'cv_new', $rcptStyles)];
                 $cancelRow = self::rx_sbv_cancel_row($orderId);
                 if ($cancelRow !== null) {
                     $rows[] = $cancelRow;
@@ -954,7 +1023,7 @@ final class ReceiptRuntime
             return true;
         }
         if (is_array($card2)) {
-            $text = "💳 <b>کارت اول</b>\n🔢 <code>{$card['cardnumber']}</code>\n👤 {$card['namecard']}\n\n💳 <b>کارت دوم</b>\n🔢 <code>{$card2['cardnumber']}</code>\n👤 {$card2['namecard']}\n\n💰 مبلغ: {$view['valueprice']} تومان";
+            $text = self::rx_card_two_cards_text($card, $card2, $view['valueprice']);
         } else {
             $text = strtr((string) ($texts['text_cart'] ?? "💳 مبلغ {price} تومان را به کارت {card_number} به نام {name_card} واریز کنید."), ['{price}' => $view['valueprice'], '{card_number}' => $card['cardnumber'], '{name_card}' => $card['namecard']]);
         }
@@ -962,12 +1031,12 @@ final class ReceiptRuntime
         $copyAllowed = (string) ($cfg['statuscopycart'] ?? '') === '1';
         $copyRow = [];
         if ($copyAllowed) {
-            $copyRow[] = ['text' => "کپی کارت اول", 'copy_text' => ['text' => (string) $card['cardnumber']], '_rxck' => 'card_num'];
+            $copyRow[] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_first'), 'copy_text' => ['text' => (string) $card['cardnumber']], '_rxck' => 'card_num'];
         }
         $copyRow[] = ['text' => $view['copy_label'], 'copy_text' => ['text' => $view['price_copy']], '_rxck' => 'card_amount'];
         $rows = [$copyRow];
         if ($copyAllowed && is_array($card2) && !empty($card2['cardnumber'])) {
-            $rows[] = [['text' => "کپی کارت دوم", 'copy_text' => ['text' => (string) $card2['cardnumber']], '_rxck' => 'card_num_2']];
+            $rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ['text' => (string) $card2['cardnumber']], '_rxck' => 'card_num_2']];
         }
         $rows[] = [['text' => $view['receipt_label'], 'callback_data' => 'sendresidcart-' . $orderId]];
         $cancelRow = self::rx_sbv_cancel_row($orderId);

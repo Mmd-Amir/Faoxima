@@ -52,7 +52,7 @@ unset($adminWebPage);
     <title>چیدمان حساب — پنل فاکسیما</title>
     <link rel="stylesheet" href="css/theme.css?v=toman75">
     <script src="js/theme.js?v=dark62" defer></script>
-    <script src="js/account_layout_editor.js?v=colors2" defer></script>
+    <script src="js/account_layout_editor.js?v=colors3" defer></script>
     <style>
         body { padding-top: 0 !important; }
         .kb-topbar {

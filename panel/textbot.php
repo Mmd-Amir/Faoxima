@@ -1022,6 +1022,20 @@ unset($adminWebPage);
                                             <span class="text-key__hint" dir="ltr"><?php echo htmlspecialchars(implode(", ", array_map(static function ($n) { return "{" . $n . "}"; }, $rxMsgVars)), ENT_QUOTES, 'UTF-8'); ?></span>
                                         <?php endif; ?>
                                     <?php endif; ?>
+                                    <?php if ($k === 'text_cart_auto'): ?>
+                                        <span class="text-key__badge">قدیمی؛ در مسیر فعلی خوانده نمی‌شود</span>
+                                        <span class="text-key__hint">متن کارت‌به‌کارت از «text_cart» و راهنمای تأیید خودکار واریز از کلید «راهنمای پرداخت با تأیید خودکار (ForApp)» در تب «تأیید خودکار واریز» تأمین می‌شود. متن ذخیره‌شدهٔ این کلید حذف نشده است.</span>
+                                    <?php endif; ?>
+                                    <?php if ($k === 'dyn_ck_select_method'): ?>
+                                        <span class="text-key__badge">فقط جایگزین؛ کنترل فعال نیست</span>
+                                        <span class="text-key__hint">پیام انتخاب روش پرداخت پس از تایید سهم کیف پول از کلید «jsontext.users.sell.None-credit» خوانده می‌شود و این کلید فقط در نبود آن استفاده می‌شود.</span>
+                                    <?php endif; ?>
+                                    <?php if (strcasecmp($k, 'jsontext.users.sell.None-credit') === 0): ?>
+                                        <span class="text-key__hint">پیام انتخاب روش پرداخت پس از تایید سهم کیف پول در سفارش‌ها و پرداخت‌ها؛ کنترل فعال این پیام همین کلید است.</span>
+                                    <?php endif; ?>
+                                    <?php if ($k === 'payment_forapp_auto_verification'): ?>
+                                        <span class="text-key__hint">برای نمایش مبالغ به‌صورت جدول، در ویرایشگر یک جدول اضافه کنید و متغیرهای مبلغ را داخل خانه‌ها قرار دهید؛ دکمهٔ «کپی مبلغ به ریال» مقدار عددی دقیق را جدا از قالب پیام کپی می‌کند. قالب‌های قدیمی دارای نقل‌قول یا کد دور مبالغ هنگام ارسال به‌صورت متن ساده نمایش داده می‌شوند و متن ذخیره‌شده تغییر نمی‌کند.</span>
+                                    <?php endif; ?>
                                     <?php if ($k === 'text_start'): ?>
                                         <span class="text-key__hint" dir="ltr"><?php echo '{name}, {first_name}, {last_name}, {username}, {shanase}, {referral_code}, {phone}, {register_date}, {balance}, {order_count}, {payment_count}, {affiliate_count}, {group}, {date_now}, {time_now}, {time}, {version}'; ?></span>
                                     <?php endif; ?>

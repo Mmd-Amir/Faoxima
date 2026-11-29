@@ -50,6 +50,7 @@ final class AccountLayoutRequest
             return [$decoded, $useDefaults];
         };
 
+        $explicitStyles = ['none', 'primary', 'success', 'danger'];
         $factoryAccount = [];
         if (function_exists('rx_getKeyboardDefaultStyles')) {
             $factoryAll = rx_getKeyboardDefaultStyles();
@@ -90,6 +91,7 @@ final class AccountLayoutRequest
 
             $layoutRows = [];
             $picked = [];
+            $pickedExplicit = [];
             $seen = [];
             foreach ($payload['rows'] as $row) {
                 if (!is_array($row)) {
@@ -109,6 +111,9 @@ final class AccountLayoutRequest
                     $style = isset($btn['style']) ? (string) $btn['style'] : 'default';
                     if (in_array($style, $ALLOWED_STYLES, true)) {
                         $picked[$id] = $style;
+                        if (array_key_exists('explicit', $btn) && is_bool($btn['explicit'])) {
+                            $pickedExplicit[$id] = $btn['explicit'];
+                        }
                     }
                 }
                 if ($cleanRow) {
@@ -125,7 +130,13 @@ final class AccountLayoutRequest
             $account = (isset($allStyles['account']) && is_array($allStyles['account'])) ? $allStyles['account'] : [];
             foreach ($picked as $id => $style) {
                 $factory = $useDefaults ? ($factoryAccount[$id] ?? null) : null;
-                if ($style === 'default' || ($factory !== null && $style === $factory)) {
+                if (array_key_exists($id, $pickedExplicit)) {
+                    if ($pickedExplicit[$id] && in_array($style, $explicitStyles, true)) {
+                        $account[$id] = $style;
+                    } else {
+                        unset($account[$id]);
+                    }
+                } elseif ($style === 'default' || ($factory !== null && $style === $factory)) {
                     unset($account[$id]);
                 } else {
                     $account[$id] = $style;
@@ -141,6 +152,10 @@ final class AccountLayoutRequest
 
         list($allStyles, $useDefaults) = $readStyleState();
         $accountStyles = (isset($allStyles['account']) && is_array($allStyles['account'])) ? $allStyles['account'] : [];
+        $generalBackStyle = (isset($allStyles['button_items']) && is_array($allStyles['button_items'])) ? ($allStyles['button_items'][hash('sha256', 'navigation:back')] ?? null) : null;
+        if (!in_array($generalBackStyle, $explicitStyles, true)) {
+            $generalBackStyle = null;
+        }
 
         $textbotMap = [];
         try {
@@ -166,7 +181,9 @@ final class AccountLayoutRequest
             if (!is_string($savedStyle) || $savedStyle === 'default' || !in_array($savedStyle, $ALLOWED_STYLES, true)) {
                 $savedStyle = null;
             }
-            $style = $savedStyle ?? ($useDefaults ? ($factoryAccount[$id] ?? 'default') : 'default');
+            $explicit = $savedStyle !== null && in_array($savedStyle, $explicitStyles, true);
+            $inherited = ($id === 'backuser') ? $generalBackStyle : null;
+            $style = $savedStyle ?? $inherited ?? ($useDefaults ? ($factoryAccount[$id] ?? 'default') : 'default');
             if (!in_array($style, $ALLOWED_STYLES, true)) {
                 $style = 'default';
             }
@@ -184,6 +201,7 @@ final class AccountLayoutRequest
                 'id' => $id,
                 'label' => $label,
                 'style' => $style,
+                'explicit' => $explicit,
                 'guess' => $guess,
                 'conditional' => $def['condition'] !== null,
                 'note' => $def['note'],

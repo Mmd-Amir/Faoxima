@@ -34,13 +34,13 @@
                 (Array.isArray(row) ? row : []).forEach(function (id) {
                     if (typeof id === 'string' && catalog[id] && !seen[id]) {
                         seen[id] = true;
-                        out.push({ id: id, style: catalog[id].style });
+                        out.push({ id: id, style: catalog[id].style, explicit: !!catalog[id].explicit });
                     }
                 });
                 return out;
             });
         } catch (e) { rows = []; }
-        if (!seen.backuser) rows.push([{ id: 'backuser', style: catalog.backuser ? catalog.backuser.style : 'default' }]);
+        if (!seen.backuser) rows.push([{ id: 'backuser', style: catalog.backuser ? catalog.backuser.style : 'default', explicit: !!(catalog.backuser && catalog.backuser.explicit) }]);
 
         render();
 
@@ -161,9 +161,9 @@
                 var backIdx = -1;
                 rows.forEach(function (r, i) { r.forEach(function (b) { if (b.id === 'backuser') backIdx = i; }); });
                 if (backIdx === rows.length - 1 && rows[backIdx].length === 1) {
-                    rows.splice(backIdx, 0, [{ id: id, style: catalog[id].style }]);
+                    rows.splice(backIdx, 0, [{ id: id, style: catalog[id].style, explicit: !!catalog[id].explicit }]);
                 } else {
-                    rows[target].push({ id: id, style: catalog[id].style });
+                    rows[target].push({ id: id, style: catalog[id].style, explicit: !!catalog[id].explicit });
                 }
                 render();
                 scheduleSave();
@@ -419,10 +419,11 @@
         if (STYLES.indexOf(style) === -1) style = 'none';
         if (editing.btnIdx !== null) {
             rows[editing.rowIdx][editing.btnIdx].style = style;
+            rows[editing.rowIdx][editing.btnIdx].explicit = true;
         } else {
             var id = modalSelectEl.value;
             if (!catalog[id] || placedIds()[id]) { closeModal(); return; }
-            rows[editing.rowIdx].push({ id: id, style: style });
+            rows[editing.rowIdx].push({ id: id, style: style, explicit: true });
         }
         closeModal();
         render();

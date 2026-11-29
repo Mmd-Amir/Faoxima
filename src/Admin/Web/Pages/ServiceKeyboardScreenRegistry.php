@@ -116,10 +116,10 @@ final class ServiceKeyboardScreenRegistry
             [$mkBtn('tx_stats', 'tx_24h'), $mkBtn('tx_stats', 'tx_3d')],
             [$mkBtn('tx_stats', 'tx_7d'), $mkBtn('tx_stats', 'tx_30d')],
             [$mkBtn('tx_stats', 'tx_prev'), $mkBtn('tx_stats', 'tx_next')],
-            [$mkBtn('tx_stats', 'tx_back')],
+            [$mkBtn('tx_stats', 'tx_back', ['cond' => 'هم در صفحه انتخاب بازه زمانی و هم در صفحه نتایج تراکنش‌ها نمایش داده می‌شود.'])],
         ];
         $addScreen('transactions', 'تراکنش‌های من', 'clock', 'فیلتر بازه زمانی و صفحه‌بندی تراکنش‌های کاربر.', $txRows, [
-            'note' => 'این ردیف‌ها فقط وقتی کاربر تراکنش ثبت‌شده دارد نمایش داده می‌شوند.',
+            'note' => 'این ردیف‌ها فقط وقتی کاربر تراکنش ثبت‌شده دارد نمایش داده می‌شوند. دکمه بازگشت یک رنگ دارد که در صفحه انتخاب بازه و صفحه نتایج یکسان اعمال می‌شود.',
         ]);
 
         $rwAmounts = method_exists(\Faoxima\Wallet\Balance\ChargePrompts::class, 'rx_randomWalletAmounts') ? \Faoxima\Wallet\Balance\ChargePrompts::rx_randomWalletAmounts() : [];
@@ -147,9 +147,9 @@ final class ServiceKeyboardScreenRegistry
         }
         $walletRows[] = [$mkBtn('account', 'rw_custom')];
         $walletRows[] = [$mkBtn('account', 'transferbal_confirm'), $mkBtn('account', 'transferbal_cancel')];
-        $walletRows[] = [$mkBtn('account', 'backinfo', ['cond' => 'در دکمه‌های بازگشت به اطلاعات سرویس و بازگشت از شارژ کیف پول.'])];
+        $walletRows[] = [$mkIndividual(['_rxcolor' => 'navigation:account_back'], '↩️ بازگشت زیر مبالغ شارژ / بازگشت به حساب کاربری', 'account', 'backinfo') + ['cond' => 'دکمه بازگشت زیر مبالغ پیشنهادی شارژ و رقم دلخواه؛ همین رنگ برای سایر دکمه‌های «بازگشت به حساب کاربری» هم اعمال می‌شود.']];
         $addScreen('wallet', 'انتقال و شارژ کیف پول', 'wallet', 'مبالغ پیشنهادی شارژ، رقم دلخواه و تأیید انتقال موجودی.', $walletRows, [
-            'note' => 'هر دکمه مبلغ شارژ رنگ مستقل خود را دارد و تغییر رنگ هر کدام روی بقیه مبالغ اثری ندارد.',
+            'note' => 'هر دکمه مبلغ شارژ رنگ مستقل خود را دارد و تغییر رنگ هر کدام روی بقیه مبالغ اثری ندارد. دکمه بازگشت زیر مبالغ شارژ تنها یک تنظیم دارد و همان در صفحه تأیید پرداخت هم استفاده می‌شود.',
         ]);
 
         $checkoutRows = [
@@ -165,7 +165,6 @@ final class ServiceKeyboardScreenRegistry
         $confirmRows = [
             [$mkIndividual(['_rxcolor' => 'navigation:confirm_back'], '↩️ بازگشت از تایید خرید', 'user_nav', 'confirm_back')],
             [$mkIndividual(['_rxcolor' => 'navigation:back'], '◀️ بازگشت عمومی', 'user_nav', 'nav_back'), $mkIndividual(['_rxcolor' => 'navigation:help_back'], '📚 بازگشت به آموزش‌ها', 'user_nav', 'nav_back')],
-            [$mkIndividual(['_rxcolor' => 'navigation:account_back'], '↩️ بازگشت به حساب کاربری', 'account', 'backinfo')],
             [$mkBtn('user_nav', 'gen_random_uname')],
             [$mkBtn('user_nav', 'confirm_pay')],
             [$mkBtn('user_nav', 'confirm_discount')],
@@ -178,7 +177,7 @@ final class ServiceKeyboardScreenRegistry
             [$mkBtn('misc_buttons', 'buyback')],
         ];
         $addScreen('confirm', 'تأیید پرداخت', 'circle-check', 'دکمه‌های تأیید، تخفیف، قوانین و شماره تلفن.', $confirmRows, [
-            'note' => 'دکمه «پرداخت و دریافت سرویس» در این صفحه با دکمه هم‌نام منوی سرویس متفاوت است.',
+            'note' => 'دکمه «پرداخت و دریافت سرویس» در این صفحه با دکمه هم‌نام منوی سرویس متفاوت است. رنگ «بازگشت به حساب کاربری» در بخش «انتقال و شارژ کیف پول» تنظیم می‌شود.',
         ]);
 
         $gwRows = [];
@@ -221,6 +220,12 @@ final class ServiceKeyboardScreenRegistry
                 ]),
             ];
         }
+        $gwRows[] = [
+            $mkBtn('payment', 'colselist', [
+                'label' => '❌ بستن لیست (انتخاب روش پرداخت)',
+                'cond' => 'دکمه بستن در انتهای لیست انتخاب روش پرداخت. دکمه بستن انتخاب ارز در پرداخت کریپتو از این تنظیم جدا است.',
+            ]),
+        ];
         $addScreen('gateways', 'درگاه‌های پرداخت', 'dollar-sign', 'انتخاب روش پرداخت هنگام خرید.', $gwRows, [
             'note' => 'همه درگاه‌های پشتیبانی‌شده نمایش داده می‌شوند تا رنگ آن‌ها پیش از فعال‌سازی هم قابل تنظیم باشد. وضعیت فعال/غیرفعال از تنظیمات پرداخت خوانده می‌شود.',
         ]);
@@ -229,10 +234,12 @@ final class ServiceKeyboardScreenRegistry
             [$mkBtn('pay_receipt', 'pay_sendreceipt')],
             [$mkBtn('pay_receipt', 'cv_use'), $mkBtn('pay_receipt', 'cv_new')],
             [$mkBtn('pay_receipt', 'pay_resume')],
-            [$mkBtn('pay_receipt', 'pay_cancel')],
+            [$mkBtn('pay_receipt', 'pay_cancel_active', ['fallback_key' => 'pay_cancel', 'cond' => 'دکمه لغو زیر راهنمای پرداخت فعال؛ بدون رنگ اختصاصی از «انصراف از پرداخت» ارث می‌برد.'])],
+            [$mkBtn('pay_receipt', 'pay_cancel_previous', ['fallback_key' => 'pay_cancel', 'cond' => 'دکمه لغو در اعلان پرداخت در انتظار؛ بدون رنگ اختصاصی از «انصراف از پرداخت» ارث می‌برد.'])],
+            [$mkBtn('pay_receipt', 'pay_cancel', ['cond' => 'رنگ پیش‌فرض دکمه‌های لغو پرداخت که دو دکمه بالا بدون رنگ اختصاصی از آن ارث می‌برند.'])],
         ];
         $addScreen('receipt', 'رسید و پرداخت کارت', 'receipt', 'ارسال رسید، کارت تأییدشده و مدیریت پرداخت در انتظار.', $receiptRows, [
-            'note' => 'دکمه‌های «ادامه پرداخت قبلی» و «لغو پرداخت» فقط وقتی پرداخت در انتظار وجود داشته باشد نمایش داده می‌شوند.',
+            'note' => 'دکمه‌های «ادامه پرداخت قبلی» و دو دکمه لغو فقط وقتی پرداخت در انتظار وجود داشته باشد نمایش داده می‌شوند. «استفاده از کارت تاییدشده» و «پرداخت با کارت جدید» هم در انتخاب اولیه و هم در ادامه پرداخت قبلی همین رنگ‌ها را دارند.',
         ]);
 
         $cryptoRows = [
@@ -249,7 +256,6 @@ final class ServiceKeyboardScreenRegistry
             [$catalogSamples['crypto'][3]],
             [$catalogSamples['crypto'][4]],
             [$mkBtn('invoice_copy_buttons', 'cancel_hash_input')],
-            [$mkBtn('payment', 'colselist')],
         ];
         $addScreen('crypto', 'پرداخت کریپتو', 'coins', 'انتخاب ارز، کپی آدرس/مبلغ/ممو و ارسال هش پرداخت.', $cryptoRows, [
             'note' => 'هر دکمه انتخاب ارز رنگ مستقل خود را دارد و تغییر رنگ هر کدام روی بقیه ارزها اثری ندارد. دکمه «کپی ممو» فقط در شبکه تون نمایش داده می‌شود.',

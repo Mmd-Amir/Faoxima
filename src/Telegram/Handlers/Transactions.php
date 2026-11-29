@@ -37,7 +37,7 @@ final class Transactions
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_30d'), 'callback_data' => 'tx_30d'], 'tx_30d', $_rx_tx_s),
                 ],
                 [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'account', '_rxcolor' => 'navigation:account_back', '_rxsk' => 'backinfo', '_rxkeep' => true], 'tx_back', $_rx_tx_s),
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'account', '_rxkeep' => true], 'tx_back', $_rx_tx_s),
                 ],
             ];
             $txKeyboard = json_encode(['inline_keyboard' => $txRows], JSON_UNESCAPED_UNICODE);

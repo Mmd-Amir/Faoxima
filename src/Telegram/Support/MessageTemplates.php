@@ -9,6 +9,7 @@ final class MessageTemplates
     public static function categories(): array
     {
         $titles = [
+            'msg_checkout' => ['پرداخت سفارش و انتخاب کیف پول', 'wallet'],
             'msg_pay_card' => ['پیام‌های کارت‌به‌کارت', 'wallet'],
             'msg_pay_crypto' => ['پیام‌های ارز دیجیتال و هش', 'coins'],
             'msg_pay_forapp' => ['تأیید خودکار واریز (ForApp)', 'wallet'],
@@ -143,7 +144,7 @@ final class MessageTemplates
         $d['payment_invoice_canceled'] = self::def('msg_pay_crypto', 'لغو فاکتور', "✅ فاکتور لغو شد.");
 
         $d['payment_forapp_pending_exists'] = self::def('msg_pay_forapp', 'وجود پرداخت ناتمام', "شما یک پرداخت ناتمام دارید. برای ایجاد پرداخت جدید، ابتدا پرداخت قبلی را تکمیل یا لغو کنید.");
-        $d['payment_forapp_auto_verification'] = self::def('msg_pay_forapp', 'راهنمای پرداخت با تأیید خودکار', "🔐 <b>تأیید خودکار واریز فعال است</b>\n<blockquote>💰 مبلغ سفارش/شارژ: {principal} تومان\n🏷 کارمزد شناسایی: {fee} تومان\n✅ مبلغ دقیق قابل واریز: <b>{payable} تومان</b>\n🔢 معادل ریالی: <code>{payable_rial}</code> ریال</blockquote>\n⚠️ دقیقاً همین مبلغ را یکجا واریز کنید؛ مبلغ کمتر، بیشتر یا چند واریز جداگانه به‌صورت خودکار تأیید نمی‌شود.\nℹ️ کارمزد شناسایی جزو شارژ کیف پول یا مبلغ سفارش نیست و بازگردانده نمی‌شود.\n⏳ مهلت پرداخت تا ساعت <b>{expires_at}</b>\n🤖 پس از واریز، پرداخت به‌صورت خودکار بررسی و تأیید می‌شود.\n📤 اگر تا ساعت {receipt_after} تأیید نشد، می‌توانید رسید را ارسال کنید.", [
+        $d['payment_forapp_auto_verification'] = self::def('msg_pay_forapp', 'راهنمای پرداخت با تأیید خودکار', "🔐 <b>تأیید خودکار واریز فعال است</b>\n\n💰 مبلغ سفارش/شارژ: {principal} تومان\n🏷 کارمزد شناسایی: {fee} تومان\n✅ مبلغ دقیق قابل واریز: <b>{payable} تومان</b>\n🔢 معادل ریالی: {payable_rial} ریال\n\n⚠️ دقیقاً همین مبلغ را یکجا واریز کنید؛ مبلغ کمتر، بیشتر یا چند واریز جداگانه به‌صورت خودکار تأیید نمی‌شود.\nℹ️ کارمزد شناسایی جزو شارژ کیف پول یا مبلغ سفارش نیست و بازگردانده نمی‌شود.\n⏳ مهلت پرداخت تا ساعت <b>{expires_at}</b>\n🤖 پس از واریز، پرداخت به‌صورت خودکار بررسی و تأیید می‌شود.\n📤 اگر تا ساعت {receipt_after} تأیید نشد، می‌توانید رسید را ارسال کنید.", [
             'principal' => 'مبلغ اصلی سفارش یا شارژ (تومان)',
             'fee' => 'کارمزد شناسایی (تومان)',
             'payable' => 'مبلغ دقیق قابل واریز (تومان)',
@@ -623,6 +624,91 @@ final class MessageTemplates
         $d['service_config_list_failed'] = self::def('msg_service_manage', 'نمایش لیست کانفیگ‌ها ناموفق', "❌ نمایش لیست کانفیگ‌ها ناموفق بود. لطفاً دوباره تلاش کنید.");
         $d['service_files_incomplete_contact_support'] = self::def('msg_service_manage', 'ارسال فایل‌های سرویس ناقص ماند', "⚠️ ارسال همه فایل‌های سرویس کامل نشد. برای پیگیری با پشتیبانی تماس بگیرید.");
         $d['service_files_pending_retry'] = self::def('msg_service_manage', 'ارسال فایل سرویس در انتظار تأیید', "⚠️ ارسال فایل سرویس هنوز تأیید نشده است. برای دریافت لینک اشتراک یا فایل‌های موجود به صفحه سرویس مراجعه کنید.");
+
+        $d['dyn_ck_title'] = self::def('msg_checkout', 'عنوان صفحهٔ پرداخت سفارش', "🧾 <b>پرداخت سفارش</b>");
+        $d['dyn_ck_final_price'] = self::def('msg_checkout', 'برچسب: قیمت نهایی', "قیمت نهایی");
+        $d['dyn_ck_recorded_balance'] = self::def('msg_checkout', 'برچسب: موجودی کیف پول', "موجودی کیف پول");
+        $d['dyn_ck_available'] = self::def('msg_checkout', 'برچسب: موجودی قابل استفاده', "موجودی قابل استفاده");
+        $d['dyn_ck_choose'] = self::def('msg_checkout', 'پرسش استفاده از کیف پول', "آیا می‌خواهید از موجودی کیف پول در این پرداخت استفاده کنید؟");
+        $d['dyn_ck_btn_use_wallet'] = self::def('msg_checkout', 'دکمه: استفاده از کیف پول', "💼 استفاده از کیف پول");
+        $d['dyn_ck_btn_no_wallet'] = self::def('msg_checkout', 'دکمه: پرداخت بدون کیف پول', "💳 پرداخت بدون کیف پول");
+        $d['dyn_ck_btn_cancel'] = self::def('msg_checkout', 'دکمه: لغو خرید', "❌ لغو خرید");
+        $d['dyn_ck_btn_confirm'] = self::def('msg_checkout', 'دکمه: تایید و ادامه', "✅ تایید و ادامه");
+        $d['dyn_ck_btn_change'] = self::def('msg_checkout', 'دکمه: تغییر انتخاب', "↩️ تغییر انتخاب");
+        $d['payment_checkout_choice_body'] = self::def('msg_checkout', 'متن کامل صفحهٔ انتخاب کیف پول (جایگزین چیدمان پیش‌فرض)', "{title}\n\n💰 {label_final_price}: <b>{final_price}</b> تومان\n💎 {label_recorded_balance}: {recorded_balance} تومان\n✅ {label_available}: {available_balance} تومان\n\n{choose}", [
+            'title' => 'عنوان صفحه (کلید dyn_ck_title)',
+            'label_final_price' => 'برچسب قیمت نهایی (کلید dyn_ck_final_price)',
+            'label_recorded_balance' => 'برچسب موجودی کیف پول (کلید dyn_ck_recorded_balance)',
+            'label_available' => 'برچسب موجودی قابل استفاده (کلید dyn_ck_available)',
+            'final_price' => 'قیمت نهایی (تومان)',
+            'recorded_balance' => 'موجودی کیف پول (تومان)',
+            'available_balance' => 'موجودی قابل استفاده (تومان)',
+            'choose' => 'پرسش استفاده از کیف پول (کلید dyn_ck_choose)',
+        ]);
+        $d['dyn_ck_summary_title'] = self::def('msg_checkout', 'عنوان خلاصهٔ پرداخت', "🧾 <b>خلاصه پرداخت</b>");
+        $d['dyn_ck_wallet_part'] = self::def('msg_checkout', 'برچسب: سهم کیف پول', "سهم کیف پول");
+        $d['dyn_ck_external_part'] = self::def('msg_checkout', 'برچسب: مبلغ پرداخت خارجی', "مبلغ پرداخت خارجی");
+        $d['dyn_ck_wallet_note'] = self::def('msg_checkout', 'توضیح: استفاده از کیف پول', "سهم کیف پول تا زمان تأیید پرداخت کسر نمی‌شود و موجودی شما تا آن زمان قابل استفاده است. اگر هنگام تأیید پرداخت موجودی کافی نباشد، مبلغ پرداخت‌شده به کیف پول شما اضافه می‌شود.");
+        $d['dyn_ck_no_wallet_note'] = self::def('msg_checkout', 'توضیح: پرداخت بدون کیف پول', "کل مبلغ از طریق روش پرداخت انتخابی دریافت می‌شود و موجودی کیف پول شما تغییری نمی‌کند.");
+        $d['payment_checkout_summary_body'] = self::def('msg_checkout', 'متن کامل خلاصهٔ پرداخت (جایگزین چیدمان پیش‌فرض)', "{summary_title}\n\n💰 {label_final_price}: <b>{final_price}</b> تومان\n💼 {label_wallet_part}: <b>{wallet_amount}</b> تومان\n💳 {label_external_part}: <b>{external_amount}</b> تومان\n\n{note}", [
+            'summary_title' => 'عنوان خلاصه (کلید dyn_ck_summary_title)',
+            'label_final_price' => 'برچسب قیمت نهایی (کلید dyn_ck_final_price)',
+            'label_wallet_part' => 'برچسب سهم کیف پول (کلید dyn_ck_wallet_part)',
+            'label_external_part' => 'برچسب مبلغ پرداخت خارجی (کلید dyn_ck_external_part)',
+            'final_price' => 'قیمت نهایی (تومان)',
+            'wallet_amount' => 'سهم کیف پول (تومان؛ در حالت بدون کیف پول ۰)',
+            'external_amount' => 'مبلغ پرداخت خارجی (تومان)',
+            'note' => 'توضیح مربوط به انتخاب کاربر (کلیدهای dyn_ck_wallet_note و dyn_ck_no_wallet_note)',
+        ]);
+        $d['dyn_ck_failed'] = self::def('msg_checkout', 'خطا در آماده‌سازی پرداخت', "❌ خطایی در آماده‌سازی پرداخت رخ داد. لطفاً مراحل را دوباره انجام دهید.");
+        $d['dyn_ck_not_found'] = self::def('msg_checkout', 'سفارش دیگر معتبر نیست', "❌ این سفارش دیگر معتبر نیست. لطفاً مراحل را از ابتدا انجام دهید.");
+        $d['dyn_ck_cancelled'] = self::def('msg_checkout', 'خرید لغو شد', "❌ خرید لغو شد و مبلغی از کیف پول شما کسر نشد.");
+        $d['dyn_ck_cancel_blocked'] = self::def('msg_checkout', 'لغو سفارش در حال پردازش ممکن نیست', "⏳ این سفارش در حال پردازش است و لغو آن ممکن نیست.");
+        $d['dyn_ck_refresh'] = self::def('msg_checkout', 'هشدار تغییر موجودی', "⚠️ موجودی شما تغییر کرده است. لطفاً دوباره انتخاب کنید.");
+        $d['dyn_ck_discount_capacity'] = self::def('msg_checkout', 'کد تخفیف: ظرفیت تمام شده', "❌ ظرفیت استفاده از این کد تخفیف به پایان رسیده است.");
+        $d['dyn_ck_discount_per_user_limit'] = self::def('msg_checkout', 'کد تخفیف: سقف استفادهٔ کاربر', "❌ سقف استفاده شما از این کد تخفیف پر شده است.");
+        $d['dyn_ck_discount_expired'] = self::def('msg_checkout', 'کد تخفیف: منقضی', "❌ زمان کد تخفیف به پایان رسیده است.");
+        $d['dyn_ck_discount_unavailable'] = self::def('msg_checkout', 'کد تخفیف: غیرفعال یا حذف‌شده', "❌ این کد تخفیف دیگر قابل استفاده نیست.");
+
+        $d['payment_card_two_cards'] = self::def('msg_pay_card', 'پیام نمایش دو کارت (حالت مستقیم)', "💳 <b>کارت اول</b>\n🔢 <code>{card_number}</code>\n👤 {card_holder}\n\n💳 <b>کارت دوم</b>\n🔢 <code>{card_number_2}</code>\n👤 {card_holder_2}\n\n💰 مبلغ: {price} تومان", [
+            'card_number' => 'شماره کارت اول',
+            'card_holder' => 'نام صاحب کارت اول',
+            'card_number_2' => 'شماره کارت دوم',
+            'card_holder_2' => 'نام صاحب کارت دوم',
+            'price' => 'مبلغ قابل واریز به تومان',
+        ]);
+        $d['payment_card_btn_copy_card_first'] = self::def('msg_pay_card', 'برچسب دکمهٔ کپی کارت اول', "کپی کارت اول");
+        $d['payment_card_btn_copy_card_second'] = self::def('msg_pay_card', 'برچسب دکمهٔ کپی کارت دوم', "کپی کارت دوم");
+        $d['payment_card_btn_new_card'] = self::def('msg_pay_card', 'برچسب دکمهٔ پرداخت با کارت جدید', "📷 پرداخت با کارت جدید");
+        $d['payment_card_verify_active_alert'] = self::def('msg_pay_card', 'هشدار فعال بودن احراز هویت کارت', "🔒 احراز هویت کارت‌به‌کارت فعال است");
+        $d['payment_card_creation_busy'] = self::def('msg_pay_card', 'ثبت پرداخت در حال انجام است', "⏳ درخواست پرداخت شما در حال ثبت است. لطفاً پیام پرداخت را بررسی کنید و در صورت نیاز کمی بعد دوباره تلاش کنید.");
+        $d['payment_forapp_unique_amount_exhausted'] = self::def('msg_pay_forapp', 'ظرفیت مبلغ یکتا تمام شده', "❌ در حال حاضر امکان ساخت مبلغ یکتا برای این مبلغ وجود ندارد. لطفاً چند دقیقه دیگر دوباره تلاش کنید یا روش پرداخت دیگری انتخاب کنید.");
+        $d['payment_forapp_btn_cancel_payment'] = self::def('msg_pay_forapp', 'برچسب دکمهٔ لغو پرداخت', "❌ لغو پرداخت");
+        $d['payment_forapp_btn_resume_previous'] = self::def('msg_pay_forapp', 'برچسب دکمهٔ ادامه پرداخت قبلی', "▶️ ادامه پرداخت قبلی");
+        $d['payment_forapp_btn_cancel_previous'] = self::def('msg_pay_forapp', 'برچسب دکمهٔ لغو پرداخت قبلی', "❌ لغو پرداخت قبلی");
+        $d['payment_forapp_pending_notice'] = self::def('msg_pay_forapp', 'اعلان پرداخت ناتمام همراه با جزئیات', "⚠️ {message}\n\n🛒 کد پیگیری: <code>{order_id}</code>\n💰 مبلغ سفارش/شارژ: {principal} تومان\n✅ مبلغ دقیق قابل واریز: {payable} تومان\n⏳ مهلت پرداخت: تا ساعت {expires_at}\n📌 وضعیت: {status}", [
+            'message' => 'متن کلید «وجود پرداخت ناتمام»',
+            'order_id' => 'کد پیگیری پرداخت',
+            'principal' => 'مبلغ اصلی سفارش یا شارژ (تومان)',
+            'payable' => 'مبلغ دقیق قابل واریز (تومان)',
+            'expires_at' => 'ساعت پایان مهلت پرداخت',
+            'status' => 'وضعیت پرداخت',
+        ]);
+        $d['payment_forapp_cancel_not_active'] = self::def('msg_pay_forapp', 'لغو: پرداخت دیگر فعال نیست', "این پرداخت دیگر فعال نیست. اکنون می‌توانید پرداخت جدید ایجاد کنید.");
+        $d['payment_forapp_cancel_not_cancellable'] = self::def('msg_pay_forapp', 'لغو: پرداخت قابل لغو نیست', "این پرداخت قابل لغو نیست؛ واریز یا رسید آن در حال بررسی است.");
+        $d['payment_forapp_cancel_unavailable'] = self::def('msg_pay_forapp', 'لغو: در دسترس نیست', "لغو پرداخت در حال حاضر ممکن نیست.");
+        $d['payment_forapp_cancel_failed'] = self::def('msg_pay_forapp', 'لغو: انجام نشد', "لغو پرداخت انجام نشد؛ ممکن است واریز یا رسید آن در حال بررسی باشد.");
+        $d['payment_forapp_cancel_done'] = self::def('msg_pay_forapp', 'لغو: انجام شد (اعلان کوتاه)', "✅ پرداخت قبلی لغو شد. اکنون می‌توانید پرداخت جدید ایجاد کنید.");
+        $d['payment_forapp_cancelled_notice'] = self::def('msg_pay_forapp', 'پیام پس از لغو پرداخت', "❌ این پرداخت لغو شد و دیگر قابل واریز نیست.\n🛒 کد پیگیری: <code>{order_id}</code>\n\nاکنون می‌توانید پرداخت جدیدی ایجاد کنید.", ['order_id' => 'کد پیگیری پرداخت']);
+        $d['payment_forapp_resume_unavailable_alert'] = self::def('msg_pay_forapp', 'هشدار: پرداخت دیگر قابل ادامه نیست', "این پرداخت دیگر قابل ادامه نیست.");
+        $d['payment_forapp_gate_already_paid'] = self::def('msg_pay_forapp', 'رسید: پرداخت قبلاً تأیید شده', "✅ این پرداخت قبلاً تأیید شده است.");
+        $d['payment_forapp_gate_verifying'] = self::def('msg_pay_forapp', 'رسید: واریز در حال تأیید است', "🔎 واریز شما شناسایی شده و در حال تأیید است؛ نیازی به ارسال رسید نیست.");
+        $d['payment_forapp_gate_closed'] = self::def('msg_pay_forapp', 'رسید: پرداخت فعال نیست', "❌ این پرداخت دیگر فعال نیست و امکان ارسال رسید برای آن وجود ندارد.");
+        $d['payment_forapp_gate_expired'] = self::def('msg_pay_forapp', 'رسید: مهلت پرداخت تمام شده', "⏳ مهلت این پرداخت به پایان رسیده است و امکان ارسال رسید وجود ندارد.");
+        $d['payment_forapp_gate_too_early'] = self::def('msg_pay_forapp', 'رسید: هنوز زمان ارسال نرسیده', "⏳ تأیید خودکار واریز در حال انجام است. ارسال رسید از ساعت {receipt_after} (حدود {minutes} دقیقه دیگر) امکان‌پذیر است.", [
+            'receipt_after' => 'ساعت امکان ارسال رسید',
+            'minutes' => 'دقیقه‌های باقی‌مانده تا امکان ارسال رسید',
+        ]);
 
         self::$definitions = $d;
         return $d;

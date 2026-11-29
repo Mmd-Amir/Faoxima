@@ -18,6 +18,15 @@ final class AccountKeyboard
         return (string) ($registry[$id]['label'] ?? $id);
     }
 
+    private static function button(string $id, string $text, array $styles, callable $style): array
+    {
+        $btn = $style(['text' => $text, 'callback_data' => $id], $id, $styles);
+        if ($id === 'backuser' && !empty($styles['__rxexp__']['backuser']) && isset($btn['style'])) {
+            $btn['_rxpref'] = 1;
+        }
+        return $btn;
+    }
+
     public static function rows($userId, array $registry, array $layout, array $styles, callable $conditionMet, callable $label, callable $style): array
     {
         $rows = [];
@@ -34,7 +43,7 @@ final class AccountKeyboard
                 } catch (Throwable $e) {
                     continue;
                 }
-                $row[] = $style(['text' => $label($id), 'callback_data' => $id], $id, $styles);
+                $row[] = self::button($id, $label($id), $styles, $style);
             }
             if ($row) {
                 $rows[] = $row;
@@ -49,7 +58,7 @@ final class AccountKeyboard
             }
         }
         if (!$hasBack) {
-            $rows[] = [$style(['text' => $label('backuser'), 'callback_data' => 'backuser'], 'backuser', $styles)];
+            $rows[] = [self::button('backuser', $label('backuser'), $styles, $style)];
         }
         return $rows;
     }

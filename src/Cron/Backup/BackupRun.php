@@ -11,6 +11,7 @@ use ZipArchive;
 
 final class BackupRun
 {
+    private static bool $lockHeld = false;
     private PDO $pdo;
     private $setting;
     private $reportThread;
@@ -65,10 +66,12 @@ final class BackupRun
             TaskState::rx_cron_task_defer('backup_lock_busy', 30);
             exit;
         }
+        self::$lockHeld = true;
         @ftruncate($fh, 0);
         @fwrite($fh, getmypid() . '|' . date('Y-m-d H:i:s'));
         @fflush($fh);
         register_shutdown_function(static function () use ($fh) {
+            self::$lockHeld = false;
             @flock($fh, LOCK_UN);
             @fclose($fh);
         });
@@ -116,7 +119,13 @@ final class BackupRun
             require_once $root . '/function.php';
             require_once $root . '/botapi.php';
             $run = self::open($root);
-            $run->perform();
+            try {
+                $run->perform();
+            } finally {
+                if (self::$lockHeld) {
+                    BackupRuntime::pruneArchives($run->pdo, $run->runtimeDir, $run->deadline);
+                }
+            }
         } catch (Throwable $e) {
             BackupRuntime::logException($e, ['script' => 'backup_main']);
             TaskState::rx_cron_task_fail('backup_exception', false);

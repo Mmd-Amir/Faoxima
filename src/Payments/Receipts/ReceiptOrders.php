@@ -539,16 +539,16 @@ final class ReceiptOrders
         $now = time();
         $state = (string) $csp['state'];
         if (in_array($state, ['approved', 'credited'], true)) {
-            return ['ok' => false, 'verify' => true, 'code' => 'already_paid', 'message' => '✅ این پرداخت قبلاً تأیید شده است.'];
+            return ['ok' => false, 'verify' => true, 'code' => 'already_paid', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_already_paid')];
         }
         if ($state === 'matched' || $state === 'review') {
-            return ['ok' => false, 'verify' => true, 'code' => 'verifying', 'message' => '🔎 واریز شما شناسایی شده و در حال تأیید است؛ نیازی به ارسال رسید نیست.'];
+            return ['ok' => false, 'verify' => true, 'code' => 'verifying', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_verifying')];
         }
         if ($state !== 'open') {
-            return ['ok' => false, 'verify' => true, 'code' => 'closed', 'message' => '❌ این پرداخت دیگر فعال نیست و امکان ارسال رسید برای آن وجود ندارد.'];
+            return ['ok' => false, 'verify' => true, 'code' => 'closed', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_closed')];
         }
         if ($now >= (int) $csp['expires_at']) {
-            return ['ok' => false, 'verify' => true, 'code' => 'expired', 'message' => '⏳ مهلت این پرداخت به پایان رسیده است و امکان ارسال رسید وجود ندارد.'];
+            return ['ok' => false, 'verify' => true, 'code' => 'expired', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_expired')];
         }
         if ($now < (int) $csp['receipt_after']) {
             $wait = (int) $csp['receipt_after'] - $now;
@@ -558,7 +558,10 @@ final class ReceiptOrders
                 'code' => 'too_early',
                 'available_at' => (int) $csp['receipt_after'],
                 'wait_sec' => $wait,
-                'message' => '⏳ تأیید خودکار واریز در حال انجام است. ارسال رسید از ساعت ' . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $csp['receipt_after']) . ' (حدود ' . (int) ceil($wait / 60) . ' دقیقه دیگر) امکان‌پذیر است.',
+                'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_too_early', [
+                    'receipt_after' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $csp['receipt_after']),
+                    'minutes' => (string) (int) ceil($wait / 60),
+                ]),
             ];
         }
         return ['ok' => true, 'verify' => true];
