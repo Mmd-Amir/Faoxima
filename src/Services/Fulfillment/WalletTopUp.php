@@ -22,6 +22,10 @@ final class WalletTopUp
         $__chargeBonus = isset($Payment_report['charge_bonus']) ? intval($Payment_report['charge_bonus']) : 0;
         $__paidAmount = intval($Payment_report['price']);
         $__creditAmount = $__paidAmount + $__chargeBonus;
+        $__rxRangeCap = \Faoxima\Payments\Receipts\RangeMatching::walletCreditCap($pdo, (string) $order_id, $__paidAmount);
+        if ($__rxRangeCap !== null) {
+            $__creditAmount = $__rxRangeCap;
+        }
         $Balance_confrim = intval($Balance_id['Balance']) + $__creditAmount;
         $__pm = (string) ($Payment_report['Payment_Method'] ?? '');
         if (stripos($__pm, 'crypto') !== false || stripos($__pm, 'arze digital') !== false || stripos($__pm, 'plisio') !== false || stripos($__pm, 'nowpayment') !== false || stripos($__pm, 'digitaltron') !== false) {

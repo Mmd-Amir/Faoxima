@@ -445,7 +445,7 @@ final class Recovery
                         }
                     }
                     $resolution = $status === 'expire' ? 'expired' : ($status === 'reject' ? 'rejected' : 'cancelled');
-                    $pdo->prepare("UPDATE card_sms_payment SET state = 'closed', resolution = COALESCE(resolution, ?), resolved_at = ?, deposit_id = ?, updated_at = ? WHERE id = ?")
+                    $pdo->prepare("UPDATE card_sms_payment SET state = 'closed', resolution = COALESCE(NULLIF(resolution, 'auto_range'), ?), resolved_at = ?, deposit_id = ?, updated_at = ? WHERE id = ?")
                         ->execute([$resolution, $now, $keepDeposit, $now, (int) $csp['id']]);
                     \Faoxima\Payments\Receipts\ReceiptOrders::releaseAmount($pdo, $csp, false);
                 });

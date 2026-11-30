@@ -124,6 +124,9 @@ if (!defined('RX_SBV_SCOPE')) {
 if (!defined('RX_SBV_MAX_BODY')) {
     define('RX_SBV_MAX_BODY', 65536);
 }
+if (!defined('RX_SBV_AUTO_CLOCK_TOLERANCE_MS')) {
+    define('RX_SBV_AUTO_CLOCK_TOLERANCE_MS', 5000);
+}
 if (!defined('RX_SBV_SUGGEST_RANGE_DEFAULT_TOMAN')) {
     define('RX_SBV_SUGGEST_RANGE_DEFAULT_TOMAN', 1000);
 }

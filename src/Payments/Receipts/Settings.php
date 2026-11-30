@@ -53,6 +53,7 @@ final class Settings
                 lifetime_sec INT UNSIGNED NOT NULL,
                 receipt_delay_sec INT UNSIGNED NOT NULL,
                 created_at INT UNSIGNED NOT NULL,
+                created_at_ms BIGINT UNSIGNED NULL,
                 receipt_after INT UNSIGNED NOT NULL,
                 expires_at INT UNSIGNED NOT NULL,
                 state VARCHAR(20) NOT NULL DEFAULT 'open',
@@ -256,6 +257,43 @@ final class Settings
             return false;
         }
         return self::settingSet($runtimePdo, 'sbv_suggestion_range_toman', (string) $toman);
+    }
+
+    public static function matchMode($runtimePdo): string
+    {
+        return self::settingGet($runtimePdo, 'sbv_match_mode', 'review') === 'auto' ? 'auto' : 'review';
+    }
+
+    public static function setMatchMode($runtimePdo, string $mode): bool
+    {
+        if ($mode !== 'review' && $mode !== 'auto') {
+            return false;
+        }
+        return self::settingSet($runtimePdo, 'sbv_match_mode', $mode);
+    }
+
+    public static function autoApprovalEnabled($runtimePdo): bool
+    {
+        return self::matchMode($runtimePdo) === 'auto';
+    }
+
+    public static function hasCreatedAtMs($runtimePdo): bool
+    {
+        static $known = null;
+        if ($known === true) {
+            return true;
+        }
+        $pdo = self::pdo($runtimePdo);
+        if ($pdo === null) {
+            return false;
+        }
+        try {
+            $check = $pdo->query("SHOW COLUMNS FROM card_sms_payment LIKE 'created_at_ms'");
+            $known = $check !== false && $check->rowCount() === 1;
+        } catch (Throwable $e) {
+            $known = false;
+        }
+        return $known;
     }
 
     public static function generateKey(): string

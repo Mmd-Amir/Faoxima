@@ -8,6 +8,66 @@ use RuntimeException;
 
 final class ReceiptRetention
 {
+    private const EXPIRED_RETENTION_SECONDS = 86400;
+
+    private const PURGE_ELIGIBLE = " FROM card_sms_payment csp
+            JOIN Payment_report pr ON pr.id_order = csp.id_order AND pr.id_user = csp.id_user
+            LEFT JOIN Payment_report other ON other.id_order = csp.id_order AND other.id <> pr.id
+            LEFT JOIN card_sms_amount csa ON csa.scope = csp.scope AND csa.payable_rial = csp.payable_rial AND csa.id_order = csp.id_order
+            WHERE csp.expires_at > 0 AND csp.expires_at <= ?
+                AND (csp.state = 'open' OR (csp.state = 'closed' AND csp.resolution = 'expired'))
+                AND csp.deposit_id IS NULL AND csp.received_rial IS NULL
+                AND pr.payment_Status = 'expire' AND COALESCE(pr.direct_payment_done, 0) = 0
+                AND COALESCE(pr.card_photo_file_id, '') = '' AND COALESCE(pr.report_message_id, 0) = 0
+                AND COALESCE(pr.private_receipt_targets, '') = '' AND other.id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM card_sms_deposit d WHERE d.id_order = csp.id_order)
+                AND NOT EXISTS (SELECT 1 FROM payment_fulfillment pf WHERE pf.id_order = csp.id_order)
+                AND NOT EXISTS (SELECT 1 FROM wallet_ledger wl WHERE wl.id_order = csp.id_order OR wl.fulfillment_key = csp.id_order)
+                AND NOT EXISTS (SELECT 1 FROM checkout_order ck WHERE ck.payment_order_id = csp.id_order
+                    AND (ck.status NOT IN ('expired', 'cancelled') OR ck.reservation_state = 'held' OR ck.wallet_state = 'debited'))";
+
+    public static function hasExpiredUnpaidPaymentsToPurge(PDO $pdo): ?bool
+    {
+        if (!Settings::hasSchema($pdo)) {
+            return false;
+        }
+        try {
+            $stmt = $pdo->prepare('SELECT 1' . self::PURGE_ELIGIBLE . ' LIMIT 1');
+            $stmt->execute([time() - self::EXPIRED_RETENTION_SECONDS]);
+            return $stmt->fetchColumn() !== false;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
+    public static function purgeExpiredUnpaidPayments(PDO $pdo): void
+    {
+        if (!Settings::hasSchema($pdo)) {
+            return;
+        }
+        $cutoff = time() - self::EXPIRED_RETENTION_SECONDS;
+        try {
+            $select = $pdo->prepare('SELECT csp.id, csp.id_order, csp.id_user' . self::PURGE_ELIGIBLE . ' ORDER BY csp.expires_at, csp.id LIMIT 100');
+            $select->execute([$cutoff]);
+            $orders = $select->fetchAll(PDO::FETCH_ASSOC);
+            if (!$orders) {
+                return;
+            }
+
+            $placeholders = implode(', ', array_fill(0, count($orders), '?'));
+            $delete = $pdo->prepare('DELETE csp, pr, csa' . self::PURGE_ELIGIBLE . ' AND csp.id IN (' . $placeholders . ')');
+            $delete->execute(array_merge([$cutoff], array_column($orders, 'id')));
+            if ($delete->rowCount() > 0) {
+                \Faoxima\Core\Database\SelectCache::clearSelectCache('Payment_report');
+                foreach ($orders as $order) {
+                    \Faoxima\Core\Cache\RedisCache::rx_redis_del(\Faoxima\Core\Cache\RedisCache::rx_payment_status_cache_key($order['id_order'], $order['id_user']));
+                }
+            }
+        } catch (Throwable $e) {
+            Settings::log('SBV_EXPIRED_PAYMENT_PURGE_FAILED', $e->getMessage());
+        }
+    }
+
     public static function unlinkDeposit($runtimePdo, string $orderId, string $note): void
     {
         try {
@@ -21,7 +81,7 @@ final class ReceiptRetention
                 $now = time();
                 $pdo->prepare("UPDATE card_sms_deposit SET state = 'unmatched', note = ?, id_order = NULL, updated_at = ? WHERE id = ? AND state IN ('matched', 'linked')")
                     ->execute([$note, $now, (int) $csp['deposit_id']]);
-                $pdo->prepare("UPDATE card_sms_payment SET deposit_id = NULL, state = IF(state = 'matched', 'open', state), updated_at = ? WHERE id = ?")
+                $pdo->prepare("UPDATE card_sms_payment SET resolution = IF(state = 'matched' AND resolution = 'auto_range', NULL, resolution), deposit_id = NULL, state = IF(state = 'matched', 'open', state), updated_at = ? WHERE id = ?")
                     ->execute([$now, (int) $csp['id']]);
             });
         } catch (Throwable $e) {

@@ -69,6 +69,18 @@ final class ReceiptRuntime
         return \Faoxima\Payments\Receipts\Settings::setSuggestionRangeToman($pdo, $toman);
     }
 
+    public static function rx_sbv_match_mode(): string
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::matchMode($pdo);
+    }
+
+    public static function rx_sbv_set_match_mode(string $mode): bool
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::setMatchMode($pdo, $mode);
+    }
+
     public static function rx_sbv_enable(): array
     {
         global $pdo;
@@ -419,6 +431,13 @@ final class ReceiptRuntime
         $outcome = self::rx_sbv_fulfillment_outcome($orderId);
         $special = is_array($outcome) && in_array($outcome['outcome'], ['refunded', 'wallet_credit'], true) ? (string) $outcome['outcome'] : null;
         $isAuto = $resolution === 'auto';
+        $rangeDetail = null;
+        if ($isAuto && $csp !== null) {
+            $rangeDetail = \Faoxima\Payments\Receipts\RangeMatching::auditDetail(self::rx_sbv_pdo(), $csp, $outcome);
+            if ($rangeDetail !== null) {
+                $resolution = \Faoxima\Payments\Receipts\RangeMatching::SOURCE;
+            }
+        }
         if ($special !== null) {
             $resolution .= $special === 'refunded' ? '_refund' : '_wallet_credit';
             $withCashback = false;
@@ -434,13 +453,16 @@ final class ReceiptRuntime
             'fee_toman' => (int) $csp['fee_toman'],
             'expected_rial' => (int) $csp['payable_rial'],
             'received_rial' => $csp['received_rial'] !== null ? (int) $csp['received_rial'] : null,
-            'credit_toman' => $special !== null ? (int) ($outcome['amount'] ?? 0) : (int) $csp['principal_toman'],
+            'credit_toman' => $special !== null ? (int) ($outcome['amount'] ?? 0) : ($rangeDetail !== null ? (int) $rangeDetail['credit_toman'] : (int) $csp['principal_toman']),
             'outcome' => $resolution,
-            'reason' => $reason,
+            'reason' => $rangeDetail !== null ? json_encode($rangeDetail, JSON_UNESCAPED_UNICODE) : $reason,
         ]);
         $user = \Faoxima\Core\Database\Db::runtimeReady() ? \Faoxima\Core\Database\Db::select('user', '*', 'id', $report['id_user'], 'select', ['cache' => false]) : null;
         $uname = is_array($user) ? (string) ($user['username'] ?? '') : '';
         $kind = $isAuto ? 'تأیید خودکار با بررسی پیامک بانکی' : 'تأیید ادمین (پرداخت با بررسی)';
+        if ($rangeDetail !== null) {
+            $kind = 'تأیید خودکار در محدوده پیشنهاد (±' . self::rx_sbv_money($rangeDetail['range_toman']) . ' تومان)';
+        }
         if ($special === 'refunded') {
             $kind .= ' — سفارش تکمیل نشد و اصل مبلغ به کیف پول بازگشت';
         } elseif ($special === 'wallet_credit') {
@@ -454,6 +476,7 @@ final class ReceiptRuntime
             . "<blockquote>🏷 کارمزد شناسایی : " . self::rx_sbv_money($csp['fee_toman']) . " تومان</blockquote>\n"
             . "<blockquote>✅ مبلغ قابل پرداخت : " . self::rx_sbv_money($csp['payable_toman']) . " تومان</blockquote>\n"
             . "<blockquote>📥 مبلغ دریافتی : " . ($csp['received_rial'] !== null ? self::rx_sbv_money(intdiv((int) $csp['received_rial'], 10)) . ' تومان' : 'ثبت نشده') . "</blockquote>\n"
+            . ($rangeDetail !== null ? "<blockquote>↔️ اختلاف با مبلغ مورد انتظار : " . \Faoxima\Admin\Telegram\ReceiptVerificationAdmin::rx_sbv_admin_diff_label((int) $rangeDetail['diff_rial']) . "</blockquote>\n<blockquote>💼 مبلغ تسویه‌شده : " . self::rx_sbv_money($rangeDetail['credit_toman']) . " تومان</blockquote>\n" : '')
             . "<blockquote>کد پیگیری پرداخت : <code>" . htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8') . "</code></blockquote>"
             . ($cashback > 0 ? "\n<blockquote>🎁 کش‌بک : " . self::rx_sbv_money($cashback) . " تومان</blockquote>" : '')
             . ($reason !== null && $reason !== '' ? "\n<blockquote>✍️ دلیل : " . htmlspecialchars($reason, ENT_QUOTES, 'UTF-8') . "</blockquote>" : '')
@@ -504,6 +527,9 @@ final class ReceiptRuntime
             'candidate_changed' => 'وضعیت پرداخت کاندید هنگام تطبیق هم‌زمان تغییر کرد.',
             'invalid_amount' => 'مبلغ واریز نامعتبر یا صفر است.',
             'not_eligible' => 'واریز برای تطبیق خودکار واجد شرایط نیست.',
+            'multiple_candidates_in_range' => 'بیش از یک پرداخت در محدوده مبلغ این واریز واجد شرایط بود؛ تأیید خودکار برای جلوگیری از انتخاب اشتباه متوقف شد.',
+            'timing_ambiguous' => 'ترتیب زمانی واریز و پرداخت‌های هم‌محدوده با دقت کافی قابل تعیین نبود؛ تأیید خودکار متوقف شد.',
+            'range_amount_inactive_payment' => 'مبلغ واریز در محدوده یک پرداخت غیرفعال یا خارج از مهلت بود.',
         ];
         if (isset($map[$code])) {
             return $map[$code];

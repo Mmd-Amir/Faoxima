@@ -142,7 +142,9 @@ final class ReviewQueries
         $payableLow = max(0, $amountRial - $rangeRial);
         $payableHigh = $amountRial + $rangeRial;
         $from = $eventAt - 86400;
-        $to = $eventAt;
+        $eventWindow = \Faoxima\Payments\Receipts\RangeMatching::eventWindow($deposit);
+        $eventHiMs = $eventWindow !== null ? (int) $eventWindow['hi'] : $eventAt * 1000 + 999;
+        $createdMsExpr = \Faoxima\Payments\Receipts\Settings::hasCreatedAtMs($runtimePdo) ? 'COALESCE(csp.created_at_ms, csp.created_at * 1000)' : 'csp.created_at * 1000';
         $limit = max(1, min(30, $limit));
         $page = max(0, $page);
         $now = time();
@@ -155,13 +157,13 @@ final class ReviewQueries
                     AND (csp.state <> 'closed' OR csp.resolution IS NULL OR csp.resolution = '' OR csp.resolution = 'expired')
                     AND pr.payment_Status IN ('Unpaid', 'waiting', 'pending', 'expire')
                     AND COALESCE(pr.direct_payment_done, 0) = 0
-                    AND csp.created_at BETWEEN ? AND ?
+                    AND csp.created_at >= ? AND " . $createdMsExpr . " <= ?
                     AND (csp.principal_toman BETWEEN ? AND ? OR csp.payable_rial BETWEEN ? AND ?)
                     AND NOT EXISTS (SELECT 1 FROM payment_fulfillment pf WHERE pf.id_order = csp.id_order AND (pf.state = 'completed' OR (pf.state IN ('claimed', 'applying', 'reconciling') AND COALESCE(pf.lease_expires_at, 0) > ?)))";
             if ($orderId !== '') {
                 $base .= " AND csp.id_order = ?";
             }
-            $params = [$from, $to, $principalLow, $principalHigh, $payableLow, $payableHigh, $now];
+            $params = [$from, $eventHiMs, $principalLow, $principalHigh, $payableLow, $payableHigh, $now];
             if ($orderId !== '') {
                 $params[] = $orderId;
             }
@@ -226,8 +228,8 @@ final class ReviewQueries
         $rangeRial = $rangeToman * 10;
         $payable = (int) $csp['payable_rial'];
         $principal = (int) $csp['principal_toman'];
-        $createdAt = (int) $csp['created_at'];
-        $eventExpr = "CASE WHEN d.received_at_ms IS NOT NULL AND d.received_at_ms > 0 AND (d.received_at_ms / 1000) <= d.stored_at + " . RX_SBV_DEVICE_SKEW . " AND (d.received_at_ms / 1000) >= d.stored_at - 604800 THEN (d.received_at_ms / 1000) ELSE d.stored_at END";
+        $createdAtMs = (int) \Faoxima\Payments\Receipts\RangeMatching::creationWindow($csp)['lo'];
+        $eventExpr = "CASE WHEN d.received_at_ms IS NOT NULL AND d.received_at_ms > 0 AND d.received_at_ms <= (d.stored_at + " . RX_SBV_DEVICE_SKEW . ") * 1000 AND d.received_at_ms >= (d.stored_at - 604800) * 1000 THEN d.received_at_ms ELSE d.stored_at * 1000 END";
         $base = " FROM card_sms_deposit d
                   WHERE d.state IN ('unmatched', 'ambiguous', 'late')
                     AND d.is_test = 0
@@ -245,8 +247,8 @@ final class ReviewQueries
             $payable + $rangeRial,
             max(0, ($principal - $rangeToman) * 10),
             ($principal + $rangeToman) * 10,
-            $createdAt,
-            $createdAt + 86400,
+            $createdAtMs,
+            $createdAtMs + 86400000,
         ];
         if ($depositId !== null) {
             $params[] = $depositId;

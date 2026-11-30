@@ -3841,6 +3841,7 @@ try {
                     error_log('[table.php] ' . $sbvTable . ' create: ' . mysqli_error($connect));
                 }
             }
+            rxSafeAddColumn($connect, "card_sms_payment", "created_at_ms", "BIGINT UNSIGNED NULL");
         }
     } catch (Throwable $e) {
         error_log('[table.php] card_sms tables create: ' . $e->getMessage());

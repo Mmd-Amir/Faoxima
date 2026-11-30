@@ -10,6 +10,7 @@ use Faoxima\Cron\Runtime\TaskState;
 use Faoxima\Orders\Checkout\Checkout;
 use Faoxima\Payments\Receipts\Cancellation;
 use Faoxima\Payments\Receipts\ReceiptActions;
+use Faoxima\Payments\Receipts\ReceiptRetention;
 use Faoxima\Payments\Receipts\ReceiptRuntime;
 use Faoxima\Payments\Receipts\Settings;
 use Faoxima\Payments\Settlement\SettlementRuntime;
@@ -79,6 +80,7 @@ final class PaymentExpirer
                 CronBatches::rx_cron_invoice_cursor($cursor, (string) $result['id']);
             }
         );
+        ReceiptRetention::purgeExpiredUnpaidPayments($this->pdo);
         TaskState::rx_cron_task_complete('payment_expire_finished');
     }
 

@@ -115,6 +115,7 @@ final class ReceiptVerificationAdmin
             . "📤 ارسال رسید: " . intdiv(RX_SBV_RECEIPT_DELAY, 60) . " دقیقه پس از ایجاد پرداخت\n"
             . "🏷 کارمزد شناسایی: " . RX_SBV_FEE_MIN . " تا " . RX_SBV_FEE_MAX . " تومان (جزو شارژ/سفارش نیست)\n"
             . "🔍 محدوده پیشنهاد پرداخت: ±" . number_format(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_suggestion_range_toman()) . " تومان\n"
+            . "🧭 حالت تطبیق واریز: " . (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_mode() === 'auto' ? "🤖 تأیید خودکار در محدوده" : "👁 بررسی ادمین") . "\n"
             . "♻️ استفاده مجدد از یک مبلغ: حداقل " . intdiv(RX_SBV_REUSE_COOLDOWN, 3600) . " ساعت پس از بسته‌شدن پرداخت\n"
             . "📥 واریزهای نیازمند بررسی: " . (int) $queue['total'] . "\n\n"
             . "ℹ️ غیرفعال‌سازی فقط ساخت پرداخت‌های جدید با این روش را متوقف می‌کند؛ پرداخت‌های قبلی همچنان بررسی می‌شوند و کلید تغییر نمی‌کند.";
@@ -134,6 +135,25 @@ final class ReceiptVerificationAdmin
         $rows[] = [['text' => '📥 واریزهای تطبیق‌نیافته', 'callback_data' => 'sbv_q_0']];
         $rows[] = [['text' => '🔄 بروزرسانی', 'callback_data' => 'sbv_home']];
         $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => 'cart_back']];
+        return ['text' => $text, 'keyboard' => self::rx_sbv_kb($rows)];
+    }
+
+    public static function rx_sbv_suggestion_menu_view(): array
+    {
+        $range = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_suggestion_range_toman();
+        $auto = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_mode() === 'auto';
+        $text = "🎯 <b>محدوده پیشنهادها و تطبیق واریز</b>\n\n"
+            . "📏 مقدار محدوده فعلی: ±" . number_format($range) . " تومان\n"
+            . "🧭 حالت فعلی: " . ($auto ? "🤖 تأیید خودکار" : "👁 بررسی ادمین") . "\n\n"
+            . "👁 <b>بررسی ادمین</b> (پیش‌فرض)\nفقط واریزی که دقیقاً با مبلغ قابل پرداخت یک پرداخت فعال برابر باشد خودکار تأیید می‌شود؛ بقیه واریزها با پیشنهادهای محدوده به صف بررسی ادمین می‌روند.\n\n"
+            . "🤖 <b>تأیید خودکار</b>\nاگر واریز فقط یک پرداخت فعال و قابل پرداخت با اختلافی تا ±" . number_format($range) . " تومان داشته باشد، خودکار تأیید می‌شود. اگر زمان دریافت قابل استفاده نباشد، زمان ثبت در سرور ملاک است. با چند پرداخت فعال هم‌محدوده، ادمین بررسی می‌کند.\n\n"
+            . "ℹ️ تغییر تنظیم فقط روی واریزهای بعدی اثر دارد و واریزهای منتظر بررسی ادمین دست‌نخورده می‌مانند.";
+        $rows = [
+            [['text' => '🎯 تنظیم مبلغ محدوده (±' . number_format($range) . ')', 'callback_data' => 'sbv_sgv']],
+            [['text' => ($auto ? '' : '✅ ') . '👁 بررسی ادمین', 'callback_data' => 'sbv_sgm_r']],
+            [['text' => ($auto ? '✅ ' : '') . '🤖 تأیید خودکار', 'callback_data' => 'sbv_sgm_a']],
+            [['text' => '🔙 بازگشت', 'callback_data' => 'sbv_home']],
+        ];
         return ['text' => $text, 'keyboard' => self::rx_sbv_kb($rows)];
     }
 
@@ -1131,17 +1151,28 @@ final class ReceiptVerificationAdmin
                         $clearStep();
                         return true;
                     }
+                    $inputMessageId = (int) ($update['message']['message_id'] ?? 0);
+                    $dropInput = function () use ($fromId, $inputMessageId) {
+                        if ($inputMessageId > 0 && function_exists('deletemessage')) {
+                            try {
+                                deletemessage($fromId, $inputMessageId);
+                            } catch (Throwable $e) {
+                            }
+                        }
+                    };
                     $n = preg_replace('/[\s,٬،\x{00A0}]+/u', '', self::rx_sbv_digits($msgText));
                     if ($n === null) {
                         $n = '';
                     }
                     if (!ctype_digit($n) || !\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_suggestion_range_toman((int) $n)) {
                         $say('❌ عدد صحیح بین ' . RX_SBV_SUGGEST_RANGE_MIN_TOMAN . ' و ' . RX_SBV_SUGGEST_RANGE_MAX_TOMAN . ' تومان وارد کنید.', $cancelKb);
+                        $dropInput();
                         return true;
                     }
                     $clearStep();
-                    $v = self::rx_sbv_settings_view();
+                    $v = self::rx_sbv_suggestion_menu_view();
                     $say("✅ محدوده پیشنهاد پرداخت ذخیره شد: ±" . number_format((int) $n) . " تومان\n\n" . $v['text'], $v['keyboard']);
+                    $dropInput();
                     return true;
                 }
                 if ($step === 'sbv_amount') {
@@ -1325,7 +1356,7 @@ final class ReceiptVerificationAdmin
             }
             return true;
         }
-        if (in_array($datain, ['sbv_home', 'sbv_on', 'sbv_off', 'sbv_rg', 'sbv_rgy', 'sbv_lf', 'sbv_sgr'], true) && !$isAdmin) {
+        if (in_array($datain, ['sbv_home', 'sbv_on', 'sbv_off', 'sbv_rg', 'sbv_rgy', 'sbv_lf', 'sbv_sgr', 'sbv_sgv', 'sbv_sgm_r', 'sbv_sgm_a'], true) && !$isAdmin) {
             $answer('این بخش فقط برای مدیر کل در دسترس است.', true);
             return true;
         }
@@ -1375,6 +1406,25 @@ final class ReceiptVerificationAdmin
             return true;
         }
         if ($datain === 'sbv_sgr') {
+            $show(self::rx_sbv_suggestion_menu_view());
+            return true;
+        }
+        if ($datain === 'sbv_sgm_r' || $datain === 'sbv_sgm_a') {
+            $mode = $datain === 'sbv_sgm_a' ? 'auto' : 'review';
+            if (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_mode() === $mode) {
+                $answer('این حالت از قبل انتخاب شده است.');
+                return true;
+            }
+            if (!\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_match_mode($mode)) {
+                $answer('❌ ذخیره تنظیم ناموفق بود.', true);
+                return true;
+            }
+            $v = self::rx_sbv_suggestion_menu_view();
+            $v['text'] = ($mode === 'auto' ? "✅ حالت «تأیید خودکار» فعال شد.\n\n" : "✅ حالت «بررسی ادمین» فعال شد.\n\n") . $v['text'];
+            $show($v);
+            return true;
+        }
+        if ($datain === 'sbv_sgv') {
             $answer();
             $setStep('sbv_suggestion_range', '');
             $say('🎯 محدوده پیشنهاد پرداخت را به تومان وارد کنید (حداقل ' . RX_SBV_SUGGEST_RANGE_MIN_TOMAN . ' و حداکثر ' . RX_SBV_SUGGEST_RANGE_MAX_TOMAN . ').\nمقدار فعلی: ' . number_format(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_suggestion_range_toman()) . ' تومان', $cancelKb);

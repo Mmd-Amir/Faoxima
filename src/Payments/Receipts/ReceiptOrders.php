@@ -185,7 +185,8 @@ final class ReceiptOrders
         if ($active !== null) {
             return ['ok' => false, 'reason' => 'active_exists', 'active' => $active];
         }
-        $now = time();
+        $nowMs = (int) floor(microtime(true) * 1000);
+        $now = intdiv($nowMs, 1000);
         try {
             $alloc = self::allocate($pdo, $orderId, $principal, $now);
         } catch (Throwable $e) {
@@ -215,9 +216,15 @@ final class ReceiptOrders
             'updated_at' => $now,
         ];
         try {
-            $pdo->prepare(
-                "INSERT INTO card_sms_payment (id_order, id_user, scope, principal_toman, fee_toman, payable_toman, payable_rial, lifetime_sec, receipt_delay_sec, created_at, receipt_after, expires_at, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-            )->execute(array_values($row));
+            if (\Faoxima\Payments\Receipts\Settings::hasCreatedAtMs($runtimePdo)) {
+                $pdo->prepare(
+                    "INSERT INTO card_sms_payment (id_order, id_user, scope, principal_toman, fee_toman, payable_toman, payable_rial, lifetime_sec, receipt_delay_sec, created_at, receipt_after, expires_at, state, updated_at, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                )->execute(array_merge(array_values($row), [$nowMs]));
+            } else {
+                $pdo->prepare(
+                    "INSERT INTO card_sms_payment (id_order, id_user, scope, principal_toman, fee_toman, payable_toman, payable_rial, lifetime_sec, receipt_delay_sec, created_at, receipt_after, expires_at, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                )->execute(array_values($row));
+            }
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_PREPARE_FAILED', $e->getMessage(), ['id_order' => $orderId]);
             try {

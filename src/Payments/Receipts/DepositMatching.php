@@ -265,8 +265,10 @@ final class DepositMatching
 
     public static function matchDeposit($runtimePdo, int $depositId): string
     {
+        $auto = \Faoxima\Payments\Receipts\Settings::autoApprovalEnabled($runtimePdo);
+        $rangeToman = \Faoxima\Payments\Receipts\Settings::suggestionRangeToman($runtimePdo);
         try {
-            $result = self::tx($runtimePdo, function (PDO $pdo) use ($depositId) {
+            $result = self::tx($runtimePdo, function (PDO $pdo) use ($depositId, $auto, $rangeToman) {
                 $now = time();
                 $stmt = $pdo->prepare("SELECT * FROM card_sms_deposit WHERE id = ? LIMIT 1 FOR UPDATE");
                 $stmt->execute([$depositId]);
@@ -285,6 +287,18 @@ final class DepositMatching
                 $amount = $dep['amount_rial'] === null ? 0 : (int) $dep['amount_rial'];
                 if ($amount <= 0) {
                     return $mark('unmatched', 'invalid_amount', null);
+                }
+                if ($auto) {
+                    $decision = \Faoxima\Payments\Receipts\RangeMatching::decide($pdo, $dep, $amount, $rangeToman);
+                    if ($decision['state'] !== 'matched') {
+                        return $mark($decision['state'], $decision['note'], null);
+                    }
+                    $picked = $decision['csp'];
+                    if (!\Faoxima\Payments\Receipts\RangeMatching::claim($pdo, $depositId, $picked, $amount, $decision, $now)) {
+                        return $mark('unmatched', 'candidate_changed', null);
+                    }
+                    $mark('matched', (int) $decision['diff_rial'] !== 0 ? 'range_match:' . (int) $decision['diff_rial'] : null, (string) $picked['id_order']);
+                    return 'matched';
                 }
                 $storedAt = (int) $dep['stored_at'];
                 $cand = $pdo->prepare(
