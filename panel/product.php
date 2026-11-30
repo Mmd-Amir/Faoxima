@@ -412,7 +412,7 @@ function faoximaDeleteProduct(id) {
 </script>
 <script src="js/bulk-select.js?v=fx2"></script>
 <script src="js/compact-badges.js?v=fx1"></script>
-<script src="js/order_modal.js?v=ord1"></script>
+<script src="js/order_modal.js?v=ord2"></script>
 <script src="js/bulk_price.js?v=bp4"></script>
 <script>
   var faoximaPanelTypeMap = <?php echo json_encode($panelTypeMap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;

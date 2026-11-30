@@ -40,11 +40,20 @@ unset($adminWebPage);
     <link rel="stylesheet" href="css/theme.css?v=toman75">
     <link rel="stylesheet" href="css/admin-extra.css?v=flat39">
     <link rel="stylesheet" href="css/logviewer.css?v=lv1">
+    <link rel="stylesheet" href="css/order_modal.css?v=ord1">
     <script src="js/theme.js?v=dark62" defer></script>
     <style>
         #main-content .misc-settings-card {
             background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 65%), var(--surface-1);
             border-color: var(--border-soft);
+        }
+        #main-content button.lv-entry {
+            width: 100%;
+            font: inherit;
+            text-align: start;
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
         }
     </style>
 </head>
@@ -121,8 +130,18 @@ unset($adminWebPage);
                 </span>
                 <span class="lv-entry__go"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('chevron-left', 'svg-icon svg-md'); ?></span>
             </a>
+            <button type="button" class="lv-entry" onclick="openModal('modal-order-gateway')" aria-haspopup="dialog">
+                <span class="lv-entry__icon"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('credit-card', 'svg-icon svg-lg'); ?></span>
+                <span class="lv-entry__text">
+                    <strong>ترتیب درگاه‌های پرداخت</strong>
+                    <small>تعیین ترتیب نمایش درگاه‌های فعال در لیست پرداخت ربات و وب‌اپ</small>
+                </span>
+                <span class="lv-entry__go"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('chevron-left', 'svg-icon svg-md'); ?></span>
+            </button>
         </div>
     </section>
 </section>
+<?php echo \Faoxima\Admin\Web\Support\Ordering::fx_order_modal_html('gateway', 'modal-order-gateway'); ?>
+<script src="js/order_modal.js?v=ord2"></script>
 </body>
 </html>

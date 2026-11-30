@@ -262,6 +262,8 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
 
+        $methods = \Faoxima\Payments\GatewayOrder::sortMethods($methods);
+
         foreach ($methods as &$m) {
             $mid = (string)($m['id'] ?? '');
             if ($mid === '') continue;

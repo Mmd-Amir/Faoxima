@@ -41,6 +41,7 @@
         var endpoint = root.getAttribute('data-endpoint');
         var csrf = root.getAttribute('data-csrf');
         var emptyText = root.getAttribute('data-empty') || '';
+        var reloadOnChange = root.getAttribute('data-reload') !== '0';
         var box = root.querySelector('.ord-modal');
         var listEl = root.querySelector('[data-order-list]');
         var pagerEl = root.querySelector('[data-order-pager]');
@@ -272,8 +273,10 @@
             name.title = item.name;
             text.appendChild(name);
             var meta = make('span', 'ord-meta');
-            var idChip = make('span', 'ord-chip ord-chip--id', 'شناسه ' + item.id);
-            meta.appendChild(idChip);
+            if (item.showId !== false) {
+                var idChip = make('span', 'ord-chip ord-chip--id', 'شناسه ' + item.id);
+                meta.appendChild(idChip);
+            }
             if (item.inactive) meta.appendChild(make('span', 'ord-chip ord-chip--warn', 'غیرفعال'));
             (item.badges || []).forEach(function (b) {
                 var chip = make('span', 'ord-chip', b);
@@ -560,7 +563,7 @@
             if (isOpen()) return;
             if (!ok) {
                 reopenWithWarning();
-            } else if (changed) {
+            } else if (changed && reloadOnChange) {
                 reload();
             }
         }
@@ -600,7 +603,7 @@
                     changed = true;
                     failed = false;
                     render();
-                    setStatus('error', 'فهرست در این بین تغییر کرده بود و به‌روزرسانی شد. ترتیب را دوباره بررسی کنید.', true);
+                    setStatus('error', typeof r.body.message === 'string' && r.body.message ? r.body.message : 'فهرست در این بین تغییر کرده بود و به‌روزرسانی شد. ترتیب را دوباره بررسی کنید.', true);
                     settle(true);
                     return;
                 }
@@ -678,7 +681,7 @@
             if (returnFocus && returnFocus.focus) {
                 try { returnFocus.focus({ preventScroll: true }); } catch (e) {}
             }
-            if (changed) reload();
+            if (changed && reloadOnChange) reload();
         }
 
         new MutationObserver(function () {

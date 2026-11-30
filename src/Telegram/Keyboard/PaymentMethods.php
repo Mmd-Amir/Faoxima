@@ -42,97 +42,98 @@ final class PaymentMethods
         $paymentstatussnotverify = \Faoxima\Core\Database\Db::getPaySettingValue("paymentstatussnotverify");
         $paymentsstartelegram = \Faoxima\Core\Database\Db::getPaySettingValue("statusstar");
         $payment_status_nowpayment = \Faoxima\Core\Database\Db::getPaySettingValue("statusnowpayment");
-        $step_payment = [
-            'inline_keyboard' => []
-            ];
+        $gatewayRows = [];
            if($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1){
                 if($PaySettingpv == "oncardpv"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['cart'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['carttocart'] ?: '💳 کارت به کارت', 'url' => "https://t.me/$usernamecart"], 'cart_to_offline', $_rx_pay_styles),
             ];
                 }else{
-                    $step_payment['inline_keyboard'][] = [
+                    $gatewayRows['cart'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['carttocart'] ?: '💳 کارت به کارت', 'callback_data' => "cart_to_offline"], 'cart_to_offline', $_rx_pay_styles),
             ];
                 }
             }
-            if(($paymentexits == 0 && $paymentverify == "onpayverify"))unset($step_payment['inline_keyboard']);
+            if(($paymentexits == 0 && $paymentverify == "onpayverify"))unset($gatewayRows['cart']);
            if($PaySettingnow == "onnowpayment"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['plisio'] = [
             \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['textnowpayment'] ?: '💵 پرداخت ارزی (Plisio)', 'callback_data' => "plisio"], 'plisio', $_rx_pay_styles)
             ];
             }
             if($payment_status_nowpayment == "1"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['nowpayment'] = [
             \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['textsnowpayment'] ?: 'NowPayments', 'callback_data' => "nowpayment"], 'nowpayment', $_rx_pay_styles)
             ];
             }
            if($affilnecurrency == "ondigi"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['digitaltron'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['textnowpaymenttron'] ?: '💵 واریز رمزارز ترون', 'callback_data' => "digitaltron"], 'digitaltron', $_rx_pay_styles)
             ];
             }
            if($trnadoo == "onternado"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['iranpay2'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['iranpay3'] ?: 'ترونادو', 'callback_data' => "iranpay2"], 'iranpay2', $_rx_pay_styles)
             ];
             }
            if($tonpayStatus == "ontonpay"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['tonpay'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['tonpay'] ?: '💠 تون‌پی', 'callback_data' => "tonpay"], 'tonpay', $_rx_pay_styles)
             ];
             }
            if($rialitStatus == "onrialit"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['rialit'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['rialit'] ?: '💚 ریالیت', 'callback_data' => "rialit"], 'rialit', $_rx_pay_styles)
             ];
             }
            if($tetraminatorStatus == "ontetraminator"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['tetraminator'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['tetraminator'] ?: '💎 تترامیناتور', 'callback_data' => "tetraminator"], 'tetraminator', $_rx_pay_styles)
             ];
             }
            if($cubepayStatus == "oncubepay"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['cubepay'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['cubepay'] ?: '🟦 کیوب‌پی', 'callback_data' => "cubepay"], 'cubepay', $_rx_pay_styles)
             ];
             }
            if($blupalStatus == "onblupal"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['blupal'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['blupal'] ?: '💙 بلوپال', 'callback_data' => "blupal"], 'blupal', $_rx_pay_styles)
             ];
             }
            if($varizaStatus == "onvariza"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['variza'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['variza'] ?: '💳 واریزا', 'callback_data' => "variza"], 'variza', $_rx_pay_styles)
             ];
             }
            // Offered only when it can take money: on, with an https address and a key.
            if($abangatewayStatus == "onabangateway" && stripos($abangatewayUrl, 'https://') === 0 && $abangatewayKey !== '' && $abangatewayKey !== '0'){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['abangateway'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['abangateway'] ?: '💳 آبان گیت وی', 'callback_data' => "abangateway"], 'abangateway', $_rx_pay_styles)
             ];
             }
            if($atlaspayStatus == "onatlaspay"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['atlaspay'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['atlaspay'] ?: '🌐 اطلس‌پی', 'callback_data' => "atlaspay"], 'atlaspay', $_rx_pay_styles)
             ];
             }
             if($zarinpal == "onzarinpal"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['zarinpal'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['zarinpal'] ?: '🟡 زرین پال', 'callback_data' => "zarinpal"], 'zarinpal', $_rx_pay_styles)
             ];
             }
             if($paymentstatussnotverify == "onverifypay"){
-                $step_payment['inline_keyboard'][] = [
+                $gatewayRows['paymentnotverify'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['textpaymentnotverify'] ?: 'درگاه ریالی', 'callback_data' => "paymentnotverify"], 'paymentnotverify', $_rx_pay_styles)
             ];
             }
             if(intval($paymentsstartelegram) == 1){
-             $step_payment['inline_keyboard'][] = [
+             $gatewayRows['startelegrams'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['text_star_telegram'] ?: '💫 Star Telegram', 'callback_data' => "startelegrams"], 'startelegrams', $_rx_pay_styles)
             ];
             }
+            $step_payment = [
+                'inline_keyboard' => \Faoxima\Payments\GatewayOrder::sortRows($gatewayRows)
+            ];
             $step_payment['inline_keyboard'][] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_close_list'), 'callback_data' => "colselist"], 'colselist', $_rx_pay_styles)
             ];

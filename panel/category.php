@@ -173,7 +173,7 @@ unset($adminWebPage);
 </div>
 
 <script src="js/bulk-select.js?v=fx2"></script>
-<script src="js/order_modal.js?v=ord1"></script>
+<script src="js/order_modal.js?v=ord2"></script>
 <script>
 function faoximaOpenEdit(id, remark) {
     document.getElementById('edit-cat-id').value = id;
