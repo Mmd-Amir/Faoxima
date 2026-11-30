@@ -46,6 +46,27 @@ final class CryptoSubmitHashHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (trim((string)($report['Payment_Method'] ?? '')) !== 'arze digital offline') {
             \Faoxima\Api\Runtime\Response::fail(422, 'این فاکتور از نوع ارز آفلاین نیست');
         }
+        if (\Faoxima\Payments\Crypto\CryptoPolicy::normalizeMode($report['crypto_verify_mode'] ?? null) !== null) {
+            try {
+                $verified = \Faoxima\Payments\Crypto\CryptoVerification::submitHash($orderId, (string)$this->user['id'], $hashIn, 'miniapp');
+            } catch (Throwable $e) {
+                \Faoxima\Api\Runtime\Logger::exception($e, 'crypto submitHash threw', [
+                    'user' => $this->user['id'], 'order' => $orderId,
+                ]);
+                \Faoxima\Api\Runtime\Response::serverError('خطا در ثبت هش');
+            }
+            $verifiedState = (string)($verified['state'] ?? 'error');
+            if (!in_array($verifiedState, ['paid', 'pending', 'review'], true)) {
+                \Faoxima\Api\Runtime\Response::fail(422, (string)($verified['message'] ?? 'خطا در ثبت هش'), ['code' => (string)($verified['reason'] ?? '')]);
+            }
+            \Faoxima\Api\Runtime\Response::ok([
+                'kind'             => 'hash_submitted',
+                'state'            => $verifiedState,
+                'message'          => (string)($verified['message'] ?? ''),
+                'hash'             => (string)($verified['hash'] ?? ''),
+                'receipt_required' => false,
+            ]);
+        }
         $currentStatus = (string)($report['payment_Status'] ?? '');
         if (!in_array($currentStatus, ['Unpaid', 'AwaitingHash'], true)) {
             \Faoxima\Api\Runtime\Response::fail(409, 'این فاکتور قابل ثبت هش جدید نیست (وضعیت فعلی: ' . $currentStatus . ')');

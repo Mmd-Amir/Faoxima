@@ -2,11 +2,13 @@
 
 namespace Faoxima\Cron\Services;
 
-use Faoxima\Cashback\Credits;
 use Faoxima\Core\Cache\RedisCache;
 use Faoxima\Core\Database\Db;
 use Faoxima\Core\Database\SelectCache;
 use Faoxima\Cron\Runtime\CronRuntime;
+use Faoxima\Payments\Crypto\CryptoPolicy;
+use Faoxima\Payments\Crypto\CryptoSettlement;
+use Faoxima\Payments\Crypto\CryptoVerification;
 use Faoxima\Payments\Crypto\ManualCrypto;
 use Faoxima\Payments\Fulfillment\PaymentPolicy;
 use Faoxima\Payments\Gateways\CryptoQuotes;
@@ -85,6 +87,7 @@ final class CryptoCheck
                    FROM Payment_report
                   WHERE {$this->invoiceWindow} AND payment_Status = 'Unpaid'
                     AND crypto_currency IS NOT NULL
+                    AND crypto_verify_mode IS NULL
                     AND time < :cutoff
                   LIMIT 50"
             );
@@ -431,6 +434,7 @@ final class CryptoCheck
                   WHERE {$this->invoiceWindow} AND payment_Status = 'AwaitingHash'
                     AND crypto_currency IS NOT NULL
                     AND crypto_currency IN ('TRX','TON','USDT_TRC20','USDT_TON')
+                    AND crypto_verify_mode IS NULL
                     AND crypto_tx_hash IS NOT NULL
                     AND crypto_tx_hash <> ''
                     AND COALESCE(crypto_check_count, 0) < :maxChecks
@@ -504,9 +508,104 @@ final class CryptoCheck
             return;
         }
         $this->log('INFO', 'calling DirectPayment', ['order' => $orderId]);
-        $this->runDirectPayment($orderId, '');
-        $this->activateInvoiceFallback($row, $orderId);
-        $this->creditCashbackAndReport($row, $result, $orderId, $currency);
+        $observed = isset($result['detail']['amount']) ? CryptoPolicy::decimalToAtomic($result['detail']['amount'], CryptoPolicy::assetDecimals($currency)) : '';
+        CryptoSettlement::fulfill($orderId, 'legacy_hash', $observed, $this->imagePath, $this->setting, $this->reportThread);
+    }
+
+    public function expireNewModeInvoices(): void
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT p.id_user, p.id_order, p.message_id, p.crypto_currency, p.crypto_expires_at
+                   FROM Payment_report p
+                  WHERE p.crypto_verify_mode IS NOT NULL
+                    AND p.payment_Status = 'Unpaid'
+                    AND p.crypto_closed_at IS NULL
+                    AND p.crypto_expires_at + :grace < :now
+                    AND NOT EXISTS (
+                        SELECT 1 FROM crypto_hash_submissions s
+                         WHERE s.order_id = p.id_order AND s.state IN ('pending','review')
+                    )
+                  LIMIT 50"
+            );
+            $stmt->bindValue(':grace', CryptoPolicy::SUBMIT_GRACE_SECONDS, PDO::PARAM_INT);
+            $stmt->bindValue(':now', time(), PDO::PARAM_INT);
+            $stmt->execute();
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                if (CronRuntime::rx_cron_time_up()) {
+                    break;
+                }
+                $upd = $this->pdo->prepare(
+                    "UPDATE Payment_report SET payment_Status = 'expire', crypto_closed_at = :closed
+                      WHERE id_order = :o AND payment_Status = 'Unpaid' AND crypto_closed_at IS NULL"
+                );
+                $upd->execute([':closed' => (int) $row['crypto_expires_at'] + 1, ':o' => $row['id_order']]);
+                if ($upd->rowCount() > 0) {
+                    $this->forgetStatusCache($row);
+                    $this->tell(
+                        $row['id_user'],
+                        "⭕️ کاربر گرامی، فاکتور کریپتویی زیر به دلیل پایان بازه پرداخت منقضی شد.\n\n"
+                        . "🛒 کد فاکتور: <code>{$row['id_order']}</code>\n"
+                        . "💎 ارز: " . htmlspecialchars((string) $row['crypto_currency']) . "\n"
+                        . "❗️ اگر پیش از پایان مهلت پرداخت کرده‌اید، با پشتیبانی تماس بگیرید."
+                    );
+                    $this->deleteInvoiceMessage($row);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[cryptocheck] new-mode expire pass: ' . $e->getMessage());
+        }
+    }
+
+    public function verifyNewModeSubmissions(): void
+    {
+        try {
+            CryptoVerification::processPendingSubmissions(self::BATCH_SIZE, static function () {
+                return CronRuntime::rx_cron_time_up();
+            });
+        } catch (Throwable $e) {
+            error_log('[cryptocheck] submission pass: ' . $e->getMessage());
+        }
+    }
+
+    public function scanDeposits(): void
+    {
+        try {
+            CryptoVerification::scanOpenInvoices(static function () {
+                return CronRuntime::rx_cron_time_up();
+            });
+        } catch (Throwable $e) {
+            error_log('[cryptocheck] deposit scan: ' . $e->getMessage());
+        }
+    }
+
+    public function recoverNewModeFulfillment(): void
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT id_order FROM Payment_report
+                  WHERE crypto_verify_mode IS NOT NULL
+                    AND payment_Status = 'paid'
+                    AND COALESCE(direct_payment_done, 0) = 0
+                    AND id_invoice NOT LIKE 'getconfigafterpay|%'
+                    AND crypto_closed_at < :cutoff
+                    AND COALESCE(crypto_check_count, 0) < 5
+                  ORDER BY crypto_closed_at ASC
+                  LIMIT 5"
+            );
+            $stmt->bindValue(':cutoff', time() - 120, PDO::PARAM_INT);
+            $stmt->execute();
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $orderId) {
+                if (CronRuntime::rx_cron_time_up()) {
+                    break;
+                }
+                $bump = $this->pdo->prepare("UPDATE Payment_report SET crypto_check_count = COALESCE(crypto_check_count, 0) + 1 WHERE id_order = :o");
+                $bump->execute([':o' => $orderId]);
+                CryptoSettlement::recoverFulfillment((string) $orderId, $this->imagePath);
+            }
+        } catch (Throwable $e) {
+            error_log('[cryptocheck] fulfillment recovery: ' . $e->getMessage());
+        }
     }
 
     private function logVerification(string $orderId, $result): void
@@ -711,99 +810,6 @@ final class CryptoCheck
             }
             $context['duration_ms'] = round((microtime(true) - $started) * 1000);
             $this->log('ERROR', $labelPrefix . 'DirectPayment threw', $context);
-        }
-    }
-
-    private function activateInvoiceFallback(array $row, string $orderId): void
-    {
-        try {
-            $parts = explode('|', (string) ($row['id_invoice'] ?? ''));
-            $username = $parts[1] ?? '';
-            if ($username === '' || strpos((string) ($row['id_invoice'] ?? ''), 'getconfigafterpay|') !== 0) {
-                return;
-            }
-            $stmt = $this->pdo->prepare("SELECT id_invoice, Status, uuid FROM invoice WHERE username = :u LIMIT 1");
-            $stmt->execute([':u' => $username]);
-            $invoice = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($invoice && !empty($invoice['uuid']) && (string) $invoice['Status'] === 'unpaid') {
-                $this->log('WARN', 'invoice created but not activated, fixing', [
-                    'order'     => $orderId,
-                    'invoice'   => $invoice['id_invoice'],
-                    'username'  => $username,
-                ]);
-                $fix = $this->pdo->prepare("UPDATE invoice SET Status = 'active' WHERE id_invoice = :i");
-                $fix->execute([':i' => $invoice['id_invoice']]);
-                $this->log('OK', 'invoice activated by fallback', [
-                    'order'   => $orderId,
-                    'invoice' => $invoice['id_invoice'],
-                ]);
-                $this->tell(
-                    (string) $row['id_user'],
-                    "✅ <b>پرداخت تایید شد و سرویس شما فعال است</b>\n\n"
-                    . "🛒 کد فاکتور: <code>{$orderId}</code>\n"
-                    . "👤 نام کاربری سرویس: <code>" . htmlspecialchars($username) . "</code>\n\n"
-                    . "ℹ️ اگر پیام تحویل کانفیگ را دریافت نکردید، از بخش «🛍 سرویس‌های من» وارد سرویس شوید و کانفیگ را دریافت کنید.\n"
-                    . "در صورت بروز مشکل با پشتیبانی در تماس باشید."
-                );
-            } elseif (!$invoice) {
-                $this->log('WARN', 'invoice not found after DirectPayment', [
-                    'order' => $orderId,
-                    'username' => $username,
-                ]);
-            }
-        } catch (Throwable $e) {
-            $this->log('ERROR', 'invoice-state fallback failed', [
-                'order' => $orderId,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    private function creditCashbackAndReport(array $row, array $result, string $orderId, string $currency): void
-    {
-        try {
-            $cashbackKey = 'cryptocheck_cashback_' . $currency;
-            $percent = (float) ManualCrypto::crypto_pay_setting($cashbackKey, '0');
-            $userStmt = $this->pdo->prepare("SELECT * FROM user WHERE id = :id LIMIT 1");
-            $userStmt->execute([':id' => (string) $row['id_user']]);
-            $user = $userStmt->fetch(PDO::FETCH_ASSOC) ?: ['id' => $row['id_user'], 'username' => '—', 'Balance' => 0];
-
-            $bonus = $percent > 0 ? (int) floor(((float) $row['price'] * $percent) / 100.0) : 0;
-            if ($bonus > 0 && Credits::creditOnce($this->pdo, $orderId, $user['id'], $bonus, $cashbackKey, 'هدیه بازگشت وجه کریپتو') === 'credited') {
-                $this->tell(
-                    (string) $user['id'],
-                    "🎁 کاربر عزیز، مبلغ " . number_format($bonus) . " تومان به عنوان هدیه به حساب شما واریز شد."
-                );
-            }
-
-            $explorerUrl = $this->explorerUrl($currency, (string) $row['crypto_tx_hash']);
-            $verifiedAmount = isset($result['detail']['amount']) ? $result['detail']['amount'] : '—';
-            $username = isset($user['username']) ? '@' . $user['username'] : '—';
-            $GLOBALS['username'] = $username;
-
-            $report = "💵 پرداخت کریپتو جدید (هش‌چکر)\n"
-                . "<blockquote>- 👤 نام کاربری: {$username}</blockquote>\n"
-                . "<blockquote>- 👤 آیدی عددی: {$user['id']}</blockquote>\n"
-                . "<blockquote>- 💸 مبلغ تراکنش (تومان): " . number_format((int) $row['price']) . "</blockquote>\n"
-                . "<blockquote>- 💎 ارز: " . htmlspecialchars($currency) . "</blockquote>\n"
-                . "<blockquote>- 📥 مبلغ روی شبکه: " . htmlspecialchars((string) $verifiedAmount) . "</blockquote>\n"
-                . "<blockquote>- 🔗 <a href=\"" . htmlspecialchars($explorerUrl, ENT_QUOTES) . "\">لینک تراکنش</a></blockquote>\n"
-                . "<blockquote>- 🛒 کد فاکتور: <code>{$orderId}</code></blockquote>\n"
-                . "<blockquote>- 💳 روش پرداخت: ارز آفلاین (تایید خودکار)</blockquote>";
-
-            if (!empty($this->setting['Channel_Report']) && function_exists('telegram')) {
-                $payload = [
-                    'chat_id' => $this->setting['Channel_Report'],
-                    'text'    => $report,
-                    'parse_mode' => 'HTML',
-                ];
-                if (!empty($this->reportThread)) {
-                    $payload['message_thread_id'] = $this->reportThread;
-                }
-                telegram('sendmessage', $payload);
-            }
-        } catch (Throwable $e) {
-            $this->log('ERROR', 'post-paid handling threw', ['order' => $orderId, 'error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
         }
     }
 

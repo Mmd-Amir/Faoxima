@@ -1225,7 +1225,7 @@ function rx_button_color_key(array $button, ?bool &$inheritsDefaults = null): ?s
         'helpctgoryـ' => ['help_categories', 'category'], 'helpos_' => ['help', 'guide'], 'helpsection_' => ['help', 'guide'],
         'departman_' => ['departments', 'department'], 'ticketopen_' => ['tickets', 'open'], 'ticketmsg_' => ['tickets', 'message'],
         'ticketclose_' => ['tickets', 'close'], 'tk_album_' => ['tickets', 'media'],
-        'digitaltron_submit_' => ['crypto', 'paid_submit'], 'crypto_cancel_' => ['crypto', 'invoice_back'],
+        'digitaltron_submit_' => ['crypto', 'paid_submit'], 'cryptochk_' => ['crypto', 'paid_submit'], 'crypto_cancel_' => ['crypto', 'invoice_back'],
         'rcc_view_' => ['crypto', 'rcc_view'], 'rcc_resubmit_' => ['crypto', 'rcc_resubmit'],
     ];
     foreach ($catalogActions as $prefix => [$group, $role]) {
@@ -1553,6 +1553,7 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
         'infocard_qr_'           => 'service_actions',
         'digitaltron_pay_'       => 'crypto_actions',
         'digitaltron_submit_'    => 'crypto_actions',
+        'cryptochk_'             => 'crypto_actions',
         'crypto_cancel_'         => 'invoice_back',
         'rcc_resubmit_'          => 'crypto_manual_actions',
         'discountvolume-'        => 'extra_purchase',
@@ -1718,7 +1719,7 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
             'configget_','configpage_',
             'pay_sendreceipt','pay_done','pay_cancel','pay_back','pay_wallet_copy','pay_card_copy','pay_check','sendresidcart-','sbvresume_','sbvcancel_',
             'currency_pick','copy_wallet','copy_amount','copy_memo','paid_submit','invoice_back','mode_external','cancel_hash_input',
-            'digitaltron_pay_','digitaltron_submit_','crypto_cancel_','crypto_pay_','crypto_submit_',
+            'digitaltron_pay_','digitaltron_submit_','cryptochk_','crypto_cancel_','crypto_pay_','crypto_submit_',
             'recheckcrypto','rcc_pick_','rcc_skip_photo','rcc_cancel','rcc_resubmit_',
             'Discount','Add_Balance','backuser','backorder','account','rw_pick_','rw_custom','confirmandgetserviceDiscount','aptdc',
             'ticketnew','ticketopen_','ticketmsg_','ticketclose_','tk_cnt_','tk_album_','tk_cancel','tk_media_yes','tk_media_no','departman_','supporttickets','helpos_',

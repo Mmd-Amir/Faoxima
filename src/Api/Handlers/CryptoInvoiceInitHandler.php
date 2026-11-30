@@ -179,6 +179,7 @@ final class CryptoInvoiceInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'amount_toman_final' => (int)($result['final_amount_irt'] ?? $amount),
             'rate'               => (float)($result['rate'] ?? 0),
             'expires_at'         => (int)($result['expires_at'] ?? 0),
+            'verify_mode'        => (string)($result['verify_mode'] ?? ''),
         ]);
     }
 }

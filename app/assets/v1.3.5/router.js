@@ -13,7 +13,7 @@ import { startVerifyTracker } from './card-verify.js?v=0.0.6';
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=3');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=4');
     return _watchModulePromise;
 }
 
@@ -160,6 +160,7 @@ async function watchResumePage(view, encodedOrderId) {
         mode:     resolvedMode,
         method:   methodStr,
         isCrypto: isCryptoFlow,
+        cryptoCheck: isCryptoFlow && !!(statusObj && statusObj.crypto && statusObj.crypto.mode === 'auto'),
         gatewayUrl,
         keepMiniAppOpen: isExternalBotGateway,
         expiresAtSec,

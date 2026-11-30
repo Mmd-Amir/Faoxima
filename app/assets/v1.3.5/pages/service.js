@@ -2006,7 +2006,7 @@ async function renderRenewInlinePayment($panel, pay, reload) {
         const cryptoOfflineIds = ['crypto_offline', 'digitaltron'];
         if (method.kind === 'crypto_offline' || cryptoOfflineIds.includes(method.id)) {
             try {
-                const mod = await import('./crypto-offline.js?v=4');
+                const mod = await import('./crypto-offline.js?v=5');
                 if (mod && typeof mod.renderCryptoOffline === 'function') {
                     mod.renderCryptoOffline($panel, {
                         amount: amountDue,
@@ -2321,7 +2321,7 @@ async function renderExtraInlinePayment($host, pay, reload, $panel, kind) {
         const cryptoOfflineIds = ['crypto_offline', 'digitaltron'];
         if ((method.kind === 'crypto_offline' || cryptoOfflineIds.includes(method.id)) && $panel) {
             try {
-                const mod = await import('./crypto-offline.js?v=4');
+                const mod = await import('./crypto-offline.js?v=5');
                 if (mod && typeof mod.renderCryptoOffline === 'function') {
                     mod.renderCryptoOffline($panel, {
                         amount: amountDue,

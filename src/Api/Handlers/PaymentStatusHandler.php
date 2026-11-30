@@ -81,7 +81,10 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
         $hashAt = (int)($report['crypto_hash_at'] ?? 0);
         $isCrypto = trim((string)($report['crypto_currency'] ?? '')) !== '';
 
-        if ($isCrypto && $hashAt > 0) {
+        $cryptoView = $isCrypto ? \Faoxima\Payments\Crypto\CryptoVerification::publicView($report, (string)$this->user['id']) : null;
+        if ($isCrypto && (int)($report['crypto_expires_at'] ?? 0) > 0) {
+            $expiresAt = (int)$report['crypto_expires_at'];
+        } elseif ($isCrypto && $hashAt > 0) {
             $expiresAt = $hashAt + 1800;
         } elseif ($isCrypto) {
             $expiresAt = 0;
@@ -219,6 +222,7 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'crypto_amount'    => trim((string)($report['crypto_amount']   ?? '')) ?: null,
             'wallet_to'        => trim((string)($report['crypto_wallet_to'] ?? '')) ?: null,
             'verify'           => $sbvView,
+            'crypto'           => $cryptoView,
             'tonpay_custom'    => $tonpayCustomView,
             'atlaspay_custom'  => $atlaspayCustomView,
             'atlaspay_receipt' => $atlaspayReceipt,

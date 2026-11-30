@@ -17,7 +17,7 @@ final class SubmitCrypto
         $keyboard
     ) {
         $orderId = $dsm[1];
-                $reportStmt = $connect->prepare("SELECT id_order, payment_Status FROM Payment_report WHERE id_order = ? AND id_user = ? LIMIT 1");
+                $reportStmt = $connect->prepare("SELECT id_order, payment_Status, crypto_verify_mode FROM Payment_report WHERE id_order = ? AND id_user = ? LIMIT 1");
                 $userIdStr = (string) $from_id;
                 $reportStmt->bind_param('ss', $orderId, $userIdStr);
                 $reportStmt->execute();
@@ -29,6 +29,10 @@ final class SubmitCrypto
                 }
                 if (!in_array($rowChk['payment_Status'], ['Unpaid', 'AwaitingHash'], true)) {
                     sendmessage($from_id, $datatextbot['dyn_wallet_invoice_not_pending'] ?? "❌ این فاکتور دیگر در حالت انتظار پرداخت نیست.", $keyboard, 'HTML');
+                    return;
+                }
+                if ((string) ($rowChk['crypto_verify_mode'] ?? '') === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO) {
+                    sendmessage($from_id, \Faoxima\Payments\Crypto\CryptoVerification::reasonText('hash-not-needed'), $keyboard, 'HTML');
                     return;
                 }
                 \Faoxima\Core\Database\Db::update("user", "Processing_value_four", $orderId, "id", $from_id);

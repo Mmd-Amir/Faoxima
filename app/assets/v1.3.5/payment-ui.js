@@ -337,7 +337,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=3');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=4');
     return _gatewayWatchModulePromise;
 }
 

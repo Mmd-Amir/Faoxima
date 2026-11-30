@@ -93,6 +93,10 @@ final class CryptoCancelInvoiceHandler extends \Faoxima\Api\Handlers\BaseHandler
             \Faoxima\Api\Runtime\Response::fail(409, 'این فاکتور در وضعیتی نیست که قابل لغو باشد (' . $status . ')');
         }
 
+        if (\Faoxima\Payments\Crypto\CryptoVerification::cancelBlocked($orderId, (string)$this->user['id'])) {
+            \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Payments\Crypto\CryptoVerification::reasonText('cancel-blocked'));
+        }
+
         \Faoxima\Orders\Discounts\SellDiscounts::releaseUnpaidDiscount(\Faoxima\Api\Runtime\Db::pdo(), (string)$this->user['id']);
 
         if ($method === 'atlaspay' && is_callable([\Faoxima\Payments\Gateways\Atlaspay\Client::class, 'cancelOrder'])) {
@@ -122,6 +126,9 @@ final class CryptoCancelInvoiceHandler extends \Faoxima\Api\Handlers\BaseHandler
             $stmt->bindValue(':o', $orderId, PDO::PARAM_STR);
             $stmt->bindValue(':u', (string)$this->user['id'], PDO::PARAM_STR);
             $stmt->execute();
+            if ($stmt->rowCount() > 0) {
+                \Faoxima\Payments\Crypto\CryptoSettlement::markClosed($orderId);
+            }
         } catch (Throwable $e) {
             \Faoxima\Api\Runtime\Logger::exception($e, 'Crypto cancel-invoice update failed', [
                 'user'  => $this->user['id'],

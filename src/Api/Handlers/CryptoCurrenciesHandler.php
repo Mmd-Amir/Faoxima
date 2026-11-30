@@ -61,18 +61,23 @@ final class CryptoCurrenciesHandler extends \Faoxima\Api\Handlers\BaseHandler
         $minRow = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_pay_setting') ? (int) \Faoxima\Payments\Crypto\ManualCrypto::crypto_pay_setting('cryptocheck_min_irt', '0') : 0;
         $maxRow = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_pay_setting') ? (int) \Faoxima\Payments\Crypto\ManualCrypto::crypto_pay_setting('cryptocheck_max_irt', '0') : 0;
 
+        $verifyMode = \Faoxima\Payments\Crypto\CryptoPolicy::mode();
+        $autoHint = $verifyMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO
+            ? 'پس از واریز، نیازی به ارسال هش نیست؛ روی «بررسی وضعیت پرداخت» بزنید تا واریز شما شناسایی شود.'
+            : 'پس از پرداخت، فقط هش (Hash / TxID) تراکنش کافی است — نیازی به ارسال عکس نیست.';
         if ($hasAuto && $hasManual) {
-            $hint = 'برای شبکه‌های خودکار فقط هش تراکنش کافی است. برای شبکه‌های دستی، بعد از هش باید عکس رسید نیز ارسال شود و تایید نهایی توسط ادمین انجام می‌شود.';
+            $hint = ($verifyMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO ? 'برای شبکه‌های خودکار نیازی به ارسال هش نیست. ' : 'برای شبکه‌های خودکار فقط هش تراکنش کافی است. ') . 'برای شبکه‌های دستی، بعد از هش باید عکس رسید نیز ارسال شود و تایید نهایی توسط ادمین انجام می‌شود.';
         } elseif ($hasManual) {
             $hint = 'این شبکه‌ها به‌صورت خودکار بررسی نمی‌شوند. بعد از هش باید عکس رسید تراکنش نیز ارسال شود و تایید نهایی توسط ادمین انجام می‌شود.';
         } else {
-            $hint = 'پس از پرداخت، فقط هش (Hash / TxID) تراکنش کافی است — نیازی به ارسال عکس نیست.';
+            $hint = $autoHint;
         }
 
         \Faoxima\Api\Runtime\Response::ok([
             'currencies'           => $currencies,
             'min_amount_toman'     => $minRow,
             'max_amount_toman'     => $maxRow,
+            'verify_mode'          => $verifyMode,
             'hint'                 => $hint,
         ]);
     }

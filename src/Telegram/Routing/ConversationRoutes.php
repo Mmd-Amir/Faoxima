@@ -122,6 +122,7 @@ final class ConversationRoutes
             (bool) ($datain == "Add_Balance") => 'recharge_start',
             (bool) (preg_match('/^rw_pick_(\d+)$/', (string)$datain, $rwPickMatch)) => 'recharge_preset',
             (bool) ($datain == "rw_custom") => 'recharge_custom',
+            (bool) (preg_match('/^cryptochk_[A-Za-z0-9_\-]+$/', (string) $datain)) => 'crypto_status',
             (bool) ($datain == "rcc_cancel") => 'crypto_cancel',
             (bool) ($datain == "recheckcrypto") => 'crypto_recheck',
             (bool) (strpos((string) $datain, 'rcc_view_') === 0) => 'crypto_view',

@@ -19,6 +19,8 @@ final class ReceiptRejectionAndInventory
         $cmConf,
         $cmMan,
         $cmRej,
+        $cxApprove,
+        $cxDismiss,
         $from_id,
         $keyboardadmin,
         $message_id,
@@ -298,6 +300,24 @@ final class ReceiptRejectionAndInventory
                     'parse_mode' => 'HTML',
                 ]);
             }
+            break;
+        case 9:
+        case 10:
+            $cxClaimId = $adminAction === 9 ? (int) $cxApprove[1] : (int) $cxDismiss[1];
+            if ($adminAction === 9) {
+                $cxResult = \Faoxima\Payments\Crypto\CryptoVerification::adminApprove($cxClaimId, (string) $cxApprove[2], (string) $from_id, (string) $username);
+            } else {
+                $cxResult = \Faoxima\Payments\Crypto\CryptoVerification::adminDismiss($cxClaimId, (string) $from_id, (string) $username);
+            }
+            if (empty($cxResult['ok'])) {
+                \Faoxima\Payments\Crypto\CryptoReview::publish($cxClaimId);
+            }
+            telegram('answerCallbackQuery', [
+                'callback_query_id' => $callback_query_id,
+                'text' => (string) ($cxResult['message'] ?? ''),
+                'show_alert' => empty($cxResult['ok']),
+                'cache_time' => 0,
+            ]);
             break;
         }
 

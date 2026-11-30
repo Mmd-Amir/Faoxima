@@ -76,7 +76,9 @@ final class DigitalTronPayment
                     $memoBlock = \Faoxima\Telegram\Support\MessageTemplates::get('payment_crypto_memo_block', ['memo' => $walletMemo]);
                 }
 
-                $invoiceMsg = \Faoxima\Telegram\Support\MessageTemplates::get($isManualCur ? 'payment_crypto_invoice_manual' : 'payment_crypto_invoice_auto', [
+                $verifyMode = (string) ($result['verify_mode'] ?? '');
+                $isDetectMode = !$isManualCur && $verifyMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO;
+                $invoiceMsg = \Faoxima\Telegram\Support\MessageTemplates::get($isManualCur ? 'payment_crypto_invoice_manual' : ($isDetectMode ? 'payment_crypto_invoice_detect' : 'payment_crypto_invoice_auto'), [
                     'order_id' => $result['order_id'],
                     'currency' => $cur,
                     'network' => $result['network'],
@@ -101,7 +103,9 @@ final class DigitalTronPayment
                 $btnCopyAmount = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_copy_amount'), 'copy_text' => ['text' => $amountStr], '_rxcolor' => 'crypto_order:' . $result['order_id'] . ':copy_amount'];
                 if ($styleAmount) $btnCopyAmount['style'] = $styleAmount;
 
-                $btnPaid = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_paid_submit'), 'callback_data' => 'digitaltron_submit_' . $result['order_id']];
+                $btnPaid = $isDetectMode
+                    ? ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_check_status'), 'callback_data' => 'cryptochk_' . $result['order_id']]
+                    : ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_paid_submit'), 'callback_data' => 'digitaltron_submit_' . $result['order_id']];
                 if ($stylePaid) $btnPaid['style'] = $stylePaid;
 
                 $invoiceKbRows = [

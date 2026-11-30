@@ -613,9 +613,12 @@ final class ManualCrypto
         global $connect, $pdo;
         $userIdStr = (string) $userId;
         $lockName = 'faoxima_crypto_init_' . substr(hash('sha256', $userIdStr . '|' . $currency), 0, 40);
+        $amountLockName = 'faoxima_crypto_amt_' . substr(hash('sha256', $currency . '|' . $wallet['wallet_address']), 0, 40);
         $methodLabel = 'arze digital offline';
         $network = $currencies[$currency]['network'];
+        $mode = CryptoPolicy::isVerifiedCurrency($currency) ? CryptoPolicy::mode() : null;
         $locked = false;
+        $amountLocked = false;
 
         try {
             $locked = \Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($pdo, $lockName);
@@ -626,28 +629,47 @@ final class ManualCrypto
             if ($active !== null) {
                 return ['ok' => false, 'error' => 'invoice-pending', 'order_id' => $active];
             }
+            if ($mode === CryptoPolicy::MODE_AUTO) {
+                $amountLocked = \Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($pdo, $amountLockName);
+                if (!$amountLocked) {
+                    return ['ok' => false, 'error' => 'invoice-busy'];
+                }
+            }
 
             $rawCoin = $amountIrt / $rate;
-            $finalCoin = self::crypto_unique_amount($rawCoin, $currency, null, $iranianMode);
+            $atomic = null;
+            if ($mode !== null) {
+                $quote = self::crypto_quote_amount($pdo, $rawCoin, $currency, $mode, (string) $wallet['wallet_address']);
+                $finalCoin = $quote['coin'];
+                $atomic = $quote['atomic'];
+            } else {
+                $finalCoin = self::crypto_unique_amount($rawCoin, $currency, null, $iranianMode);
+            }
             $finalAmountIrt = (int) round($finalCoin * $rate);
             $orderId = bin2hex(random_bytes(6));
-            $now = date('Y/m/d H:i:s');
+            $createdAt = time();
+            $expiresAt = $mode !== null ? $createdAt + CryptoPolicy::WINDOW_SECONDS : null;
+            $now = date('Y/m/d H:i:s', $createdAt);
             $statusUnpaid = 'Unpaid';
             $stmt = $connect->prepare(
                 "INSERT INTO Payment_report
                     (id_user, id_order, time, price, payment_Status, Payment_Method,
-                     id_invoice, crypto_currency, crypto_network, crypto_amount, crypto_wallet_to, crypto_iranian_mode, crypto_rate_irt, source)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                     id_invoice, crypto_currency, crypto_network, crypto_amount, crypto_wallet_to, crypto_iranian_mode, crypto_rate_irt, source,
+                     crypto_verify_mode, crypto_amount_atomic, crypto_created_at, crypto_expires_at)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
             );
             $amountIrtStr = (string) $amountIrt;
             $coinStr = number_format($finalCoin, $currencies[$currency]['decimals'], '.', '');
             $iranianModeStr = '0';
             $rateStr = (string) $rate;
             $sourceStr = ($source !== null && $source !== '') ? $source : null;
+            $createdAtStr = $mode !== null ? (string) $createdAt : null;
+            $expiresAtStr = $expiresAt !== null ? (string) $expiresAt : null;
             $stmt->bind_param(
-                'ssssssssssssss',
+                'ssssssssssssssssss',
                 $userIdStr, $orderId, $now, $amountIrtStr, $statusUnpaid, $methodLabel,
-                $invoiceMeta, $currency, $network, $coinStr, $wallet['wallet_address'], $iranianModeStr, $rateStr, $sourceStr
+                $invoiceMeta, $currency, $network, $coinStr, $wallet['wallet_address'], $iranianModeStr, $rateStr, $sourceStr,
+                $mode, $atomic, $createdAtStr, $expiresAtStr
             );
             $saved = $stmt->execute() && $stmt->affected_rows === 1;
             $stmt->close();
@@ -658,16 +680,20 @@ final class ManualCrypto
             error_log('[crypto] create_invoice: ' . $e->getMessage());
             return ['ok' => false, 'error' => 'db-write-failed'];
         } finally {
+            if ($amountLocked) {
+                \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($pdo, $amountLockName);
+            }
             if ($locked) {
                 \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($pdo, $lockName);
             }
         }
 
-        $ttl = 1800;
         return [
             'ok'                => true,
             'order_id'          => $orderId,
             'amount_coin'       => $finalCoin,
+            'amount_atomic'     => $atomic,
+            'verify_mode'       => $mode,
             'base_amount_coin'  => $rawCoin,
             'base_amount_irt'   => $amountIrt,
             'final_amount_irt'  => $finalAmountIrt,
@@ -676,7 +702,68 @@ final class ManualCrypto
             'currency'          => $currency,
             'network'           => $network,
             'rate'              => $rate,
-            'expires_at'        => time() + $ttl,
+            'created_at'        => $createdAt,
+            'expires_at'        => $expiresAt ?? ($createdAt + 1800),
+        ];
+    }
+
+    public static function crypto_quote_amount(PDO $pdo, float $rawCoin, string $currency, string $mode, string $wallet): array
+    {
+        $assetDecimals = CryptoPolicy::assetDecimals($currency);
+        $display = min(self::crypto_display_decimals($currency), $assetDecimals);
+        $scale = (int) pow(10, $display);
+        $baseUnits = max(1, (int) ceil($rawCoin * $scale - 1e-9));
+        $units = $baseUnits;
+
+        if ($mode === CryptoPolicy::MODE_AUTO) {
+            $taken = [];
+            try {
+                $stmt = $pdo->prepare(
+                    "SELECT crypto_wallet_to, crypto_amount_atomic FROM Payment_report
+                      WHERE crypto_verify_mode IS NOT NULL
+                        AND crypto_currency = ?
+                        AND crypto_amount_atomic IS NOT NULL
+                        AND crypto_expires_at + ? >= ?"
+                );
+                $stmt->execute([$currency, CryptoPolicy::SUBMIT_GRACE_SECONDS, time()]);
+                $network = CryptoPolicy::network($currency);
+                while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    if (CryptoPolicy::sameAddress($network, (string) $row['crypto_wallet_to'], $wallet)) {
+                        $taken[CryptoPolicy::cleanAtomic($row['crypto_amount_atomic'])] = true;
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[crypto] quote_amount reservations: ' . $e->getMessage());
+            }
+            $maxNoiseCfg = self::crypto_pay_setting('cryptocheck_max_cent_noise', '');
+            $baseNoise = ($maxNoiseCfg !== '' && ctype_digit($maxNoiseCfg)) ? (int) $maxNoiseCfg : 24;
+            $baseNoise = max(1, min($baseNoise, $scale - 1));
+            $chosen = null;
+            foreach ([$baseNoise, $baseNoise * 4, $baseNoise * 20, $baseNoise * 200] as $range) {
+                for ($attempt = 0; $attempt < 48; $attempt++) {
+                    try { $rand = random_int(1, $range); }
+                    catch (Throwable $e) { $rand = mt_rand(1, $range); }
+                    $candidate = $baseUnits + $rand;
+                    if (!isset($taken[CryptoPolicy::unitsToAtomic($candidate, $display, $assetDecimals)])) {
+                        $chosen = $candidate;
+                        break 2;
+                    }
+                }
+                for ($noise = 1; $noise <= $range; $noise++) {
+                    $candidate = $baseUnits + $noise;
+                    if (!isset($taken[CryptoPolicy::unitsToAtomic($candidate, $display, $assetDecimals)])) {
+                        $chosen = $candidate;
+                        break 2;
+                    }
+                }
+            }
+            $units = $chosen ?? ($baseUnits + $baseNoise * 200 + 1);
+        }
+
+        return [
+            'coin' => $units / $scale,
+            'units' => $units,
+            'atomic' => CryptoPolicy::unitsToAtomic($units, $display, $assetDecimals),
         ];
     }
 

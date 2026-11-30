@@ -25,7 +25,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
         try {
             $rows = \Faoxima\Api\Runtime\Db::fetchAll(
                 "SELECT id, id_order, time, price, payment_Status, Payment_Method,
-                        dec_not_confirmed, crypto_currency, crypto_tx_hash, tonpay_invoice_id, cubepay_payment_link, blupal_invoice_id, atlaspay_order_id,
+                        dec_not_confirmed, crypto_currency, crypto_tx_hash, crypto_verify_mode, tonpay_invoice_id, cubepay_payment_link, blupal_invoice_id, atlaspay_order_id,
                         rialit_token, rialit_status, rialit_created_at, rialit_payer_amount, rialit_payer_fee,
                         tetraminator_pay_id, tetraminator_status, tetraminator_created_at, tetraminator_payment_url, tetraminator_abandoned_at
                    FROM Payment_report
@@ -142,7 +142,10 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             $decVal = trim((string)($r['dec_not_confirmed'] ?? ''));
 
             if ($methodLc === 'arze digital offline') {
-                if ($hashVal === '') continue;
+                $cryptoMode = trim((string)($r['crypto_verify_mode'] ?? ''));
+                $cryptoTracked = $cryptoMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO
+                    || ($cryptoMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_HASH && \Faoxima\Payments\Crypto\CryptoVerification::hasOpenSubmission((string) $r['id_order']));
+                if ($hashVal === '' && !$cryptoTracked) continue;
             } elseif (in_array($methodLc, ['cart to cart', 'carttocart_pv'], true)) {
                 if ($decVal === '' && !isset($sbvMap[(string) $r['id_order']])) continue;
             } elseif ($methodLc === 'tonpay') {

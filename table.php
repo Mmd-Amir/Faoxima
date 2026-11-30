@@ -3773,6 +3773,71 @@ try {
     }
 
     try {
+        rxSafeAddColumn($connect, "Payment_report", "crypto_verify_mode",     "VARCHAR(8) NULL");
+        rxSafeAddColumn($connect, "Payment_report", "crypto_amount_atomic",   "VARCHAR(40) NULL");
+        rxSafeAddColumn($connect, "Payment_report", "crypto_created_at",      "BIGINT NULL");
+        rxSafeAddColumn($connect, "Payment_report", "crypto_expires_at",      "BIGINT NULL");
+        rxSafeAddColumn($connect, "Payment_report", "crypto_closed_at",       "BIGINT NULL");
+        rxSafeAddColumn($connect, "Payment_report", "crypto_last_check_at",   "BIGINT NULL");
+        $haveMatchIdx = $connect->query("SHOW INDEX FROM Payment_report WHERE Key_name = 'idx_pr_crypto_match'");
+        if ($haveMatchIdx && $haveMatchIdx->num_rows === 0) {
+            $connect->query("ALTER TABLE Payment_report ADD INDEX idx_pr_crypto_match (crypto_verify_mode, crypto_currency, crypto_amount_atomic)");
+        }
+    } catch (Throwable $e) {
+        error_log('[table.php] Payment_report crypto verification columns: ' . $e->getMessage());
+    }
+
+    try {
+        $connect->query("CREATE TABLE IF NOT EXISTS crypto_tx_claims (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            tx_hash VARCHAR(100) NOT NULL,
+            currency VARCHAR(20) NOT NULL,
+            network VARCHAR(20) NOT NULL,
+            wallet_to VARCHAR(255) NOT NULL,
+            amount_atomic VARCHAR(40) NOT NULL,
+            sender_address VARCHAR(255) NULL,
+            transfers TEXT NULL,
+            tx_time BIGINT NOT NULL DEFAULT 0,
+            state VARCHAR(16) NOT NULL DEFAULT 'verified',
+            order_id VARCHAR(64) NULL,
+            decision VARCHAR(20) NULL,
+            decided_by VARCHAR(64) NULL,
+            decided_by_name VARCHAR(100) NULL,
+            decided_at BIGINT NULL,
+            report_targets TEXT NULL,
+            created_at BIGINT NOT NULL DEFAULT 0,
+            updated_at BIGINT NOT NULL DEFAULT 0,
+            UNIQUE KEY uniq_ctc_currency_hash (currency, tx_hash),
+            INDEX idx_ctc_state (state),
+            INDEX idx_ctc_order (order_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) {
+        error_log('[table.php] crypto_tx_claims create: ' . $e->getMessage());
+    }
+
+    try {
+        $connect->query("CREATE TABLE IF NOT EXISTS crypto_hash_submissions (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            order_id VARCHAR(64) NOT NULL,
+            id_user VARCHAR(64) NOT NULL,
+            tx_hash VARCHAR(100) NOT NULL,
+            canonical_hash VARCHAR(100) NULL,
+            source VARCHAR(12) NOT NULL DEFAULT 'bot',
+            state VARCHAR(16) NOT NULL DEFAULT 'pending',
+            last_reason VARCHAR(80) NULL,
+            check_count INT NOT NULL DEFAULT 0,
+            submitted_at BIGINT NOT NULL DEFAULT 0,
+            last_checked_at BIGINT NULL,
+            UNIQUE KEY uniq_chs_order_hash (order_id, tx_hash),
+            INDEX idx_chs_state (state, last_checked_at),
+            INDEX idx_chs_hash (tx_hash),
+            INDEX idx_chs_canonical (canonical_hash)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) {
+        error_log('[table.php] crypto_hash_submissions create: ' . $e->getMessage());
+    }
+
+    try {
         $rxWalletHasPdo = isset($pdo) && $pdo instanceof PDO;
         if ($rxWalletHasPdo && method_exists(\Faoxima\Payments\Fulfillment\FulfillmentRuntime::class, 'rx_pf_wallet_ready')) {
             if (!\Faoxima\Payments\Fulfillment\FulfillmentRuntime::rx_pf_wallet_ready()) {

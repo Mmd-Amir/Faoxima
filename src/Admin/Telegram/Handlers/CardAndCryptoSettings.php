@@ -23,6 +23,7 @@ final class CardAndCryptoSettings
         $cmm,
         $cubepay,
         &$cur,
+        $cvm,
         $cwd,
         $cwm,
         $doneTxt,
@@ -104,44 +105,7 @@ final class CardAndCryptoSettings
         case 8:
 
             if (method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_active_wallet')) {
-                $rowTrx   = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('TRX');
-                $rowUsdtT = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('USDT_TRC20');
-                $rowTon   = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('TON');
-                $rowUsdtN = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('USDT_TON');
-                $shorten = static function ($row) {
-                    if (!$row || empty($row['wallet_address'])) return '—';
-                    $w = (string) $row['wallet_address'];
-                    return mb_strlen($w) > 14 ? mb_substr($w, 0, 8) . '…' . mb_substr($w, -4) : $w;
-                };
-                $manualCurrencies = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_manual_currencies') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_manual_currencies() : [];
-                $msg = "💼 <b>آدرس کیف پول هش‌چکر</b>\n\n"
-                     . "شبکه‌ای که می‌خواهید آدرسش را ثبت/ویرایش کنید را انتخاب کنید:\n\n"
-                     . "🟥 ترون (TRX): <code>" . $shorten($rowTrx) . "</code>\n"
-                     . "🟢 تتر روی ترون: <code>" . $shorten($rowUsdtT) . "</code>\n"
-                     . "🟦 تون (TON): <code>" . $shorten($rowTon) . "</code>\n"
-                     . "🟢 تتر روی تون: <code>" . $shorten($rowUsdtN) . "</code>\n";
-                $manualRows = [];
-                foreach ($manualCurrencies as $mCur => $mInfo) {
-                    $mRow = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_active_wallet') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet($mCur) : null;
-                    $msg .= "🛠 " . $mInfo['label'] . ": <code>" . $shorten($mRow) . "</code> <i>(دستی)</i>\n";
-                    $manualRows[] = [
-                        ['text' => '🛠 ' . $mInfo['label'], 'callback_data' => 'cryptowalletmanual_' . $mCur],
-                        ['text' => '🗑', 'callback_data' => 'cryptowallet_del_' . $mCur],
-                    ];
-                }
-                $msg .= "\nℹ️ بعد از ثبت آدرس، کاربر هنگام انتخاب «ارز آفلاین» یک هش پرداخت می‌فرستد. برای ۴ شبکه بالا ربات هر دقیقه به‌صورت خودکار از Tronscan / TonAPI تایید می‌کند؛ شبکه‌های «دستی» فقط توسط ادمین بررسی و تایید می‌شوند.";
-                $networkPickerKb = json_encode([
-                    'inline_keyboard' => array_merge([
-                        [['text' => '🟥 ترون (TRX)',     'callback_data' => 'cryptowallet_TRX'],         ['text' => '🗑', 'callback_data' => 'cryptowallet_del_TRX']],
-                        [['text' => '🟢 تتر روی ترون',  'callback_data' => 'cryptowallet_USDT_TRC20'],  ['text' => '🗑', 'callback_data' => 'cryptowallet_del_USDT_TRC20']],
-                        [['text' => '🟦 تون (TON)',     'callback_data' => 'cryptowallet_TON'],         ['text' => '🗑', 'callback_data' => 'cryptowallet_del_TON']],
-                        [['text' => '🟢 تتر روی تون',   'callback_data' => 'cryptowallet_USDT_TON'],    ['text' => '🗑', 'callback_data' => 'cryptowallet_del_USDT_TON']],
-                    ], $manualRows, [
-                        [['text' => '➕ افزودن شبکه دستی', 'callback_data' => 'cryptowallet_new']],
-                        [['text' => $textbotlang['Admin']['backmenu'] ?? '▶️ بازگشت به منوی قبل', 'callback_data' => 'wallet_backmenu']],
-                        [['text' => '❌ بستن',          'callback_data' => 'close_stat']],
-                    ]),
-                ], JSON_UNESCAPED_UNICODE);
+                [$msg, $networkPickerKb] = self::walletPickerView($textbotlang);
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $msg, $networkPickerKb, 'HTML');
             } else {
 
@@ -333,8 +297,75 @@ final class CardAndCryptoSettings
             \Faoxima\Core\Database\Db::update("user", "Processing_value", "0", "id", $from_id);
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             break;
+        case 14:
+            $savedMode = \Faoxima\Payments\Crypto\CryptoPolicy::saveMode((string) $cvm[1]);
+            [$pickerMsg, $pickerKb] = self::walletPickerView($textbotlang);
+            if (function_exists('telegram') && !empty($callback_query_id ?? null)) {
+                telegram('answerCallbackQuery', [
+                    'callback_query_id' => $callback_query_id,
+                    'text' => $savedMode ? '✅ روش تایید ذخیره شد' : '❌ ذخیره انجام نشد',
+                    'cache_time' => 0,
+                ]);
+            }
+            if (!empty($message_id)) {
+                Editmessagetext($from_id, $message_id, $pickerMsg, $pickerKb);
+            } else {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $pickerMsg, $pickerKb, 'HTML');
+            }
+            break;
         }
 
         return true;
+    }
+
+    private static function walletPickerView($textbotlang): array
+    {
+        $rowTrx   = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('TRX');
+        $rowUsdtT = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('USDT_TRC20');
+        $rowTon   = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('TON');
+        $rowUsdtN = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet('USDT_TON');
+        $shorten = static function ($row) {
+            if (!$row || empty($row['wallet_address'])) return '—';
+            $w = (string) $row['wallet_address'];
+            return mb_strlen($w) > 14 ? mb_substr($w, 0, 8) . '…' . mb_substr($w, -4) : $w;
+        };
+        $manualCurrencies = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_manual_currencies') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_manual_currencies() : [];
+        $mode = \Faoxima\Payments\Crypto\CryptoPolicy::mode();
+        $msg = "💼 <b>آدرس کیف پول هش‌چکر</b>\n\n"
+             . "شبکه‌ای که می‌خواهید آدرسش را ثبت/ویرایش کنید را انتخاب کنید:\n\n"
+             . "🟥 ترون (TRX): <code>" . $shorten($rowTrx) . "</code>\n"
+             . "🟢 تتر روی ترون: <code>" . $shorten($rowUsdtT) . "</code>\n"
+             . "🟦 تون (TON): <code>" . $shorten($rowTon) . "</code>\n"
+             . "🟢 تتر روی تون: <code>" . $shorten($rowUsdtN) . "</code>\n";
+        $manualRows = [];
+        foreach ($manualCurrencies as $mCur => $mInfo) {
+            $mRow = \Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallet($mCur);
+            $msg .= "🛠 " . $mInfo['label'] . ": <code>" . $shorten($mRow) . "</code> <i>(دستی)</i>\n";
+            $manualRows[] = [
+                ['text' => '🛠 ' . $mInfo['label'], 'callback_data' => 'cryptowalletmanual_' . $mCur],
+                ['text' => '🗑', 'callback_data' => 'cryptowallet_del_' . $mCur],
+            ];
+        }
+        $msg .= "\n🔎 <b>روش تایید پرداخت کریپتو:</b> " . \Faoxima\Payments\Crypto\CryptoPolicy::modeLabel($mode) . "\n"
+             . "• <b>تایید با هش:</b> مبلغ دقیق همان مقدار اعلام‌شده است؛ کاربر هش یا لینک تراکنش را می‌فرستد و ربات بلافاصله روی شبکه تایید می‌کند. اگر چند فاکتور هم‌مبلغ وجود داشته باشد، تراکنش برای بررسی ادمین در تاپیک گزارشات مالی ارسال می‌شود.\n"
+             . "• <b>تشخیص خودکار واریز:</b> برای هر فاکتور مبلغ یکتا ساخته می‌شود و ربات واریز را خودکار شناسایی می‌کند؛ کاربر هش نمی‌فرستد.\n"
+             . "فاکتورهای باز، با روش زمان ساخت خود ادامه می‌یابند. شبکه‌های «دستی» فقط توسط ادمین بررسی و تایید می‌شوند.\n"
+             . "ℹ️ بعد از ثبت آدرس، تایید روی ۴ شبکه بالا از Tronscan / TonAPI انجام می‌شود.";
+        $hashLabel = ($mode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_HASH ? '✅ ' : '') . '🧾 تایید با هش';
+        $autoLabel = ($mode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO ? '✅ ' : '') . '📡 تشخیص خودکار واریز';
+        $kb = json_encode([
+            'inline_keyboard' => array_merge([
+                [['text' => '🟥 ترون (TRX)',     'callback_data' => 'cryptowallet_TRX'],         ['text' => '🗑', 'callback_data' => 'cryptowallet_del_TRX']],
+                [['text' => '🟢 تتر روی ترون',  'callback_data' => 'cryptowallet_USDT_TRC20'],  ['text' => '🗑', 'callback_data' => 'cryptowallet_del_USDT_TRC20']],
+                [['text' => '🟦 تون (TON)',     'callback_data' => 'cryptowallet_TON'],         ['text' => '🗑', 'callback_data' => 'cryptowallet_del_TON']],
+                [['text' => '🟢 تتر روی تون',   'callback_data' => 'cryptowallet_USDT_TON'],    ['text' => '🗑', 'callback_data' => 'cryptowallet_del_USDT_TON']],
+            ], $manualRows, [
+                [['text' => '➕ افزودن شبکه دستی', 'callback_data' => 'cryptowallet_new']],
+                [['text' => $hashLabel, 'callback_data' => 'cryptoverify_hash'], ['text' => $autoLabel, 'callback_data' => 'cryptoverify_auto']],
+                [['text' => $textbotlang['Admin']['backmenu'] ?? '▶️ بازگشت به منوی قبل', 'callback_data' => 'wallet_backmenu']],
+                [['text' => '❌ بستن',          'callback_data' => 'close_stat']],
+            ]),
+        ], JSON_UNESCAPED_UNICODE);
+        return [$msg, $kb];
     }
 }

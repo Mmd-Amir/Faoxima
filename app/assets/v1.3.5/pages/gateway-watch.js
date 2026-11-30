@@ -64,6 +64,7 @@ export function startGatewayWatch(view, opts) {
         gatewayUrl = '',
         keepMiniAppOpen = false,
         isCrypto = false,
+        cryptoCheck = false,
         mode = 'direct_buy',
         method = '',
         timeoutSec = 1800,
@@ -115,8 +116,12 @@ export function startGatewayWatch(view, opts) {
     let serviceBuilding = false;
     let deadlineReached = (deadline <= startedAt);
     let finalCheckInFlight = false;
+    let holdDeadline = false;
+    let cryptoCheckBusy = false;
 
     function html() {
+        const checkCls = cryptoCheck ? 'btn btn-primary btn-block' : 'btn btn-ghost btn-block is-locked';
+        const checkLabel = cryptoCheck ? 'بررسی وضعیت پرداخت' : 'بررسی مجدد';
         const reopenBtn = gatewayUrl
             ? `<button type="button" class="btn btn-primary btn-block mt-sm" id="watch-reopen">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
@@ -151,9 +156,9 @@ export function startGatewayWatch(view, opts) {
                     </p>
 
                     <div class="gateway-actions">
-                        <button type="button" class="btn btn-ghost btn-block is-locked" id="watch-check" style="flex:1">
+                        <button type="button" class="${checkCls}" id="watch-check" style="flex:1">
                             ${icon('refresh', 'class="ico ico-leading"')}
-                            <span class="watch-check-label">بررسی مجدد</span>
+                            <span class="watch-check-label">${checkLabel}</span>
                         </button>
                         ${reopenBtn}
                     </div>
@@ -195,7 +200,7 @@ export function startGatewayWatch(view, opts) {
         if (!$time) return;
         const remain = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
         $time.textContent = fmtCountdown(remain);
-        if (remain <= 0 && !deadlineReached) {
+        if (remain <= 0 && !deadlineReached && !holdDeadline) {
             enterDeadlineState();
         }
     }
@@ -241,13 +246,74 @@ export function startGatewayWatch(view, opts) {
             $check.classList.remove('is-locked', 'btn-ghost');
             $check.classList.add('btn-primary');
             const $label = $check.querySelector('.watch-check-label');
-            if ($label) $label.textContent = 'بررسی نهایی';
+            if ($label && !cryptoCheck) $label.textContent = 'بررسی نهایی';
         }
     }
 
     function setSubtitle(msg) {
         const $sub = view.querySelector('#watch-subtitle');
         if ($sub) $sub.textContent = msg;
+    }
+
+    function setTitle(msg) {
+        const $title = view.querySelector('#watch-title');
+        if ($title) $title.textContent = msg;
+    }
+
+    function applyCryptoView(obj) {
+        const cry = isCrypto ? (obj && obj.crypto) : null;
+        holdDeadline = false;
+        if (!cry) return false;
+        if (cry.state === 'under_admin_review') {
+            holdDeadline = true;
+            setTitle('در انتظار بررسی ادمین');
+            setSubtitle(cry.message || '');
+            return false;
+        }
+        if (cry.state === 'checking') {
+            setTitle(title);
+            setSubtitle(cry.message || subtitle);
+            return false;
+        }
+        if (cry.state === 'rejected') {
+            return true;
+        }
+        setTitle(title);
+        setSubtitle(subtitle);
+        return false;
+    }
+
+    async function runCryptoCheck() {
+        if (cryptoCheckBusy || stopped) return;
+        cryptoCheckBusy = true;
+        const $check = view.querySelector('#watch-check');
+        const $label = $check ? $check.querySelector('.watch-check-label') : null;
+        const oldLabel = $label ? $label.textContent : '';
+        if ($check) $check.disabled = true;
+        if ($label) $label.textContent = 'در حال بررسی…';
+        try {
+            const res = await call('crypto_check_payment', { method: 'POST', body: { order_id: orderId } });
+            const out = res?.obj || {};
+            if (out.throttled) {
+                toast(out.message || 'بررسی اخیراً انجام شده است. چند ثانیه دیگر دوباره تلاش کنید.', 'warn', 3500);
+            } else if (out.state && out.state !== 'paid') {
+                toast(out.message || 'هنوز واریز تاییدشده‌ای دیده نشد.', 'warn', 3500);
+            }
+        } catch (err) {
+            hapticNotify('error');
+            toast(err.message || 'خطا در بررسی وضعیت پرداخت', 'error', 4000);
+        }
+        cryptoCheckBusy = false;
+        await pollOnce();
+        if (!stopped) {
+            const wait = 8000;
+            setTimeout(() => {
+                if ($check && !stopped) {
+                    $check.disabled = false;
+                    if ($label) $label.textContent = oldLabel || 'بررسی وضعیت پرداخت';
+                }
+            }, wait);
+        }
     }
 
     async function pollOnce() {
@@ -258,6 +324,14 @@ export function startGatewayWatch(view, opts) {
             const obj = res?.obj || {};
             const status = String(obj.payment_status || '');
             updateAtlaspayReceipt(obj);
+            if (applyCryptoView(obj) && status !== 'paid') {
+                cleanup();
+                hapticNotify('error');
+                if (typeof onFail === 'function') {
+                    onFail(Object.assign({}, obj, { reason: obj.crypto.message || obj.reason, order_id: obj.order_id || orderId }));
+                }
+                return;
+            }
             const meta = linkMeta(obj);
             if (isRialit && meta && meta.link_available && obj.gateway_url) {
                 currentGatewayUrl = String(obj.gateway_url);
@@ -412,6 +486,10 @@ export function startGatewayWatch(view, opts) {
     if ($check) {
         $check.addEventListener('click', () => {
             hapticImpact('light');
+            if (cryptoCheck) {
+                runCryptoCheck();
+                return;
+            }
             if (!deadlineReached) {
                 const waitMinutes = Math.max(1, Math.round(Number(timeoutSec) / 60));
                 toast(`لطفاً تا پایان زمان انتظار (${waitMinutes} دقیقه) صبر کنید، سپس روی «بررسی نهایی» بزنید.`, 'warn', 4500);

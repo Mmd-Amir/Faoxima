@@ -274,7 +274,7 @@ function renderCryptoOfflineForm(view, limits, randomWallet) {
             return;
         }
         try {
-            const mod = await import( './crypto-offline.js?v=4');
+            const mod = await import( './crypto-offline.js?v=5');
             if (mod && typeof mod.renderCryptoOffline === 'function') {
                 mod.renderCryptoOffline(view, {
                     amount,
@@ -1014,7 +1014,7 @@ async function startAtlaspayCustomForRecharge(view, obj) {
 async function startGatewayWatchForRecharge(view, methodId, obj) {
     if (obj.url) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=3');
+        const mod = await import( './gateway-watch.js?v=4');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {

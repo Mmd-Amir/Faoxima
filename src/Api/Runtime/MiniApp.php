@@ -84,6 +84,7 @@ final class MiniApp
             'crypto_currencies'      => \Faoxima\Api\Handlers\CryptoCurrenciesHandler::class,
             'crypto_invoice_init'    => \Faoxima\Api\Handlers\CryptoInvoiceInitHandler::class,
             'crypto_submit_hash'     => \Faoxima\Api\Handlers\CryptoSubmitHashHandler::class,
+            'crypto_check_payment'   => \Faoxima\Api\Handlers\CryptoCheckPaymentHandler::class,
             'crypto_upload_receipt'  => \Faoxima\Api\Handlers\CryptoReceiptUploadHandler::class,
             'crypto_cancel_invoice'  => \Faoxima\Api\Handlers\CryptoCancelInvoiceHandler::class,
             'service_action'         => \Faoxima\Api\Handlers\ServiceActionHandler::class,

@@ -85,6 +85,10 @@ $check->expireStaleUnpaid();
 $check->expireStaleAwaitingHash();
 $check->configureRetryLimit();
 $check->registerFatalLogger();
+$check->verifyNewModeSubmissions();
+$check->scanDeposits();
+$check->expireNewModeInvoices();
+$check->recoverNewModeFulfillment();
 $check->refundStuckPaid();
 $check->retryStuckServiceCreation();
 

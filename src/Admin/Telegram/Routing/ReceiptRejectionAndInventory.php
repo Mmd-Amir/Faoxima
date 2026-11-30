@@ -53,6 +53,10 @@ final class ReceiptRejectionAndInventory
             $adminAction = 7;
         } elseif ($user['step'] == "reject_crypto_manual_reason" && empty($datain)) {
             $adminAction = 8;
+        } elseif (preg_match('/^cxa_(\d+)_([A-Za-z0-9]+)$/', (string) $datain, $cxApprove) && ($adminrulecheck['rule'] == "administrator" || $adminrulecheck['rule'] == "Seller")) {
+            $adminAction = 9;
+        } elseif (preg_match('/^cxd_(\d+)$/', (string) $datain, $cxDismiss) && ($adminrulecheck['rule'] == "administrator" || $adminrulecheck['rule'] == "Seller")) {
+            $adminAction = 10;
         }
 
         if (!isset($adminAction)) {
@@ -70,6 +74,8 @@ final class ReceiptRejectionAndInventory
             cmConf: $cmConf ?? null,
             cmMan: $cmMan ?? null,
             cmRej: $cmRej ?? null,
+            cxApprove: $cxApprove ?? null,
+            cxDismiss: $cxDismiss ?? null,
             from_id: $from_id ?? null,
             keyboardadmin: $keyboardadmin ?? null,
             message_id: $message_id ?? null,

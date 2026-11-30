@@ -101,6 +101,30 @@ final class CryptoPaymentConversation
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
+            $verifyRow = \Faoxima\Core\Database\Db::select("Payment_report", "*", "id_order", $orderId, "select", ['cache' => false]);
+            if (is_array($verifyRow) && \Faoxima\Payments\Crypto\CryptoPolicy::normalizeMode($verifyRow['crypto_verify_mode'] ?? null) !== null) {
+                $submitResult = \Faoxima\Payments\Crypto\CryptoVerification::submitHash($orderId, (string) $from_id, (string) $text, 'bot');
+                $submitState = (string) ($submitResult['state'] ?? 'error');
+                $submitReason = (string) ($submitResult['reason'] ?? '');
+                $submitVars = ['order_id' => $orderId, 'hash' => (string) ($submitResult['hash'] ?? '')];
+                if ($submitReason === 'invalid-hash') {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_crypto_hash_not_found'), null, 'HTML');
+                    return;
+                }
+                if (in_array($submitState, ['paid', 'pending', 'review'], true)) {
+                    \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "0", "id", $from_id);
+                    \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                    $submitTemplate = ['paid' => 'payment_crypto_hash_paid', 'pending' => 'payment_crypto_hash_pending', 'review' => 'payment_crypto_hash_review'][$submitState];
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get($submitTemplate, $submitVars), $keyboard, 'HTML');
+                    return;
+                }
+                if (in_array($submitReason, ['order-not-found', 'order-not-pending', 'hash-not-needed', 'too-many-attempts', 'review-closed', 'assigned-elsewhere', 'order-paid'], true)) {
+                    \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "0", "id", $from_id);
+                    \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                }
+                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_crypto_hash_rejected', ['reason' => \Faoxima\Payments\Crypto\CryptoVerification::reasonText($submitReason), 'order_id' => $orderId]), null, 'HTML');
+                return;
+            }
             if (!method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_attach_hash')) {
                 sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_crypto_hashchecker_unavailable'), $keyboard, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);

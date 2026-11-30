@@ -18,6 +18,10 @@ final class CancelCrypto
         &$stmt
     ) {
         $orderId = $dcm[1];
+                if (\Faoxima\Payments\Crypto\CryptoVerification::cancelBlocked($orderId, (string) $from_id)) {
+                    sendmessage((string) $from_id, \Faoxima\Payments\Crypto\CryptoVerification::reasonText('cancel-blocked'), $keyboard, 'HTML');
+                    return;
+                }
                 if (\Faoxima\Core\Database\Db::runtimeReady()) {
                     $pdo = \Faoxima\Core\Database\Db::getDatabaseConnection();
                     if ($pdo instanceof \PDO) {
@@ -37,6 +41,9 @@ final class CancelCrypto
                             AND payment_Status IN ('Unpaid', 'AwaitingHash')"
                             );
                             $stmt->execute([':o' => $orderId, ':u' => (string) $from_id]);
+                            if ($stmt->rowCount() > 0) {
+                                \Faoxima\Payments\Crypto\CryptoSettlement::markClosed($orderId);
+                            }
                         } catch (\Throwable $_) {  }
                     }
                 }

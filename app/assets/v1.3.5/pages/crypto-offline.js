@@ -2,7 +2,7 @@ import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, copyToClipboard, toast, blobToDataUrl } from '../utils.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, hapticNotify, showConfirm } from '../telegram.js?v=0.0.52';
-import { startGatewayWatch } from './gateway-watch.js?v=3';
+import { startGatewayWatch } from './gateway-watch.js?v=4';
 import { getToken } from '../state.js';
 
 
@@ -222,6 +222,7 @@ export function renderCryptoOffline(view, opts = {}) {
     function renderInvoiceView() {
         const inv = state.invoice;
         const isManual = !!(state.currency && state.currency.is_manual);
+        const isAuto = !isManual && String(inv.verify_mode || '') === 'auto';
         const apiUrl = (window.__APP_CONFIG__ || {}).apiUrl || '/api';
         const qrPayload = inv.wallet_to;
 
@@ -238,7 +239,8 @@ export function renderCryptoOffline(view, opts = {}) {
                     <p class="section-title">${isManual ? icon('wrench', 'class="ico ico-accent"') : exchangeIcon('ico-accent')} جزئیات پرداخت — ${escapeHtml(state.currency.name)}${isManual ? ' (بررسی دستی)' : ''}</p>
                     <p class="muted" style="font-size:13px">
                         مبلغ روبه‌رو را به آدرس زیر روی شبکه‌ی <b>${escapeHtml(inv.network)}</b> ارسال کنید.
-                        مقدار دقیق رو با ۲ رقم اعشار از کیف‌پول یا صرافی ارسال کنید.
+                        مقدار دقیق را با همان تعداد ارقام اعشار از کیف‌پول یا صرافی ارسال کنید.
+                        ${isAuto ? '<br>نیازی به ارسال هش نیست؛ واریز شما به‌صورت خودکار شناسایی می‌شود.' : ''}
                     </p>
 
                     ${isManual ? `
@@ -277,17 +279,17 @@ export function renderCryptoOffline(view, opts = {}) {
                         </div>` : ''}
 
                     <div class="kv mt-md">
-                        <span class="kv-label">${icon('hourglass')} ${isManual ? 'روش تایید' : 'پس از ارسال هش'}</span>
-                        <span class="kv-value mono">${isManual ? 'بررسی دستی ادمین' : '۳۰ دقیقه برای تایید'}</span>
+                        <span class="kv-label">${icon('hourglass')} ${isManual || isAuto ? 'روش تایید' : 'پس از ارسال هش'}</span>
+                        <span class="kv-value mono">${isManual ? 'بررسی دستی ادمین' : (isAuto ? 'تشخیص خودکار واریز' : '۳۰ دقیقه برای تایید')}</span>
                     </div>
                     <div class="kv">
                         <span class="kv-label">${icon('fileText')} کد فاکتور</span>
                         <span class="kv-value mono gold">${escapeHtml(inv.order_id)}</span>
                     </div>
 
-                    <button type="button" class="btn btn-primary btn-block mt-md" id="goto-hash">
+                    <button type="button" class="btn btn-primary btn-block mt-md" id="${isAuto ? 'goto-check' : 'goto-hash'}">
                         ${icon('check', 'class="ico ico-leading"')}
-                        <span>پرداخت کردم — ارسال هش</span>
+                        <span>${isAuto ? 'بررسی وضعیت پرداخت' : 'پرداخت کردم — ارسال هش'}</span>
                     </button>
                 </div>
             </article>`;
@@ -334,7 +336,19 @@ export function renderCryptoOffline(view, opts = {}) {
             });
         });
 
-        view.querySelector('#goto-hash').addEventListener('click', () => step4Hash());
+        const $gotoHash = view.querySelector('#goto-hash');
+        if ($gotoHash) $gotoHash.addEventListener('click', () => step4Hash());
+
+        const $gotoCheck = view.querySelector('#goto-check');
+        if ($gotoCheck) {
+            $gotoCheck.addEventListener('click', async () => {
+                $gotoCheck.disabled = true;
+                try {
+                    await call('crypto_check_payment', { method: 'POST', body: { order_id: inv.order_id } });
+                } catch (_) {  }
+                step5Watch();
+            });
+        }
     }
 
 
@@ -365,7 +379,7 @@ export function renderCryptoOffline(view, opts = {}) {
                     <p class="muted mt-sm" style="font-size:11px;text-align:center">
                         ${isManual
                             ? 'پس از ثبت هش، باید عکس رسید تراکنش را نیز آپلود کنید — تایید نهایی توسط ادمین انجام می‌شود.'
-                            : 'پس از ثبت، ربات هر ۱-۲ دقیقه یک‌بار شبکه را بررسی می‌کند.'}
+                            : 'پس از ثبت، تراکنش بلافاصله روی شبکه بررسی می‌شود؛ اگر هنوز تایید نشده باشد، ربات به‌صورت خودکار دوباره بررسی می‌کند.'}
                     </p>
                 </div>
             </article>`;
@@ -532,14 +546,19 @@ export function renderCryptoOffline(view, opts = {}) {
         if (state.cleanup) { try { state.cleanup(); } catch (_) {} state.cleanup = null; }
 
         const watchMode = state.purchaseUsername ? 'direct_buy' : (state.pendingKind ? 'pending_action' : 'recharge');
+        const isAutoWatch = String(inv.verify_mode || '') === 'auto';
 
         state.cleanup = startGatewayWatch(view, {
             orderId: inv.order_id,
-            title: 'در حال بررسی هش تراکنش…',
-            subtitle: 'ربات هر ۱-۲ دقیقه یک‌بار شبکه را چک می‌کند. تا تایید شدن منتظر بمانید.',
+            title: isAutoWatch ? 'در حال تشخیص واریز…' : 'در حال بررسی هش تراکنش…',
+            subtitle: isAutoWatch
+                ? 'ربات واریز شما را شناسایی می‌کند. برای بررسی فوری روی «بررسی وضعیت پرداخت» بزنید.'
+                : 'تراکنش روی شبکه بررسی می‌شود. تا تایید شدن منتظر بمانید.',
             isCrypto: true,
+            cryptoCheck: isAutoWatch,
             mode: watchMode,
-            timeoutSec: 1800,
+            timeoutSec: isAutoWatch ? 3600 : 1800,
+            expiresAtSec: isAutoWatch ? Number(inv.expires_at || 0) + 1800 : 0,
             pollEverySec: 5,
             onSuccess: async (statusObj) => {
 
