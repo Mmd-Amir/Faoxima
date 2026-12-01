@@ -130,6 +130,7 @@ final class Texts
         ];
         $text = self::faoxima_render_text(self::faoxima_textbot_get($tplKey, $fallbackTpl), $vars);
         if ($text === '') return;
+        $text = PublicLogFooter::append($text, $setting);
 
         global $usernamebot;
         $botUsername = '';

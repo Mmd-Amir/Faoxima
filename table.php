@@ -585,6 +585,8 @@ try {
         PublicLog_VolumeTopup varchar(20)  NULL,
         PublicLog_TimeExtra varchar(20)  NULL,
         PublicLog_WalletDeposit varchar(20)  NULL,
+        PublicLog_Footer_Status varchar(20)  NULL,
+        PublicLog_Footer_Text TEXT  NULL,
         limit_usertest_all varchar(600)  NULL,
         affiliatesstatus varchar(600)  NULL,
         affiliatespercentage varchar(600)  NULL,
@@ -769,6 +771,8 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("setting", "PublicLog_VolumeTopup", "1", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("setting", "PublicLog_TimeExtra", "1", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("setting", "PublicLog_WalletDeposit", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("setting", "PublicLog_Footer_Status", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("setting", "PublicLog_Footer_Text", null, "TEXT");
     }
 } catch (Exception $e) {
     error_log('[panels] ' . $e->getMessage());
