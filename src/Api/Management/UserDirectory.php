@@ -161,6 +161,33 @@ final class UserDirectory
         }
 
         try {
+            if (isset($data['page']) && is_numeric($data['page'])) {
+                $limit = 50;
+                if (isset($data['limit']) && is_numeric($data['limit'])) {
+                    $limit = min(max((int) $data['limit'], 1), 1000);
+                }
+                $page = max((int) $data['page'], 1);
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM user WHERE affiliates = :affiliates_id");
+                $stmt->bindValue(':affiliates_id', $data['chat_id']);
+                $stmt->execute();
+                $totalUsers = (int) $stmt->fetchColumn();
+                $stmt->closeCursor();
+                $stmt = $pdo->prepare("SELECT id as user_id FROM user WHERE affiliates = :affiliates_id ORDER BY id LIMIT :limit OFFSET :offset");
+                $stmt->bindValue(':affiliates_id', $data['chat_id']);
+                $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+                $stmt->bindValue(':offset', ($page - 1) * $limit, PDO::PARAM_INT);
+                $stmt->execute();
+                $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                EndpointSupport::sendJsonResponse(true, "Successful", [
+                    'users' => $users,
+                    'pagination' => [
+                        'total_users' => $totalUsers,
+                        'total_pages' => (int) ceil($totalUsers / $limit),
+                        'current_page' => $page,
+                        'per_page' => $limit
+                    ]
+                ]);
+            }
             $stmt = $pdo->prepare("SELECT id as user_id FROM user WHERE affiliates = :affiliates_id");
             $stmt->bindValue(':affiliates_id', $data['chat_id']);
             $stmt->execute();

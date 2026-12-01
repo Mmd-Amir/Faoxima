@@ -903,7 +903,6 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             return false;
         }
 
-        $rootDir = defined('REFACTORED_LEGACY_ROOT') ? REFACTORED_LEGACY_ROOT : dirname(__DIR__, 3);
         if (!method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'createServiceInfoCard') || !function_exists('telegram')) {
             return false;
         }
@@ -937,26 +936,22 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             'total_bytes'    => $totalBytes,
             'days_left'      => $serviceTime,
             'unlimited_time' => $serviceTime === 0,
+            'qr_payload'     => $subLink,
         ];
 
         $color = method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'getInfoCardColor') ? \Faoxima\Telegram\Support\InfoCardRenderer::getInfoCardColor() : 'yellow';
-        $outPath = $rootDir . DIRECTORY_SEPARATOR . 'infocard_' . $this->user['id'] . '_' . bin2hex(random_bytes(3)) . '.png';
-
         try {
-            $written = \Faoxima\Telegram\Support\InfoCardRenderer::createServiceInfoCard($params, $color, $outPath);
+            $outPath = \Faoxima\Telegram\Support\InfoCardRenderer::createServiceInfoCard($params, $color);
         } catch (Throwable $e) {
             \Faoxima\Api\Runtime\Logger::warn('createServiceInfoCard threw', ['err' => $e->getMessage()]);
             return false;
         }
-        if ($written === false || !is_file($outPath)) {
+        if ($outPath === false || !is_file($outPath)) {
             return false;
         }
 
 
         $__kbPurchaseRows = [];
-        if (!method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'isQrDisabled') || !\Faoxima\Telegram\Support\InfoCardRenderer::isQrDisabled()) {
-            $__kbPurchaseRows[] = [['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_qr_code_btn', '📷 دریافت QR Code'), 'callback_data' => 'infocard_qr_' . $orderId]];
-        }
         if (method_exists(\Faoxima\Services\Delivery\ServiceDelivery::class, 'rxDeliveryAvailability')) {
             $availability = \Faoxima\Services\Delivery\ServiceDelivery::rxDeliveryAvailability($panel, $configList, $subLink);
             if (!empty($availability['config'])) {

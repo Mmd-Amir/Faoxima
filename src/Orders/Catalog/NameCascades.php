@@ -141,14 +141,13 @@ final class NameCascades
                 }
             }
             $like = '%' . addcslashes($oldName, '%_\\') . '%';
-            $rows = $run("SELECT id, Location FROM product WHERE Location LIKE ? OR FIND_IN_SET(?, Location) > 0 FOR UPDATE", [$like, $oldName])->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($rows as $row) {
-                $current = (string) $row['Location'];
+            foreach (self::rxLockedBatches($run, 'product', 'id', 'Location', "Location LIKE ? OR FIND_IN_SET(?, Location) > 0", [$like, $oldName]) as $row) {
+                $current = (string) $row['v'];
                 $next = self::rxLocationCsvReplaceToken($current, $oldName, $newName, $equals);
                 if ($next === $current || $next === '') {
                     continue;
                 }
-                $run("UPDATE product SET Location = ? WHERE id = ?", [$next, $row['id']]);
+                $run("UPDATE product SET Location = ? WHERE id = ?", [$next, $row['k']]);
             }
             if ($ownsTransaction) {
                 $pdo->commit();
@@ -214,8 +213,7 @@ final class NameCascades
                 $targets[] = ['DiscountSell', 'id', 'code_category'];
             }
             foreach ($targets as [$table, $key, $column]) {
-                $rows = $run("SELECT `{$key}` AS k, `{$column}` AS v FROM `{$table}` WHERE `{$column}` IS NOT NULL AND `{$column}` <> '' FOR UPDATE", [])->fetchAll(PDO::FETCH_ASSOC);
-                foreach ($rows as $row) {
+                foreach (self::rxLockedBatches($run, $table, $key, $column, "`{$column}` IS NOT NULL AND `{$column}` <> ''", []) as $row) {
                     $current = (string) $row['v'];
                     $next = self::rxLocationCsvReplaceToken($current, $oldName, $newName, $equals);
                     if ($next === $current || $next === '') {
@@ -243,6 +241,23 @@ final class NameCascades
             }
         }
         return true;
+    }
+
+    private static function rxLockedBatches(callable $run, string $table, string $key, string $column, string $where, array $params, int $size = 500): \Generator
+    {
+        $after = null;
+        do {
+            $sql = "SELECT `{$key}` AS k, `{$column}` AS v FROM `{$table}` WHERE ({$where})"
+                . ($after === null ? '' : " AND `{$key}` > ?")
+                . " ORDER BY `{$key}` LIMIT {$size} FOR UPDATE";
+            $rows = $run($sql, $after === null ? $params : array_merge($params, [$after]))->fetchAll(PDO::FETCH_ASSOC);
+            $fetched = count($rows);
+            foreach ($rows as $row) {
+                $after = $row['k'];
+                yield $row;
+            }
+            $rows = null;
+        } while ($fetched === $size);
     }
 
     public static function rxCategoryNameEquals(string $a, string $b): bool

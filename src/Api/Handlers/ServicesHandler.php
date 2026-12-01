@@ -30,7 +30,7 @@ final class ServicesHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
 
-        $sql = "SELECT * FROM product WHERE (FIND_IN_SET(:location, Location) > 0 OR Location = '/all')";
+        $sql = "SELECT id, code_product, name_product, price_product, Volume_constraint, Location, Service_time, agent, note, category, position, ip_limit, hwid_limit, symbolic_limit_enabled, symbolic_limit_users FROM product WHERE (FIND_IN_SET(:location, Location) > 0 OR Location = '/all')";
         $params = [':location' => $panel['name_panel']];
 
         $userAgent = $this->user['agent'] ?? 'f';

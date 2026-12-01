@@ -137,7 +137,35 @@ final class TicketsHandler extends \Faoxima\Api\Handlers\BaseHandler
             \Faoxima\Api\Runtime\Response::notFound('ticket not found');
         }
 
-        $all = \Faoxima\Api\Runtime\Db::fetchAll("SELECT * FROM support_message WHERE Tracking = :t ORDER BY id ASC", [':t' => $T]);
+        $paged = array_key_exists('limit', $this->data) || array_key_exists('before', $this->data);
+        $hasMore = false;
+        $latestStatus = null;
+        if ($paged) {
+            $pageLimit = \Faoxima\Api\Runtime\Input::intRange($this->data, 'limit', 1, 100, 50);
+            $before = \Faoxima\Api\Runtime\Input::intMin($this->data, 'before', 1, 0);
+            if ($before > 0) {
+                $all = \Faoxima\Api\Runtime\Db::fetchAll(
+                    "SELECT * FROM support_message WHERE Tracking = :t AND id < :before ORDER BY id DESC LIMIT :lim",
+                    [':t' => $T, ':before' => $before, ':lim' => $pageLimit + 1]
+                );
+            } else {
+                $all = \Faoxima\Api\Runtime\Db::fetchAll(
+                    "SELECT * FROM support_message WHERE Tracking = :t ORDER BY id DESC LIMIT :lim",
+                    [':t' => $T, ':lim' => $pageLimit + 1]
+                );
+            }
+            if (count($all) > $pageLimit) {
+                $hasMore = true;
+                $all = array_slice($all, 0, $pageLimit);
+            }
+            $all = array_reverse($all);
+            $latestStatus = \Faoxima\Api\Runtime\Db::fetchScalar(
+                "SELECT status FROM support_message WHERE Tracking = :t ORDER BY id DESC LIMIT 1",
+                [':t' => $T]
+            );
+        } else {
+            $all = \Faoxima\Api\Runtime\Db::fetchAll("SELECT * FROM support_message WHERE Tracking = :t ORDER BY id ASC", [':t' => $T]);
+        }
 
         $ids = array_map(function ($m) { return (int)$m['id']; }, $all);
         $reactionsByMsg = $this->fetchReactions($ids);
@@ -151,6 +179,29 @@ final class TicketsHandler extends \Faoxima\Api\Handlers\BaseHandler
         $bodyById = [];
         foreach ($all as $m) {
             $bodyById[(int)$m['id']] = $this->parseMedia($m['text'])['body'];
+        }
+        if ($paged) {
+            $missingReplies = [];
+            foreach ($all as $m) {
+                $replyToId = isset($m['reply_to_id']) ? (int)$m['reply_to_id'] : 0;
+                if ($replyToId > 0 && !array_key_exists($replyToId, $bodyById)) {
+                    $missingReplies[$replyToId] = true;
+                }
+            }
+            if ($missingReplies !== []) {
+                $replyParams = [':t' => $T];
+                $replyKeys = [];
+                foreach (array_keys($missingReplies) as $i => $replyId) {
+                    $replyKeys[] = ":r$i";
+                    $replyParams[":r$i"] = (int)$replyId;
+                }
+                foreach (\Faoxima\Api\Runtime\Db::fetchAll(
+                    "SELECT id, text FROM support_message WHERE Tracking = :t AND id IN (" . implode(',', $replyKeys) . ")",
+                    $replyParams
+                ) as $replyRow) {
+                    $bodyById[(int)$replyRow['id']] = $this->parseMedia($replyRow['text'])['body'];
+                }
+            }
         }
 
         $messages = [];
@@ -179,15 +230,23 @@ final class TicketsHandler extends \Faoxima\Api\Handlers\BaseHandler
             ];
             $status = (string)$m['status'];
         }
+        if ($paged && $latestStatus !== null && $latestStatus !== false) {
+            $status = (string)$latestStatus;
+        }
 
-        \Faoxima\Api\Runtime\Response::ok([
+        $payload = [
             'tracking'   => $T,
             'department' => (string)$head['name_departman'],
             'subject'    => $this->parseSubject($head['text']),
             'status'     => $status,
             'open'       => $status !== 'close',
             'messages'   => $messages,
-        ]);
+        ];
+        if ($paged) {
+            $payload['has_more'] = $hasMore;
+            $payload['next_before'] = ($hasMore && $messages !== []) ? (int)$messages[0]['id'] : null;
+        }
+        \Faoxima\Api\Runtime\Response::ok($payload);
     }
 
     private function fetchReactions(array $messageIds): array

@@ -63,11 +63,9 @@ final class BulkGiftExecutionAndExports
             }
             $message_id = Editmessagetext($from_id, $message_id, "✅ عملیات ارسال هدیه با موفقیت آغاز گردید پس از اضافه شدن و اتمام به شما اطلاع داده می شود.", $keyboardstatistics);
             $userdata['id_message'] = $message_id['result']['message_id'];
-            $stmt = $pdo->prepare("SELECT username FROM invoice WHERE  (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND Service_location = '{$userdata['name_panel']}' AND name_product != 'سرویس تست'");
-            $stmt->execute();
-            $userslist = json_encode($stmt->fetchAll());
-            file_put_contents('cronbot/gift', json_encode($userdata));
-            file_put_contents('cronbot/username.json', $userslist);
+            if (!self::rx_publishGiftQueue($pdo, $userdata)) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ خطایی رخ داده است مراحل را از اول طی کنید.", $keyboardadmin, "html");
+            }
             break;
         case 2:
             if (file_exists('cronbot/username.json')) unlink('cronbot/username.json');
@@ -294,5 +292,80 @@ final class BulkGiftExecutionAndExports
         }
 
         return true;
+    }
+
+    private static function rx_publishGiftQueue($pdo, array $userdata): bool
+    {
+        $buildFile = 'cronbot/username.json.build';
+        $giftTmp = 'cronbot/gift.publish.tmp';
+        $fh = $pdo instanceof PDO ? @fopen($buildFile, 'w') : false;
+        if (!$fh) {
+            return false;
+        }
+        $ok = @fwrite($fh, '[') === 1;
+        $written = 0;
+        try {
+            $where = "(status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND Service_location = :rx_panel AND name_product != 'سرویس تست'";
+            $first = $pdo->prepare("SELECT id_invoice, username FROM invoice WHERE $where ORDER BY id_invoice LIMIT 1000");
+            $next = $pdo->prepare("SELECT id_invoice, username FROM invoice WHERE $where AND id_invoice > :rx_after ORDER BY id_invoice LIMIT 1000");
+            $after = null;
+            while ($ok) {
+                $stmt = $after === null ? $first : $next;
+                $stmt->bindValue(':rx_panel', (string) ($userdata['name_panel'] ?? ''), PDO::PARAM_STR);
+                if ($after !== null) {
+                    $stmt->bindValue(':rx_after', $after, PDO::PARAM_STR);
+                }
+                $stmt->execute();
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                $stmt->closeCursor();
+                $fetched = count($rows);
+                $buffer = '';
+                foreach ($rows as $row) {
+                    $after = (string) $row['id_invoice'];
+                    $encoded = json_encode(['username' => $row['username']]);
+                    if ($encoded === false) {
+                        $ok = false;
+                        break;
+                    }
+                    $buffer .= ($written > 0 ? ',' : '') . $encoded;
+                    $written++;
+                }
+                $rows = null;
+                if ($ok && $buffer !== '' && @fwrite($fh, $buffer) !== strlen($buffer)) {
+                    $ok = false;
+                }
+                if ($fetched < 1000) {
+                    break;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[gift] queue build failed: ' . $e->getMessage());
+            $ok = false;
+        }
+        if ($ok && @fwrite($fh, ']') !== 1) {
+            $ok = false;
+        }
+        if (!@fflush($fh)) {
+            $ok = false;
+        }
+        if (!@fclose($fh)) {
+            $ok = false;
+        }
+        $giftJson = json_encode($userdata);
+        if ($ok && ($giftJson === false || @file_put_contents($giftTmp, $giftJson) !== strlen($giftJson))) {
+            $ok = false;
+        }
+        if ($ok) {
+            @unlink('cronbot/username.json');
+            $ok = @rename($giftTmp, 'cronbot/gift') && @rename($buildFile, 'cronbot/username.json');
+            if (!$ok) {
+                @unlink('cronbot/gift');
+            }
+        }
+        if (!$ok) {
+            @unlink($buildFile);
+            @unlink($giftTmp);
+        }
+        return $ok;
     }
 }

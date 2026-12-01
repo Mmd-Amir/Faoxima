@@ -57,7 +57,7 @@ final class ConversationRoutes
             (bool) ($user['step'] == "tk_collect") => 'ticket_collect',
             (bool) ($user['step'] == "tk_desc" && ((string)$text !== '' || $photo || $video)) => 'ticket_submit',
             (bool) ($user['step'] == "tk_desc") => 'ticket_body_invalid',
-            (bool) (preg_match('/^ticketopen_(\w+)$/', $datain, $dataget)) => 'ticket_open',
+            (bool) (preg_match('/^ticketopen_(\w+?)(?:_b([0-9]{1,18}))?$/D', $datain, $dataget)) => 'ticket_open',
             (bool) (preg_match('/^(?:ticketmsg|ticketreply)_(\w+)$/', $datain, $dataget)) => 'ticket_reply',
             (bool) (preg_match('/^tk_album_(\w+)$/', $datain, $dataget)) => 'ticket_album',
             (bool) (preg_match('/^ticketclose_(\w+)$/', $datain, $dataget)) => 'ticket_close',

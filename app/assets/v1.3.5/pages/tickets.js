@@ -355,13 +355,15 @@ export async function ticketDetail(view, encodedTracking) {
     `;
 
     const $body = view.querySelector('#tk-body');
+    const THREAD_PAGE = 50;
     let currentData = null;
+    let loadingOlder = false;
 
     async function load() {
         $body.innerHTML = skeletonList(4);
         let data;
         try {
-            const res = await call('ticket_thread', { params: { t: tracking } });
+            const res = await call('ticket_thread', { params: { t: tracking, limit: THREAD_PAGE } });
             data = res?.obj;
         } catch (err) {
             $body.innerHTML = `<div class="empty">${icon('alert', 'class="ico ico-xxl ico-warn"')}<h3>خطا</h3><p class="muted">${escapeHtml(err.message || '')}</p></div>`;
@@ -375,12 +377,37 @@ export async function ticketDetail(view, encodedTracking) {
         render(data);
     }
 
+    async function loadOlder() {
+        if (!currentData || !currentData.has_more || !currentData.next_before || loadingOlder) return;
+        loadingOlder = true;
+        const $btn = $body.querySelector('#tk-load-older');
+        if ($btn) $btn.disabled = true;
+        try {
+            const res = await call('ticket_thread', { params: { t: tracking, limit: THREAD_PAGE, before: currentData.next_before } });
+            const older = res?.obj;
+            if (older && Array.isArray(older.messages)) {
+                const known = {};
+                (currentData.messages || []).forEach((m) => { known[String(m.id)] = true; });
+                const fresh = older.messages.filter((m) => !known[String(m.id)]);
+                currentData.messages = fresh.concat(currentData.messages || []);
+                currentData.has_more = !!older.has_more;
+                currentData.next_before = older.next_before || null;
+                render(currentData, true);
+            }
+        } catch (err) {
+            toast(err.message || 'خطا در دریافت پیام‌های قبلی', 'error', 2500);
+            if ($btn) $btn.disabled = false;
+        } finally {
+            loadingOlder = false;
+        }
+    }
+
     // Lightweight background poll so read receipts flip to "seen" live without a full re-render
     // (a full render() would re-wire click listeners and disrupt scroll/focus/open pickers).
     async function refreshReceipts() {
         if (!currentData) return;
         try {
-            const res = await call('ticket_thread', { params: { t: tracking } });
+            const res = await call('ticket_thread', { params: { t: tracking, limit: THREAD_PAGE } });
             const fresh = res?.obj;
             if (!fresh || !Array.isArray(fresh.messages)) return;
             const freshById = {};
@@ -429,7 +456,10 @@ export async function ticketDetail(view, encodedTracking) {
 
     let replyTarget = null;
 
-    function render(data) {
+    function render(data, keepScroll) {
+        const prevBox = keepScroll ? $body.querySelector('#tk-msgs') : null;
+        const prevOffset = prevBox ? prevBox.scrollHeight - prevBox.scrollTop : null;
+        const prevPageOffset = keepScroll ? document.documentElement.scrollHeight - window.scrollY : null;
         const meta = statusMeta(data.status, data.open);
         const msgs = Array.isArray(data.messages) ? data.messages : [];
         const bubbles = msgs.map((m) => {
@@ -500,14 +530,25 @@ export async function ticketDetail(view, encodedTracking) {
                 <span class="badge tk-status ${meta.cls}">${icon(meta.ic, 'class="ico"')} ${escapeHtml(meta.text)}</span>
             </div>
             <div class="tk-conversation">
-                <div id="tk-msgs">${bubbles || '<p class="muted center">پیامی نیست</p>'}</div>
+                <div id="tk-msgs">${data.has_more ? `<div class="center" style="margin:6px 0 10px"><button type="button" id="tk-load-older" class="btn btn-ghost">پیام‌های قبلی</button></div>` : ''}${bubbles || '<p class="muted center">پیامی نیست</p>'}</div>
             </div>
             ${replyBox}
         `;
 
         loadMediaInto($body);
         var msgsBox = $body.querySelector('#tk-msgs');
-        if (msgsBox) msgsBox.scrollTop = msgsBox.scrollHeight;
+        if (msgsBox) {
+            if (prevOffset !== null) {
+                msgsBox.scrollTop = Math.max(0, msgsBox.scrollHeight - prevOffset);
+            } else {
+                msgsBox.scrollTop = msgsBox.scrollHeight;
+            }
+        }
+        if (prevPageOffset !== null) {
+            window.scrollTo(0, Math.max(0, document.documentElement.scrollHeight - prevPageOffset));
+        }
+        const $older = $body.querySelector('#tk-load-older');
+        if ($older) $older.addEventListener('click', loadOlder);
         if (!$body.dataset.lbWired) {
             $body.dataset.lbWired = '1';
             $body.addEventListener('click', function (e) {

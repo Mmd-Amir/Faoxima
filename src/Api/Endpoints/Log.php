@@ -57,9 +57,9 @@ final class Log
 
 
         $count_user = \Faoxima\Core\Database\Db::select("user","*",null,null,"count");
-        $stmt = $pdo->prepare("SELECT * FROM user WHERE agent != 'f'");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM user WHERE agent != 'f'");
         $stmt->execute();
-        $count_agent = $stmt->rowCount();
+        $count_agent = (int) $stmt->fetchColumn();
         $count_invoice = \Faoxima\Core\Database\Db::select("invoice","*",null,null,"count");
         echo json_encode(array(
             'count_user' => $count_user,

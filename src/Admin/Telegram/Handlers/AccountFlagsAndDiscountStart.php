@@ -127,7 +127,7 @@ $iduser  در ربات  رفع مسدود گردید
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ کاربر دارای زیرمجموعه نمی باشد.", null, 'HTML');
                 return;
             }
-            $affiliatesUsers = \Faoxima\Core\Database\Db::select("user", "*", "affiliates", $iduser, "fetchAll");
+            $affiliatesUsers = \Faoxima\Core\Database\Db::select("user", "id", "affiliates", $iduser, "fetchAll");
             $count = 0;
             $text_affiliates = "";
             foreach ($affiliatesUsers as $affiliatesUser) {

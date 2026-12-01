@@ -94,12 +94,44 @@ final class DashboardRevenue
         } catch (\Throwable $e) { error_log('[dashboard] category: ' . $e->getMessage()); }
 
         try {
-            $st = $pdo->prepare("SELECT time_sell FROM " . \Faoxima\Admin\Reporting\Statistics::rx_stats_sales_source($pdo) . " sales WHERE time_sell >= :a AND " . \Faoxima\Admin\Reporting\Statistics::rx_stats_historical_sale_predicate());
-            $st->bindValue(':a', (int)$weekChartStart, PDO::PARAM_INT); $st->execute();
-            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ts) {
-                $t = (int)$ts; if ($t < $weekChartStart) continue;
-                $idx = ((int)date('w', $t) + 1) % 7;
-                $weekData[$idx]++;
+            $weekSource = \Faoxima\Admin\Reporting\Statistics::rx_stats_sales_source($pdo);
+            $weekPredicate = \Faoxima\Admin\Reporting\Statistics::rx_stats_historical_sale_predicate();
+            $weekEdges = [(int)$weekChartStart];
+            $weekLimit = strtotime('tomorrow');
+            $weekNext = strtotime('tomorrow', (int)$weekChartStart);
+            while ($weekNext !== false && $weekNext <= $weekLimit && count($weekEdges) < 16) {
+                $weekEdges[] = (int)$weekNext;
+                $weekNext = strtotime('tomorrow', (int)$weekNext);
+            }
+            $weekTail = (int)end($weekEdges);
+            $weekCases = [];
+            $weekParams = [':a' => (int)$weekChartStart, ':tail' => $weekTail];
+            for ($k = 0; $k < count($weekEdges) - 1; $k++) {
+                $weekCases[] = "COALESCE(SUM(CASE WHEN time_sell >= :s{$k} AND time_sell < :e{$k} THEN 1 ELSE 0 END),0) AS b{$k}";
+                $weekParams[":s{$k}"] = $weekEdges[$k];
+                $weekParams[":e{$k}"] = $weekEdges[$k + 1];
+            }
+            $weekCases[] = "COALESCE(SUM(CASE WHEN time_sell >= :tail THEN 1 ELSE 0 END),0) AS tailcount";
+            $st = $pdo->prepare("SELECT " . implode(', ', $weekCases) . " FROM " . $weekSource . " sales WHERE time_sell >= :a AND " . $weekPredicate);
+            foreach ($weekParams as $weekName => $weekValue) {
+                $st->bindValue($weekName, $weekValue, PDO::PARAM_INT);
+            }
+            $st->execute();
+            $weekRow = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            $st->closeCursor();
+            for ($k = 0; $k < count($weekEdges) - 1; $k++) {
+                $idx = ((int)date('w', $weekEdges[$k]) + 1) % 7;
+                $weekData[$idx] += (int)($weekRow["b{$k}"] ?? 0);
+            }
+            if ((int)($weekRow['tailcount'] ?? 0) > 0) {
+                $st = $pdo->prepare("SELECT time_sell FROM " . $weekSource . " sales WHERE time_sell >= :tail AND " . $weekPredicate);
+                $st->bindValue(':tail', $weekTail, PDO::PARAM_INT);
+                $st->execute();
+                while (($ts = $st->fetchColumn()) !== false) {
+                    $t = (int)$ts; if ($t < $weekChartStart) continue;
+                    $idx = ((int)date('w', $t) + 1) % 7;
+                    $weekData[$idx]++;
+                }
             }
         } catch (\Throwable $e) { error_log('[dashboard] weekly: ' . $e->getMessage()); }
 

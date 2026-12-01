@@ -245,11 +245,28 @@ final class Tickets
                 sendmessage($from_id, $datatextbot['dyn_tickets_not_available'] ?? "❌ این تیکت در دسترس نیست.", null, 'HTML');
                 return;
             }
-            $msgs = $pdo->prepare("SELECT * FROM support_message WHERE Tracking = ? ORDER BY id ASC");
-            $msgs->execute([$idtraking]);
+            $tkPageLimit = 20;
+            $tkBefore = isset($dataget[2]) ? (int)$dataget[2] : 0;
+            if ($tkBefore > 0) {
+                $msgs = $pdo->prepare("SELECT id, result, text FROM support_message WHERE Tracking = ? AND id < ? ORDER BY id DESC LIMIT " . ($tkPageLimit + 1));
+                $msgs->execute([$idtraking, $tkBefore]);
+            } else {
+                $msgs = $pdo->prepare("SELECT id, result, text FROM support_message WHERE Tracking = ? ORDER BY id DESC LIMIT " . ($tkPageLimit + 1));
+                $msgs->execute([$idtraking]);
+            }
             $allmsgs = $msgs->fetchAll(PDO::FETCH_ASSOC);
+            $tkOlderBefore = 0;
+            if (count($allmsgs) > $tkPageLimit) {
+                $allmsgs = array_slice($allmsgs, 0, $tkPageLimit);
+                $tkOlderBefore = (int)$allmsgs[$tkPageLimit - 1]['id'];
+            }
+            $allmsgs = array_reverse($allmsgs);
+            $tkHead = $pdo->prepare("SELECT text FROM support_message WHERE Tracking = ? ORDER BY id ASC LIMIT 1");
+            $tkHead->execute([$idtraking]);
+            $tkHeadText = $tkHead->fetchColumn();
+            $tkHead->closeCursor();
             $subject = '';
-            if (isset($allmsgs[0]['text']) && preg_match('/\[\[subj:([^\]]*)\]\]/u', (string)$allmsgs[0]['text'], $sm)) {
+            if ($tkHeadText !== false && preg_match('/\[\[subj:([^\]]*)\]\]/u', (string)$tkHeadText, $sm)) {
                 $subject = trim($sm[1]);
             }
             $lines = '';
@@ -261,10 +278,22 @@ final class Tickets
                 if ($bodyline === '') { $bodyline = '—'; }
                 $lines .= "$who:\n$bodyline\n— — —\n";
             }
+            if (!$hasMedia && ($tkOlderBefore > 0 || $tkBefore > 0)) {
+                $tkMediaProbe = $pdo->prepare("SELECT 1 FROM support_message WHERE Tracking = ? AND (text LIKE '%[[photo:_%]]%' OR text LIKE '%[[video:_%]]%') LIMIT 1");
+                $tkMediaProbe->execute([$idtraking]);
+                $hasMedia = $tkMediaProbe->fetchColumn() !== false;
+                $tkMediaProbe->closeCursor();
+            }
             $isclosed = $tkdetail['status'] == 'close';
             $statelabel = $isclosed ? \Faoxima\Telegram\Support\MessageTemplates::plain('ticket_state_closed') : \Faoxima\Telegram\Support\MessageTemplates::plain('ticket_state_open');
             $tickethead = \Faoxima\Telegram\Support\MessageTemplates::get('ticket_detail_header', [], ['ticket_id' => $idtraking, 'department' => $tkdetail['name_departman'], 'subject' => ($subject !== '' ? $subject : '—'), 'state' => $statelabel, 'lines' => $lines]);
             $kbrows = [];
+            if ($tkOlderBefore > 0) {
+                $kbrows[] = [['text' => '⬆️ پیام‌های قبلی', 'callback_data' => 'ticketopen_' . $idtraking . '_b' . $tkOlderBefore]];
+            }
+            if ($tkBefore > 0) {
+                $kbrows[] = [['text' => '⬇️ جدیدترین پیام‌ها', 'callback_data' => 'ticketopen_' . $idtraking]];
+            }
             if ($hasMedia) {
                 $kbrows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('ticket_btn_media'), 'callback_data' => 'tk_album_' . $idtraking]];
             }
@@ -305,7 +334,7 @@ final class Tickets
             $rws = $pdo->prepare("SELECT text FROM support_message WHERE Tracking = ? ORDER BY id ASC");
             $rws->execute([$idtraking]);
             $allMedia = [];
-            foreach ($rws->fetchAll(PDO::FETCH_ASSOC) as $rr) {
+            while (($rr = $rws->fetch(PDO::FETCH_ASSOC)) !== false) {
                 if (preg_match_all('/\[\[(photo|video):([^\]]+)\]\]/', (string)$rr['text'], $mmm, PREG_SET_ORDER)) {
                     foreach ($mmm as $one) { $allMedia[] = ['type' => $one[1], 'file_id' => $one[2]]; }
                 }

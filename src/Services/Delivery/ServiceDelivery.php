@@ -1370,16 +1370,8 @@ final class ServiceDelivery
         }
 
         if (method_exists(\Faoxima\Telegram\Support\InfoCards::class, 'nm_renderInfoCardForInvoice')) {
-            $cardPath = \Faoxima\Telegram\Support\InfoCards::nm_renderInfoCardForInvoice($panel_info, $username_service, $invoice_id, $user_id);
+            $cardPath = \Faoxima\Telegram\Support\InfoCards::nm_renderInfoCardForInvoice($panel_info, $username_service, $invoice_id, $user_id, $availability['sub'] ? $sub_link : '');
             if ($cardPath !== null) {
-                $kb = json_decode((string) $finalKeyboard, true);
-                if (!is_array($kb) || !isset($kb['inline_keyboard']) || !is_array($kb['inline_keyboard'])) {
-                    $kb = ['inline_keyboard' => []];
-                }
-                if (!method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'isQrDisabled') || !\Faoxima\Telegram\Support\InfoCardRenderer::isQrDisabled()) {
-                    array_unshift($kb['inline_keyboard'], [['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_qr_code_btn', '📷 دریافت QR Code'), 'callback_data' => 'infocard_qr_' . $invoice_id]]);
-                }
-                $cardKeyboard = json_encode($kb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $rxCardPhotoResult = null;
                 $rxCardTextResult = null;
                 $rxCardTextState = 'not_attempted';
@@ -1394,13 +1386,13 @@ final class ServiceDelivery
                         $rxSetDelivery('card', $rxCardPhotoState, true);
                         @unlink($cardPath);
                         $rxCardTextAttempted = true;
-                        [$rxCardTextResult, $rxCardTextState, $rxCardTextChunks] = $rxSendServiceText($cardKeyboard);
+                        [$rxCardTextResult, $rxCardTextState, $rxCardTextChunks] = $rxSendServiceText($finalKeyboard);
                         $rxSetDelivery('text', $rxCardTextState, true);
                         $rxServiceCaptionDelivered = $rxCardTextState === 'confirmed';
                         $rxCardQrState = 'not_attempted';
-                        if ($rxCardTextState === 'failed' && $rxCardTextChunks === 0 && method_exists(\Faoxima\Telegram\Support\InfoCards::class, 'nm_sendServiceQrFallback') && is_string($sub_link) && trim($sub_link) !== '') {
+                        if ($rxCardPhotoState === 'failed' && $rxCardTextState === 'failed' && $rxCardTextChunks === 0 && method_exists(\Faoxima\Telegram\Support\InfoCards::class, 'nm_sendServiceQrFallback') && is_string($sub_link) && trim($sub_link) !== '') {
                             $rxCardQrDetail = null;
-                            $rxCardQrFallback = \Faoxima\Telegram\Support\InfoCards::nm_sendServiceQrFallback($user_id, $sub_link, $image, '', $cardKeyboard, $rxCardQrDetail);
+                            $rxCardQrFallback = \Faoxima\Telegram\Support\InfoCards::nm_sendServiceQrFallback($user_id, $sub_link, $image, '', $finalKeyboard, $rxCardQrDetail);
                             $rxCardQrState = is_array($rxCardQrDetail) ? (string) ($rxCardQrDetail['state'] ?? \Faoxima\Services\Fulfillment\DeliveryState::deliveryResultState($rxCardQrFallback)) : \Faoxima\Services\Fulfillment\DeliveryState::deliveryResultState($rxCardQrFallback);
                             $rxSetDelivery('qr', $rxCardQrState, $rxCardQrState !== 'skipped');
                         }
@@ -1415,7 +1407,7 @@ final class ServiceDelivery
                         'photo'        => new CURLFile($cardPath),
                         'caption'      => $cleanCaption,
                         'parse_mode'   => 'HTML',
-                        'reply_markup' => $cardKeyboard,
+                        'reply_markup' => $finalKeyboard,
                     ], null, $rxCardDelivery);
                     $rxCardState = $rxCardDelivery['media_state'];
                     $rxSetDelivery('card', $rxCardState, true);

@@ -218,9 +218,11 @@ final class ServiceList
                 AND Status IN ('active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold', 'disabled', 'disablebyadmin')
                 ORDER BY time_sell DESC, id_invoice ASC");
             $stmt->execute([':id_user' => $fromId]);
-            $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            $identity = $invoices !== [] ? new ServiceProductIdentity($pdo, (string) $fromId) : null;
-            foreach ($invoices as $invoice) {
+            $identity = null;
+            while (($invoice = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
+                if ($identity === null) {
+                    $identity = new ServiceProductIdentity($pdo, (string) $fromId);
+                }
                 $storedName = $invoice['name_product'];
                 if (!$legacyFound) {
                     $legacyFound = md5($storedName === null ? 'NULL' : 'P:' . $storedName) === $legacyProductKey;

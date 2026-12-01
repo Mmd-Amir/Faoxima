@@ -45,7 +45,7 @@ final class InlineInvoiceAndResellerTools
 
         switch ($adminAction) {
         case 1:
-            $sql = "SELECT * FROM invoice WHERE (username LIKE CONCAT('%', :username, '%') OR note  LIKE CONCAT('%', :notes, '%') OR Volume LIKE CONCAT('%',:Volume, '%') OR Service_time LIKE CONCAT('%',:Service_time, '%')) AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold')";
+            $sql = "SELECT * FROM invoice WHERE (username LIKE CONCAT('%', :username, '%') OR note  LIKE CONCAT('%', :notes, '%') OR Volume LIKE CONCAT('%',:Volume, '%') OR Service_time LIKE CONCAT('%',:Service_time, '%')) AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') ORDER BY CAST(time_sell AS UNSIGNED) DESC, id_invoice DESC LIMIT 50";
             $stmt = $pdo->prepare($sql);
             $stmt->bindParam(':username', $query, PDO::PARAM_STR);
             $stmt->bindParam(':Service_time', $query, PDO::PARAM_STR);

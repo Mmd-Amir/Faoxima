@@ -265,12 +265,58 @@ final class BroadcastFiles
         return $set;
     }
 
-    public static function recoverBroadcastInflight(string $baseDir, string $usersFileTxt, string $token, int $selfWorker, array $sentSet): int
+    public static function sentSubset(string $usersFileTxt, string $token, array $candidates, array $extraFiles = []): array
+    {
+        $want = [];
+        foreach ($candidates as $id) {
+            $id = trim((string) $id);
+            if ($id !== '') {
+                $want[$id] = true;
+            }
+        }
+        $found = [];
+        $wanted = count($want);
+        if ($wanted === 0) {
+            return $found;
+        }
+        $files = glob($usersFileTxt . '.w*.' . $token . '.sent') ?: [];
+        foreach ($extraFiles as $extra) {
+            if ($extra !== '' && !in_array($extra, $files, true)) {
+                $files[] = $extra;
+            }
+        }
+        foreach ($files as $f) {
+            if (!is_file($f)) {
+                continue;
+            }
+            $in = @fopen($f, 'r');
+            if (!$in) {
+                continue;
+            }
+            while (($line = fgets($in)) !== false) {
+                $line = trim($line);
+                if ($line !== '' && isset($want[$line]) && !isset($found[$line])) {
+                    $found[$line] = true;
+                    if (count($found) === $wanted) {
+                        break;
+                    }
+                }
+            }
+            fclose($in);
+            if (count($found) === $wanted) {
+                break;
+            }
+        }
+        return $found;
+    }
+
+    public static function recoverBroadcastInflight(string $baseDir, string $usersFileTxt, string $token, int $selfWorker, ?array $sentSet = null): int
     {
         $files = [];
         $held = [];
         $recovered = [];
         $seen = [];
+        $pending = [];
         foreach (glob($usersFileTxt . '.w*.' . $token . '.inflight') ?: [] as $inf) {
             if (!preg_match('/\.w(\d+)\.' . preg_quote($token, '/') . '\.inflight$/', $inf, $m)) {
                 continue;
@@ -288,13 +334,23 @@ final class BroadcastFiles
                 $held[] = $lh;
             }
             foreach (self::loadLinesFromTxt($inf, PHP_INT_MAX) as $id) {
-                if ($id !== '' && !isset($sentSet[$id]) && !isset($seen[$id])) {
-                    $seen[$id] = true;
-                    $recovered[] = $id;
+                if ($id !== '' && !isset($pending[$id])) {
+                    $pending[$id] = true;
                 }
             }
             $files[] = $inf;
         }
+        if ($sentSet === null) {
+            $sentSet = self::sentSubset($usersFileTxt, $token, array_map('strval', array_keys($pending)));
+        }
+        foreach ($pending as $id => $unused) {
+            $id = (string) $id;
+            if (!isset($sentSet[$id])) {
+                $seen[$id] = true;
+                $recovered[] = $id;
+            }
+        }
+        $pending = null;
 
         $ok = true;
         if (!empty($recovered)) {

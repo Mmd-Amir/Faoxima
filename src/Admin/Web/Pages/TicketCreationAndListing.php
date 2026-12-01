@@ -41,7 +41,8 @@ final class TicketCreationAndListing
         &$tkStatus,
         &$tkStatusActive,
         &$tkStatusOptions,
-        &$viewT
+        &$viewT,
+        &$tkOlderBefore = null
     ) {
         if (($adminWebPage ?? null) !== 'tickets.php') {
             return;
@@ -110,17 +111,49 @@ final class TicketCreationAndListing
         $ticketRow = null;
         $tkReactionsByMsg = [];
         $tkBodyById = [];
+        $tkOlderBefore = null;
         if ($viewT !== '') {
-            $st = $pdo->prepare("SELECT * FROM support_message WHERE Tracking = ? ORDER BY id ASC");
+            $st = $pdo->prepare("SELECT * FROM support_message WHERE Tracking = ? ORDER BY id ASC LIMIT 1");
             $st->execute([$viewT]);
-            $thread = $st->fetchAll(PDO::FETCH_ASSOC);
-            $ticketRow = $thread[0] ?? null;
-            if (!$ticketRow) { $viewT = ''; }
+            $ticketRow = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            $st->closeCursor();
+            if (!$ticketRow) {
+                $viewT = '';
+            } else {
+                $tkThreadLimit = 100;
+                $tkThreadBefore = max(0, (int)($_GET['before'] ?? 0));
+                if ($tkThreadBefore > 0) {
+                    $st = $pdo->prepare("SELECT * FROM support_message WHERE Tracking = ? AND id < ? ORDER BY id DESC LIMIT " . ($tkThreadLimit + 1));
+                    $st->execute([$viewT, $tkThreadBefore]);
+                } else {
+                    $st = $pdo->prepare("SELECT * FROM support_message WHERE Tracking = ? ORDER BY id DESC LIMIT " . ($tkThreadLimit + 1));
+                    $st->execute([$viewT]);
+                }
+                $thread = $st->fetchAll(PDO::FETCH_ASSOC);
+                if (count($thread) > $tkThreadLimit) {
+                    $thread = array_slice($thread, 0, $tkThreadLimit);
+                    $tkOlderBefore = (int)$thread[$tkThreadLimit - 1]['id'];
+                }
+                $thread = array_reverse($thread);
+            }
         }
         if ($viewT !== '' && $thread) {
             $pdo->prepare("UPDATE support_message SET seen_by_admin = 1 WHERE Tracking = ? AND result = 'user' AND seen_by_admin = 0")->execute([$viewT]);
             $ids = array_map(function ($r) { return (int)$r['id']; }, $thread);
             foreach ($thread as $r) { $tkBodyById[(int)$r['id']] = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_media((string)$r['text'])['body']; }
+            $tkMissingReplies = [];
+            foreach ($thread as $r) {
+                $tkReplyId = isset($r['reply_to_id']) ? (int)$r['reply_to_id'] : 0;
+                if ($tkReplyId > 0 && !array_key_exists($tkReplyId, $tkBodyById)) {
+                    $tkMissingReplies[$tkReplyId] = true;
+                }
+            }
+            if ($tkMissingReplies !== []) {
+                $tkReplyIds = array_map('intval', array_keys($tkMissingReplies));
+                $st = $pdo->prepare("SELECT id, text FROM support_message WHERE Tracking = ? AND id IN (" . implode(',', array_fill(0, count($tkReplyIds), '?')) . ")");
+                $st->execute(array_merge([$viewT], $tkReplyIds));
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $tkBodyById[(int)$r['id']] = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_media((string)$r['text'])['body']; }
+            }
             $tkReactionsByMsg = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_thread_reactions($pdo, $thread, 'admin:' . (string)($_SESSION['user'] ?? ''));
         }
         $ticketSubject = $ticketRow ? \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_subject((string)$ticketRow['text']) : '';

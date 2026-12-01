@@ -119,16 +119,16 @@ final class BulkPrice
 
     public static function fx_bp_match(PDO $pdo, array $filter): array
     {
-        $rows = $pdo->query("SELECT id, name_product, price_product, Location, category, hide_panel FROM product ORDER BY (position = 0) ASC, position ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
-
         $mode = (string)($filter['cat_mode'] ?? 'all');
         $cat = trim((string)($filter['category'] ?? ''));
         $panel = trim((string)($filter['panel'] ?? ''));
         $q = trim(self::fx_bp_normalize_digits((string)($filter['q'] ?? '')));
 
+        $rows = $pdo->query("SELECT id, name_product, price_product, Location, category" . ($panel !== '' ? ", hide_panel" : "") . " FROM product ORDER BY (position = 0) ASC, position ASC, id ASC");
+
         $out = [];
         $seen = [];
-        foreach ($rows as $row) {
+        while (($row = $rows->fetch(PDO::FETCH_ASSOC)) !== false) {
             $id = (int)$row['id'];
             if (isset($seen[$id])) {
                 continue;
@@ -162,6 +162,7 @@ final class BulkPrice
                 break;
             }
         }
+        $rows->closeCursor();
         return $out;
     }
 

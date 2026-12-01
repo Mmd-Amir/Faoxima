@@ -3,7 +3,7 @@
 namespace Faoxima\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $ManagePanel, $Percent, $Response, $_rx_nav_styles, $_rx_svc_styles, $admin_ids, $adminrulecheck, $backuser, $before, $callback_query_id, $codeproduct, $configDelivery, $configs, $connect, $contact_id, $data, $data_limit, $datain, $dataoutput, $datatextbot, $day, $error, $errorreport, $extend, $first_name, $from_id, $id_invoice, $info_product, $keyboard, $keyboard_buy, $lastupdate, $list_marzban_panel_user, $list_marzban_panel_userschange, $manualDeliveryResult, $marzban_list_get, $namekeyboard, $nameloc, $namestatus, $otherreport, $otherservice, $output, $page, $pages, $pdo, $pricelastextend, $prodcut, $product, $randomString, $request_contact, $result, $row, $rwm, $rxCfgQrDelivery, $rxQrDelivery, $rxQvDelivery, $rxSubQrDelivery, $setting, $status, $step_payment, $stmt, $text, $text_inline, $textbotlang, $textconnect, $textextend, $textinfo, $textsub, $timeDiffday, $update, $user, $user_phone, $userdate, $username, $usernameconfig, $value, $valurcashbackextend, $version, $xuiIpLimitConfigured.
+ * Handler stage. Inherited by value: $ManagePanel, $Percent, $Response, $_rx_nav_styles, $_rx_svc_styles, $admin_ids, $adminrulecheck, $backuser, $before, $callback_query_id, $codeproduct, $configDelivery, $configs, $connect, $contact_id, $data, $data_limit, $datain, $dataoutput, $datatextbot, $day, $error, $errorreport, $extend, $first_name, $from_id, $id_invoice, $info_product, $keyboard, $keyboard_buy, $lastupdate, $list_marzban_panel_user, $list_marzban_panel_userschange, $manualDeliveryResult, $marzban_list_get, $namekeyboard, $nameloc, $namestatus, $otherreport, $otherservice, $output, $page, $pages, $pdo, $pricelastextend, $prodcut, $product, $randomString, $request_contact, $result, $row, $rwm, $rxCfgQrDelivery, $rxQrDelivery, $rxSubQrDelivery, $setting, $status, $step_payment, $stmt, $text, $text_inline, $textbotlang, $textconnect, $textextend, $textinfo, $textsub, $timeDiffday, $update, $user, $user_phone, $userdate, $username, $usernameconfig, $value, $valurcashbackextend, $version, $xuiIpLimitConfigured.
  * Inherited or exported by reference: $dataget, $message_id, $telegramHandler, $telegramRoute.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -66,7 +66,6 @@ final class AccountAndServices
         $rwm,
         $rxCfgQrDelivery,
         $rxQrDelivery,
-        $rxQvDelivery,
         $rxSubQrDelivery,
         $setting,
         $status,
@@ -392,6 +391,7 @@ final class AccountAndServices
                     _rx_svc_styles: $_rx_svc_styles,
                     backuser: $backuser,
                     callback_query_id: $callback_query_id ?? null,
+                    callbackHasPhoto: !empty($update['callback_query']['message']['photo']),
                     codeproduct: $codeproduct,
                     data: $data,
                     dataget: $dataget,
@@ -409,7 +409,6 @@ final class AccountAndServices
                     pages: $pages,
                     pdo: $pdo ?? null,
                     row: $row,
-                    rxQvDelivery: $rxQvDelivery ?? null,
                     setting: $setting ?? null,
                     status: $status,
                     stmt: $stmt,

@@ -279,12 +279,12 @@ if ($text == "/start") {
     $timeacc = jdate('H:i:s', $current_time);
     $first_name = htmlspecialchars($first_name);
     $Balanceuser = number_format($user['Balance'], 0);
-    $stmt = $pdo->prepare("SELECT * FROM Payment_report WHERE id_user = :from_id AND payment_Status = 'paid' AND bottype = :apibot");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM Payment_report WHERE id_user = :from_id AND payment_Status = 'paid' AND bottype = :apibot");
     $stmt->execute([
         ':from_id' => $from_id,
         ':apibot' => $ApiToken
     ]);
-    $countpayment = $stmt->rowCount();
+    $countpayment = (int) $stmt->fetchColumn();
     $userjoin = jdate('Y/m/d H:i:s', $user['register']);
     $text_account = "
 🗂 اطلاعات حساب کاربری شما :
@@ -305,12 +305,12 @@ if ($text == "/start") {
     }
     return;
 } elseif ($text == $text_bot_var['btn_keyboard']['my_service'] or $datain == "backorder") {
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
     $stmt->bindParam(':id_user', $from_id);
     $stmt->bindParam(':apibot', $ApiToken);
     $stmt->execute();
-    $invoices = $stmt->fetch(PDO::FETCH_ASSOC);
-    if ($stmt->rowCount() == 0) {
+    $invoices = (int) $stmt->fetchColumn();
+    if ($invoices == 0) {
         sendmessage($from_id, "⛔️ شما هیچ سرویسی فعالی ندارید", null, 'html');
         return;
     }
@@ -356,11 +356,11 @@ if ($text == "/start") {
         sendmessage($from_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json, 'html');
     }
 } elseif ($datain == 'next_page') {
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
     $stmt->bindParam(':id_user', $from_id);
     $stmt->bindParam(':apibot', $ApiToken);
     $stmt->execute();
-    $numpage = $stmt->rowCount();
+    $numpage = (int) $stmt->fetchColumn();
     $page = $user['pagenumber'];
     $items_per_page = 20;
     $sum = $user['pagenumber'] * $items_per_page;
@@ -405,11 +405,11 @@ if ($text == "/start") {
     \Faoxima\Core\Database\Db::update("user", "pagenumber", $next_page, "id", $from_id);
     Editmessagetext($from_id, $message_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json);
 } elseif ($datain == 'previous_page') {
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE id_user = :id_user AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND bottype = :apibot");
     $stmt->bindParam(':id_user', $from_id);
     $stmt->bindParam(':apibot', $ApiToken);
     $stmt->execute();
-    $numpage = $stmt->rowCount();
+    $numpage = (int) $stmt->fetchColumn();
     $page = $user['pagenumber'];
     $items_per_page = 20;
     $sum = $user['pagenumber'] * $items_per_page;
@@ -526,12 +526,12 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
         deletemessage($from_id, $message_id);
     }
     if ($marzban_list_get['type'] == "Manualsale") {
-        $stmt = $pdo->prepare("SELECT * FROM manualsell WHERE codepanel = :codepanel AND codeproduct = :codeproduct AND status = 'active'");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM manualsell WHERE codepanel = :codepanel AND codeproduct = :codeproduct AND status = 'active'");
         $value = "usertest";
         $stmt->bindParam(':codepanel', $marzban_list_get['code_panel']);
         $stmt->bindParam(':codeproduct', $value);
         $stmt->execute();
-        $configexits = $stmt->rowCount();
+        $configexits = (int) $stmt->fetchColumn();
         if (intval($configexits) == 0) {
             sendmessage($from_id, "❌ موجودی این سرویس به پایان رسیده.", null, 'HTML');
             return;
@@ -741,15 +741,14 @@ if ($text == $text_bot_var['btn_keyboard']['buy'] && $setting['active_step_note'
 if (mysqli_num_rows($locationproduct) == 1) {
     $location = mysqli_fetch_assoc($locationproduct)['name_panel'];
     $locationproduct = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $location, "select");
-    $query = "SELECT * FROM product
+    $query = "SELECT COUNT(*) FROM product
               WHERE (Location = '{$locationproduct['name_panel']}' OR Location = '/all')
               AND (agent = '{$userbot['agent']}' OR agent = 'all')";
     $stmt = $pdo->prepare($query);
     $stmt->execute();
-    $productnotexits = $stmt->rowCount();
+    $productnotexits = (int) $stmt->fetchColumn();
 
 
-        $productnotexits = $stmt->rowCount();
         if ($locationproduct['hide_user'] != null) {
             $list_user = json_decode($locationproduct['hide_user'], true);
             if (in_array($from_id, $list_user)) {
@@ -757,9 +756,9 @@ if (mysqli_num_rows($locationproduct) == 1) {
                 return;
             }
         }
-        $stmt = $pdo->prepare("SELECT * FROM invoice WHERE status = 'active' OR status = 'end_of_time' OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold'");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE status = 'active' OR status = 'end_of_time' OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold'");
         $stmt->execute();
-        $countinovoice = $stmt->rowCount();
+        $countinovoice = (int) $stmt->fetchColumn();
         if ($locationproduct['limit_panel'] != "unlimited") {
             if ($countinovoice >= $locationproduct['limit_panel']) {
                 sendmessage($from_id, $textbotlang['Admin']['managepanel']['limitedpanelfirst'], null, 'HTML');
@@ -868,9 +867,9 @@ if (mysqli_num_rows($locationproduct) == 1) {
         \Faoxima\Telegram\Conversation\ConversationData::savedata("clear", "name_panel", $locationproduct['name_panel']);
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE (status = 'active' OR status = 'end_of_time' OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND  Service_location = '{$locationproduct['name_panel']}'");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE (status = 'active' OR status = 'end_of_time' OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND  Service_location = '{$locationproduct['name_panel']}'");
     $stmt->execute();
-    $countinovoice = $stmt->rowCount();
+    $countinovoice = (int) $stmt->fetchColumn();
     if ($locationproduct['limit_panel'] != "unlimited") {
         if ($countinovoice >= $locationproduct['limit_panel']) {
             sendmessage($from_id, $textbotlang['Admin']['managepanel']['limitedpanel'], null, 'HTML');
@@ -879,12 +878,12 @@ if (mysqli_num_rows($locationproduct) == 1) {
     }
 
 
-    $query = "SELECT * FROM product
+    $query = "SELECT COUNT(*) FROM product
               WHERE (Location = '{$locationproduct['name_panel']}' OR Location = '/all')
               AND (agent = '{$userbot['agent']}' OR agent = 'all')";
     $stmt = $pdo->prepare($query);
     $stmt->execute();
-    $productnotexits = $stmt->rowCount();
+    $productnotexits = (int) $stmt->fetchColumn();
 
     if ($productnotexits != 0 and $setting['show_product'] == false) {
 
@@ -1229,11 +1228,11 @@ if (mysqli_num_rows($locationproduct) == 1) {
     }
     if ($marzban_list_get['type'] == "Manualsale") {
         $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
-        $stmt = $pdo->prepare("SELECT * FROM manualsell WHERE codepanel = :codepanel AND codeproduct = :codeproduct AND status = 'active'");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM manualsell WHERE codepanel = :codepanel AND codeproduct = :codeproduct AND status = 'active'");
         $stmt->bindParam(':codepanel', $marzban_list_get['code_panel']);
         $stmt->bindParam(':codeproduct', $datafactor['code_product']);
         $stmt->execute();
-        $configexits = $stmt->rowCount();
+        $configexits = (int) $stmt->fetchColumn();
         if (intval($configexits) == 0) {
             sendmessage($from_id, "❌ موجودی این سرویس به پایان رسیده لطفا سرویسی دیگر را خریداری کنید.", null, 'HTML');
             return;
@@ -1433,10 +1432,10 @@ if (mysqli_num_rows($locationproduct) == 1) {
         }
     }
     $balanceformatsell = number_format(\Faoxima\Core\Database\Db::select("user", "Balance", "id", $from_id, "select")['Balance'], 0);
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE name_product != 'سرویس تست'  AND id_user = :id_user");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE name_product != 'سرویس تست'  AND id_user = :id_user");
     $stmt->bindParam(':id_user', $from_id);
     $stmt->execute();
-    $countinvoice = $stmt->rowCount();
+    $countinvoice = (int) $stmt->fetchColumn();
     $textonebuy = "";
     if ($countinvoice == 1) {
         $textonebuy = "📌 خرید اول کاربر";
@@ -1835,12 +1834,12 @@ $textonebuy
     deletemessage($from_id, $message_id);
 
     $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
-    $query = "SELECT * FROM product
+    $query = "SELECT COUNT(*) FROM product
               WHERE (Location = '{$nameloc['Service_location']}' OR Location = '/all')
               AND (agent = '{$userbot['agent']}' OR agent = 'all')";
     $stmt = $pdo->prepare($query);
     $stmt->execute();
-    $productnotexits = $stmt->rowCount();
+    $productnotexits = (int) $stmt->fetchColumn();
 
     if ($productnotexits != 0 && $setting['show_product'] == false) {
 

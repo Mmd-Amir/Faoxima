@@ -213,62 +213,124 @@ final class BackupRuntime
         if ($deadline === null) {
             $deadline = microtime(true) + 240;
         }
+        $partPath = $filePath . '.tmp';
+        $handle = false;
+        $dump = null;
         try {
-            $handle = @fopen($filePath, 'w');
+            $dump = self::openStreamingConnection();
+            $unbuffered = $dump instanceof PDO;
+            if (!$unbuffered) {
+                $dump = $pdo;
+            }
+            $handle = @fopen($partPath, 'w');
             if ($handle === false) {
-                self::logMessage('ERROR', 'Unable to open dump file for writing', ['file' => $filePath]);
+                self::logMessage('ERROR', 'Unable to open dump file for writing', ['file' => $partPath]);
                 return false;
             }
+            $write = static function ($handle, string $chunk): void {
+                if ($chunk !== '' && @fwrite($handle, $chunk) !== strlen($chunk)) {
+                    throw new RuntimeException('backup_write_failed');
+                }
+            };
             $header = sprintf("-- Database: `%s`\n-- Generated at: %s\n\nSET FOREIGN_KEY_CHECKS=0;\n\n", $databaseName, date('c'));
-            fwrite($handle, $header);
-            $tablesStmt = $pdo->query('SHOW TABLES');
-            $tableCount = 0;
-            while ($tableRow = $tablesStmt->fetch(PDO::FETCH_NUM)) {
+            $write($handle, $header);
+            $tablesStmt = $dump->query('SHOW TABLES');
+            $tableNames = $tablesStmt->fetchAll(PDO::FETCH_COLUMN, 0);
+            $tablesStmt->closeCursor();
+            $tablesStmt = null;
+            foreach ($tableNames as $tableName) {
                 if (microtime(true) >= $deadline) {
                     throw new RuntimeException('backup_deadline_exceeded');
                 }
-                $tableName = $tableRow[0];
-                $tableCount++;
-                $createStmt = $pdo->query("SHOW CREATE TABLE `{$tableName}`");
+                $tableName = (string) $tableName;
+                $createStmt = $dump->query("SHOW CREATE TABLE `{$tableName}`");
                 $createData = $createStmt->fetch(PDO::FETCH_ASSOC);
+                $createStmt->closeCursor();
+                $createStmt = null;
                 if (!isset($createData['Create Table'])) {
                     continue;
                 }
-                fwrite($handle, "DROP TABLE IF EXISTS `{$tableName}`;\n");
-                fwrite($handle, $createData['Create Table'] . ";\n\n");
-                $dataStmt = $pdo->query("SELECT * FROM `{$tableName}`");
+                $write($handle, "DROP TABLE IF EXISTS `{$tableName}`;\n");
+                $write($handle, $createData['Create Table'] . ";\n\n");
+                $dataStmt = $dump->query("SELECT * FROM `{$tableName}`");
                 $rowCount = 0;
+                $columnSql = null;
                 while ($row = $dataStmt->fetch(PDO::FETCH_ASSOC)) {
                     if (($rowCount % 100) === 0 && microtime(true) >= $deadline) {
                         throw new RuntimeException('backup_deadline_exceeded');
                     }
                     $rowCount++;
-                    $columns = [];
+                    if ($columnSql === null) {
+                        $columns = [];
+                        foreach ($row as $column => $unused) {
+                            $columns[] = '`' . str_replace('`', '``', $column) . '`';
+                        }
+                        $columnSql = implode(', ', $columns);
+                    }
                     $values = [];
-                    foreach ($row as $column => $value) {
-                        $columns[] = '`' . str_replace('`', '``', $column) . '`';
+                    foreach ($row as $value) {
                         if ($value === null) {
                             $values[] = 'NULL';
                         } else {
                             $values[] = $pdo->quote($value);
                         }
                     }
-                    $insertLine = sprintf(
+                    $write($handle, sprintf(
                         "INSERT INTO `%s` (%s) VALUES (%s);\n",
                         $tableName,
-                        implode(', ', $columns),
+                        $columnSql,
                         implode(', ', $values)
-                    );
-                    fwrite($handle, $insertLine);
+                    ));
                 }
-                fwrite($handle, "\n");
+                $dataStmt->closeCursor();
+                $dataStmt = null;
+                $write($handle, "\n");
             }
-            fwrite($handle, "SET FOREIGN_KEY_CHECKS=1;\n");
-            fclose($handle);
+            $write($handle, "SET FOREIGN_KEY_CHECKS=1;\n");
+            if (!@fflush($handle)) {
+                throw new RuntimeException('backup_write_failed');
+            }
+            $closed = @fclose($handle);
+            $handle = false;
+            if (!$closed || !@rename($partPath, $filePath)) {
+                throw new RuntimeException('backup_finalize_failed');
+            }
             return true;
         } catch (Throwable $throwable) {
             self::logException($throwable, ['function' => 'createSqlDump', 'database' => $databaseName]);
+            if ($handle !== false) {
+                @fclose($handle);
+            }
+            @unlink($partPath);
             return false;
+        } finally {
+            $dump = null;
+        }
+    }
+
+    private static function openStreamingConnection(): ?PDO
+    {
+        $dsn = $GLOBALS['dsn'] ?? null;
+        if (!is_string($dsn) || trim($dsn) === '') {
+            return null;
+        }
+        $options = isset($GLOBALS['options']) && is_array($GLOBALS['options']) ? $GLOBALS['options'] : [];
+        $options[PDO::ATTR_PERSISTENT] = false;
+        $options[PDO::ATTR_ERRMODE] = PDO::ERRMODE_EXCEPTION;
+        $bufferedKey = defined('Pdo\Mysql::ATTR_USE_BUFFERED_QUERY')
+            ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY
+            : (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY') ? \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY : null);
+        if ($bufferedKey === null) {
+            return null;
+        }
+        $options[$bufferedKey] = false;
+        try {
+            return function_exists('rx_connect_pdo')
+                ? rx_connect_pdo($dsn, (string) ($GLOBALS['usernamedb'] ?? ''), (string) ($GLOBALS['passworddb'] ?? ''), $options)
+                : new PDO($dsn, (string) ($GLOBALS['usernamedb'] ?? ''), (string) ($GLOBALS['passworddb'] ?? ''), $options);
+        } catch (Throwable $e) {
+            self::logMessage('WARNING', 'createSqlDump: streaming connection unavailable, using shared connection', ['error' => $e->getMessage()]);
+            return null;
         }
     }
 

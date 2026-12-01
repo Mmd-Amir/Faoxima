@@ -89,7 +89,8 @@ if (\Faoxima\Admin\Web\Pages\TicketCreationAndListing::handle(
         tkStatus: $tkStatus,
         tkStatusActive: $tkStatusActive,
         tkStatusOptions: $tkStatusOptions,
-        viewT: $viewT
+        viewT: $viewT,
+        tkOlderBefore: $tkOlderBefore
     ) !== true) {
     unset($adminWebPage);
     return;
@@ -400,6 +401,12 @@ unset($adminWebPage);
             <div class="card ticket-conversation">
                 <div class="ticket-conversation__head"><div><span class="ticket-conversation__mark" aria-hidden="true"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('message', 'svg-icon svg-sm'); ?></span><strong>گفت‌وگوی تیکت</strong></div><span class="badge <?php echo $sclass; ?>"><?php echo $slabel; ?></span></div>
                 <div class="tk-chat">
+                    <?php if ($tkOlderBefore !== null || (int)($_GET['before'] ?? 0) > 0): ?>
+                    <div class="chip-row" style="justify-content:center; margin-bottom:8px;">
+                        <?php if ($tkOlderBefore !== null): ?><a href="tickets.php?t=<?php echo urlencode($viewT); ?>&amp;before=<?php echo (int)$tkOlderBefore; ?>" class="btn btn-outline btn-sm">پیام‌های قبلی</a><?php endif; ?>
+                        <?php if ((int)($_GET['before'] ?? 0) > 0): ?><a href="tickets.php?t=<?php echo urlencode($viewT); ?>" class="btn btn-outline btn-sm">جدیدترین پیام‌ها</a><?php endif; ?>
+                    </div>
+                    <?php endif; ?>
                     <?php foreach ($thread as $mrow):
                         $m = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_media((string)$mrow['text']);
                         $mid = (int)$mrow['id'];
@@ -792,10 +799,11 @@ unset($adminWebPage);
                 }
 
                 var TRACKING = <?php echo json_encode($viewT); ?>;
+                var TK_THREAD_BEFORE = <?php echo json_encode(max(0, (int)($_GET['before'] ?? 0))); ?>;
                 var RECEIPT_CHECK_2_HTML = <?php echo json_encode(\Faoxima\Admin\Web\Support\Icons::icon('check', 'svg-icon tk-receipt-2')); ?>;
                 function pollTicketState() {
                     if (!TRACKING) return;
-                    fetch('tickets.php?ajax=poll_state&t=' + encodeURIComponent(TRACKING))
+                    fetch('tickets.php?ajax=poll_state&t=' + encodeURIComponent(TRACKING) + '&limit=101' + (TK_THREAD_BEFORE > 0 ? '&before=' + TK_THREAD_BEFORE : ''))
                         .then(function (r) { return r.json(); })
                         .then(function (res) {
                             if (!res || !res.ok || !Array.isArray(res.messages)) return;

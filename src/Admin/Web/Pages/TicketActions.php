@@ -110,8 +110,15 @@ final class TicketActions
             try {
                 $T = trim((string)($_GET['t'] ?? ''));
                 if ($T === '') { echo json_encode(['ok' => false]); exit; }
-                $rows = $pdo->prepare("SELECT id, result, seen_by_user FROM support_message WHERE Tracking = ?");
-                $rows->execute([$T]);
+                $pollLimit = isset($_GET['limit']) && is_numeric($_GET['limit']) ? min(max((int)$_GET['limit'], 1), 500) : 0;
+                $pollBefore = isset($_GET['before']) && is_numeric($_GET['before']) ? max(0, (int)$_GET['before']) : 0;
+                if ($pollLimit > 0) {
+                    $rows = $pdo->prepare("SELECT id, result, seen_by_user FROM support_message WHERE Tracking = ?" . ($pollBefore > 0 ? " AND id < ?" : "") . " ORDER BY id DESC LIMIT " . $pollLimit);
+                    $rows->execute($pollBefore > 0 ? [$T, $pollBefore] : [$T]);
+                } else {
+                    $rows = $pdo->prepare("SELECT id, result, seen_by_user FROM support_message WHERE Tracking = ?");
+                    $rows->execute([$T]);
+                }
                 $thread = $rows->fetchAll(PDO::FETCH_ASSOC);
                 $reactionsByMsg = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_thread_reactions($pdo, $thread, 'admin:' . (string)($_SESSION['user'] ?? ''));
                 $out = [];

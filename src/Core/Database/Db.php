@@ -551,6 +551,14 @@ final class Db
             $query .= " WHERE $whereField = :whereValue";
         }
 
+        if ($type == "count") {
+            if (trim((string) $field) === '*') {
+                $query = "SELECT COUNT(*) FROM $table" . ($whereField !== null ? " WHERE $whereField = :whereValue" : '');
+            } else {
+                $query = "SELECT COUNT(*) FROM ($query) AS rx_count_source";
+            }
+        }
+
         try {
             $stmt = $pdo->prepare($query);
             if ($whereField !== null) {
@@ -559,7 +567,8 @@ final class Db
 
             $stmt->execute();
             if ($type == "count") {
-                $result = $stmt->rowCount();
+                $result = (int) $stmt->fetchColumn();
+                $stmt->closeCursor();
             } elseif ($type == "FETCH_COLUMN") {
                 $results = $stmt->fetchAll(PDO::FETCH_COLUMN);
                 if ($table === 'admin' && $field === 'id_admin') {

@@ -108,80 +108,41 @@ $textday
                 ]
             ]);
 
-            @ini_set('memory_limit', '1G');
             @set_time_limit(300);
 
-
+            $rxStartLock = @fopen('cronbot/startaction.lock', 'c');
+            if ($rxStartLock && !@flock($rxStartLock, LOCK_EX | LOCK_NB)) {
+                @fclose($rxStartLock);
+                if (!empty($callback_query_id)) {
+                    telegram('answerCallbackQuery', [
+                        'callback_query_id' => $callback_query_id,
+                        'text'              => '⏳ عملیات در حال آماده‌سازی است.',
+                        'show_alert'        => false,
+                        'cache_time'        => 0,
+                    ]);
+                }
+                return;
+            }
+            try {
             if ($typeservice == "unpinmessage") {
-                $userlist = json_encode(\Faoxima\Core\Database\Db::select("user", "id", null, null, "fetchAll"));
                 $message_id = Editmessagetext($from_id, $message_id, "✅ عملیات آغاز گردید پس از پایان اطلاع رسانی خواهد شد.", $cancelmessage);
                 $dataunpin = json_encode(array(
                     "id_admin" => $from_id,
                     'type' => "unpinmessage",
                     "id_message" => $message_id['result']['message_id']
                 ));
-                \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromJson($userlist); $userlist = null;
-                file_put_contents('cronbot/info', $dataunpin);
+                $rxBuilt = \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromQuery($pdo, "1=1");
+                self::rx_publishOrReport($rxBuilt, $dataunpin, $from_id, $keyboardadmin);
             } elseif ($typeservice == "sendmessage") {
-                $rxStartLock = @fopen('cronbot/startaction.lock', 'c');
-                if ($rxStartLock && !@flock($rxStartLock, LOCK_EX | LOCK_NB)) {
-                    @fclose($rxStartLock);
-                    if (!empty($callback_query_id)) {
-                        telegram('answerCallbackQuery', [
-                            'callback_query_id' => $callback_query_id,
-                            'text'              => '⏳ عملیات در حال آماده‌سازی است.',
-                            'show_alert'        => false,
-                            'cache_time'        => 0,
-                        ]);
-                    }
-                    return;
-                }
                 $broadcastStatus = method_exists(\Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::class, 'nm_getBroadcastStatus') ? \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_getBroadcastStatus() : null;
                 if ($broadcastStatus !== null) {
-                    if ($rxStartLock) { @flock($rxStartLock, LOCK_UN); @fclose($rxStartLock); }
                     Editmessagetext($from_id, $message_id, \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_buildBroadcastStatusText($broadcastStatus), \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_buildBroadcastStatusKeyboard($broadcastStatus), 'HTML');
                     return;
                 }
                 $statusMessageId = $message_id;
-                if ($agent == "all") {
-                    if ($typeusermessage == "all") {
-                        $userslist = json_encode(\Faoxima\Core\Database\Db::select("user", "id", "User_Status", "Active", "fetchAll"));
-                    } elseif ($typeusermessage == "customer") {
-                        if ($userdata['selectpanel'] == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        } else {
-                            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}') AND u.User_Status = 'Active'");
-                        }
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    } elseif ($typeusermessage == "nonecustomer") {
-                        $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    }
-                } else {
-                    if ($typeusermessage == "all") {
-                        $userslist = json_encode(\Faoxima\Core\Database\Db::select("user", "id", "agent", $agent, "fetchAll"));
-                    } elseif ($typeusermessage == "customer") {
-                        if ($userdata['selectpanel'] == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        } else {
-                            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE  u.agent =  :agent AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}') AND u.User_Status = 'Active'");
-                        }
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    } elseif ($typeusermessage == "nonecustomer") {
-                        $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    }
-                }
+                $rxAudience = self::rx_audienceFilter($agent, $typeusermessage, $userdata, $panel);
                 Editmessagetext($from_id, $statusMessageId, "✅ عملیات آغاز گردید پس از پایان اطلاع رسانی خواهد شد.", $cancelmessage);
-                $rxBuilt = \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromJson($userslist); $userslist = null;
+                $rxBuilt = self::rx_buildQueue($pdo, $rxAudience, $userslist);
                 $data = json_encode(array(
                     "id_admin" => $from_id,
                     'type' => "sendmessage",
@@ -192,7 +153,7 @@ $textday
                     "btnmessage" => $userdata['btntypemessage'],
                     "status" => "queued",
                     "stats" => array(
-                        "total" => (int) $rxBuilt,
+                        "total" => max(0, (int) $rxBuilt),
                         "success" => 0,
                         "blocked" => 0,
                         "deleted" => 0,
@@ -201,50 +162,13 @@ $textday
                         "started_at" => time()
                     )
                 ));
-                $rxInfoWritten = file_put_contents('cronbot/info', $data);
-                if ($rxStartLock) { @flock($rxStartLock, LOCK_UN); @fclose($rxStartLock); }
-                $broadcastStatus = ($rxInfoWritten !== false && method_exists(\Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::class, 'nm_getBroadcastStatus')) ? \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_getBroadcastStatus() : null;
+                $rxInfoWritten = self::rx_publishOrReport($rxBuilt, $data, $from_id, $keyboardadmin);
+                $broadcastStatus = ($rxInfoWritten && method_exists(\Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::class, 'nm_getBroadcastStatus')) ? \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_getBroadcastStatus() : null;
                 if ($broadcastStatus !== null) {
                     Editmessagetext($from_id, $statusMessageId, \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_buildBroadcastStatusText($broadcastStatus), \Faoxima\Admin\Telegram\Bootstrap\RuntimeHelpers::nm_buildBroadcastStatusKeyboard($broadcastStatus), 'HTML');
                 }
             } elseif ($typeservice == "forwardmessage") {
-                if ($agent == "all") {
-                    if ($typeusermessage == "all") {
-                        $userslist = json_encode(\Faoxima\Core\Database\Db::select("user", "id", "User_Status", "Active", "fetchAll"));
-                    } elseif ($typeusermessage == "customer") {
-                        if ($userdata['selectpanel'] == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        } else {
-                            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}') AND u.User_Status = 'Active'");
-                        }
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    } elseif ($typeusermessage == "nonecustomer") {
-                        $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    }
-                } else {
-                    if ($typeusermessage == "all") {
-                        $userslist = json_encode(\Faoxima\Core\Database\Db::select("user", "id", "agent", $agent, "fetchAll"));
-                    } elseif ($typeusermessage == "customer") {
-                        if ($userdata['selectpanel'] == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        } else {
-                            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}') AND u.User_Status = 'Active'");
-                        }
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    } elseif ($typeusermessage == "nonecustomer") {
-                        $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'");
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    }
-                }
+                $rxAudience = self::rx_audienceFilter($agent, $typeusermessage, $userdata, $panel);
                 $message_id = Editmessagetext($from_id, $message_id, "✅ عملیات آغاز گردید پس از پایان اطلاع رسانی خواهد شد.", $cancelmessage);
                 $data = json_encode(array(
                     "id_admin" => $from_id,
@@ -254,56 +178,12 @@ $textday
                     "pingmessage" => $userdata['typepinmessage'],
                     "pinduration" => $userdata['pinduration'] ?? 'none',
                 ));
-                $rxBuilt = \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromJson($userslist); $userslist = null;        file_put_contents('cronbot/info', $data);
+                $rxBuilt = self::rx_buildQueue($pdo, $rxAudience, $userslist);
+                self::rx_publishOrReport($rxBuilt, $data, $from_id, $keyboardadmin);
             } elseif ($typeservice == "xdaynotmessage") {
                 $timedaystamp = intval($userdata['daynoyuse']) * 86400;
                 $timenouser = time() - $timedaystamp;
-                if ($agent == "all") {
-                    $stmt = $pdo->prepare("SELECT id FROM user  WHERE last_message_time < $timenouser");
-                    $stmt->execute();
-                    $userslist = json_encode($stmt->fetchAll());
-                } else {
-                    if ($typeusermessage == "all") {
-                        if ($typeusermessage == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.last_message_time < :time");
-                            $stmt->bindParam(':time', $timenouser, PDO::PARAM_STR);
-                            $stmt->execute();
-                            $userslist = json_encode($stmt->fetchAll());
-                        } elseif ($typeusermessage == "customer") {
-                            if ($userdata['selectpanel'] == "all") {
-                                $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.last_message_time < :time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id);");
-                            } else {
-                                $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                                $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.last_message_time < :time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}');");
-                            }
-                            $stmt->bindParam(':time', $timenouser, PDO::PARAM_STR);
-                            $stmt->execute();
-                            $userslist = json_encode($stmt->fetchAll());
-                        } elseif ($typeusermessage == "nonecustomer") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.last_message_time < :time AND NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id);");
-                            $stmt->bindParam(':time', $timenouser, PDO::PARAM_STR);
-                            $stmt->execute();
-                            $userslist = json_encode($stmt->fetchAll());
-                        }
-                    } elseif ($typeusermessage == "customer") {
-                        if ($userdata['selectpanel'] == "all") {
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND u.last_message_time < :time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id);");
-                        } else {
-                            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
-                            $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND u.last_message_time < :time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = '{$panel['name_panel']}');");
-                        }
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->bindParam(':time', $timenouser, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    } elseif ($typeusermessage == "nonecustomer") {
-                        $stmt = $pdo->prepare("SELECT u.id FROM user u WHERE u.agent =  :agent AND u.last_message_time < :time AND NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id);");
-                        $stmt->bindParam(':agent', $agent, PDO::PARAM_STR);
-                        $stmt->bindParam(':time', $timenouser, PDO::PARAM_STR);
-                        $stmt->execute();
-                        $userslist = json_encode($stmt->fetchAll());
-                    }
-                }
+                $rxAudience = self::rx_inactiveAudienceFilter($agent, $typeusermessage, $userdata, $timenouser, $panel);
                 $message_id = Editmessagetext($from_id, $message_id, "✅ عملیات آغاز گردید پس از پایان اطلاع رسانی خواهد شد.", $cancelmessage);
                 $data = json_encode(array(
                     "id_admin" => $from_id,
@@ -314,11 +194,82 @@ $textday
                     "pinduration" => $userdata['pinduration'] ?? 'none',
                     "btnmessage" => $userdata['btntypemessage']
                 ));
-                $rxBuilt = \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromJson($userslist); $userslist = null;        file_put_contents('cronbot/info', $data);
+                $rxBuilt = self::rx_buildQueue($pdo, $rxAudience, $userslist);
+                self::rx_publishOrReport($rxBuilt, $data, $from_id, $keyboardadmin);
+            }
+            } finally {
+                if ($rxStartLock) { @flock($rxStartLock, LOCK_UN); @fclose($rxStartLock); }
             }
             break;
         }
 
         return true;
+    }
+
+    private static function rx_audienceFilter($agent, $typeusermessage, $userdata, &$panel): ?array
+    {
+        $agentSql = $agent == "all" ? "" : "u.agent = :rx_agent AND ";
+        $agentParams = $agent == "all" ? [] : [':rx_agent' => (string) $agent];
+        if ($typeusermessage == "all") {
+            if ($agent == "all") {
+                return ["u.User_Status = :rx_status", [':rx_status' => 'Active']];
+            }
+            return ["u.agent = :rx_agent", $agentParams];
+        }
+        if ($typeusermessage == "customer") {
+            if ($userdata['selectpanel'] == "all") {
+                return [$agentSql . "EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'", $agentParams];
+            }
+            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
+            return [$agentSql . "EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = :rx_panel) AND u.User_Status = 'Active'", $agentParams + [':rx_panel' => (string) ($panel['name_panel'] ?? '')]];
+        }
+        if ($typeusermessage == "nonecustomer") {
+            return [$agentSql . "NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id) AND u.User_Status = 'Active'", $agentParams];
+        }
+        return null;
+    }
+
+    private static function rx_inactiveAudienceFilter($agent, $typeusermessage, $userdata, int $timenouser, &$panel): ?array
+    {
+        if ($agent == "all") {
+            return ["u.last_message_time < " . $timenouser, []];
+        }
+        $timeParams = [':rx_time' => (string) $timenouser];
+        if ($typeusermessage == "all") {
+            return ["u.last_message_time < :rx_time", $timeParams];
+        }
+        $agentParams = [':rx_agent' => (string) $agent] + $timeParams;
+        if ($typeusermessage == "customer") {
+            if ($userdata['selectpanel'] == "all") {
+                return ["u.agent = :rx_agent AND u.last_message_time < :rx_time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id)", $agentParams];
+            }
+            $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $userdata['selectpanel'], "select");
+            return ["u.agent = :rx_agent AND u.last_message_time < :rx_time AND EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id AND i.Service_location = :rx_panel)", $agentParams + [':rx_panel' => (string) ($panel['name_panel'] ?? '')]];
+        }
+        if ($typeusermessage == "nonecustomer") {
+            return ["u.agent = :rx_agent AND u.last_message_time < :rx_time AND NOT EXISTS ( SELECT 1 FROM invoice i WHERE i.id_user = u.id)", $agentParams];
+        }
+        return null;
+    }
+
+    private static function rx_buildQueue($pdo, ?array $audience, $legacyList): int
+    {
+        if ($audience === null) {
+            return (int) \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromJson($legacyList, true);
+        }
+        return \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_writeBroadcastQueueFromQuery($pdo, $audience[0], $audience[1]);
+    }
+
+    private static function rx_publishOrReport(int $built, string $infoJson, $from_id, $keyboardadmin): bool
+    {
+        $buildPresent = is_file(\Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_buildFilePath());
+        if ($built >= 0 && $buildPresent && \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_publishBroadcastQueue($infoJson)) {
+            return true;
+        }
+        \Faoxima\Admin\Telegram\Handlers\BroadcastQueueHelpers::nm_discardBroadcastBuild();
+        if ($built < 0 || $buildPresent) {
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ خطایی رخ داده لطفا مراحل ارسال پیام از اول انجام دهید", $keyboardadmin, 'HTML');
+        }
+        return false;
     }
 }

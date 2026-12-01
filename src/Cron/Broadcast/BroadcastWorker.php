@@ -517,7 +517,15 @@ final class BroadcastWorker
         $batch = [];
         if (is_file($this->usersFileTxt) || !is_file($this->usersFileJson)) {
             $recovered = $this->lockedClaim(function () {
-                return BroadcastFiles::recoverBroadcastInflight($this->baseDir, $this->usersFileTxt, $this->bcToken, $this->workerId, BroadcastFiles::loadBroadcastSentSet($this->usersFileTxt, $this->bcToken));
+                $count = 0;
+                $current = $this->infoUpdate(function (array &$c) use (&$count) {
+                    $count = BroadcastFiles::recoverBroadcastInflight($this->baseDir, $this->usersFileTxt, $this->bcToken, $this->workerId);
+                    return false;
+                });
+                if ($current === null) {
+                    $this->abandon('broadcast_superseded');
+                }
+                return $count;
             });
             if ($recovered > 0) {
                 $this->log('RECOVER — ' . $recovered . ' users returned from inflight to queue');
@@ -532,22 +540,26 @@ final class BroadcastWorker
             $this->batchSource = 'inflight-recover';
         } elseif ($this->usingTxtMode) {
             $batch = $this->lockedClaim(function () {
-                $this->infoUpdate(function (array &$c) {
+                $claimed = [];
+                $current = $this->infoUpdate(function (array &$c) use (&$claimed) {
                     if (empty($c['status']) || $c['status'] === 'queued') {
                         $c['status'] = 'running';
                     }
                     if (!isset($c['stats']) || !is_array($c['stats'])) {
                         $c['stats'] = [];
                     }
-                    if ((int) ($c['stats']['total'] ?? 0) > 0) {
-                        return;
+                    if ((int) ($c['stats']['total'] ?? 0) <= 0) {
+                        $c['stats']['total'] = (is_file($this->usersFileTxt) ? BroadcastFiles::countLines($this->usersFileTxt) : 0) + $this->allInflight();
+                        if (empty($c['stats']['started_at'])) {
+                            $c['stats']['started_at'] = time();
+                        }
                     }
-                    $c['stats']['total'] = (is_file($this->usersFileTxt) ? BroadcastFiles::countLines($this->usersFileTxt) : 0) + $this->allInflight();
-                    if (empty($c['stats']['started_at'])) {
-                        $c['stats']['started_at'] = time();
-                    }
+                    $claimed = BroadcastFiles::claimBatchToInflight($this->usersFileTxt, $this->inflightFile, self::BATCH_SIZE);
                 });
-                return BroadcastFiles::claimBatchToInflight($this->usersFileTxt, $this->inflightFile, self::BATCH_SIZE);
+                if ($current === null) {
+                    $this->abandon('broadcast_superseded');
+                }
+                return $claimed;
             });
             $this->batchSource = 'txt-claim';
         } elseif ($this->usingJsonMode) {
@@ -683,7 +695,7 @@ final class BroadcastWorker
              FROM user WHERE id = :id2 LIMIT 1"
         );
 
-        $sentSet = BroadcastFiles::loadBroadcastSentSet($this->usersFileTxt, $this->bcToken) + BroadcastFiles::loadSentSet($this->sentFile);
+        $sentSet = BroadcastFiles::sentSubset($this->usersFileTxt, $this->bcToken, $batch, [$this->sentFile]);
         $rxBcLog = function (string $line): void {
             $this->log($line);
         };

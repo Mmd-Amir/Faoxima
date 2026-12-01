@@ -3,6 +3,7 @@
 namespace Faoxima\Telegram\Support;
 
 use CURLFile;
+use Faoxima\Services\Delivery\ServiceDelivery;
 use Throwable;
 
 final class InfoCards
@@ -39,7 +40,7 @@ final class InfoCards
         return '';
     }
 
-    public static function nm_renderInfoCardForInvoice($panel_info, $username_service, $invoice_id, $user_id)
+    public static function nm_renderInfoCardForInvoice($panel_info, $username_service, $invoice_id, $user_id, ?string $subscriptionLink = null, ?array $panelData = null)
     {
         if (!method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'createServiceInfoCard')) {
             return null;
@@ -55,14 +56,14 @@ final class InfoCards
         }
         global $ManagePanel, $setting;
         try {
-            if (!isset($ManagePanel) || !is_object($ManagePanel) || !method_exists($ManagePanel, 'DataUser')) {
-                return null;
-            }
             $name_panel = is_array($panel_info) ? ($panel_info['name_panel'] ?? '') : '';
             if ($name_panel === '') {
                 return null;
             }
-            $data = @$ManagePanel->DataUser($name_panel, $username_service);
+            $data = $panelData;
+            if ($data === null && isset($ManagePanel) && is_object($ManagePanel) && method_exists($ManagePanel, 'DataUser')) {
+                $data = @$ManagePanel->DataUser($name_panel, $username_service);
+            }
             if (!is_array($data) || (isset($data['status']) && $data['status'] === 'Unsuccessful')) {
                 return null;
             }
@@ -76,14 +77,18 @@ final class InfoCards
             }
 
             $color = method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'getInfoCardColor') ? \Faoxima\Telegram\Support\InfoCardRenderer::getInfoCardColor() : 'yellow';
+            if ($subscriptionLink === null) {
+                $panelLink = $data['subscription_url'] ?? '';
+                $deliveryPanel = ServiceDelivery::rxPurchaseDeliveryPanel($panel_info, $panelLink);
+                $subscriptionLink = is_string($panelLink) && ServiceDelivery::rxShouldShowConnectionLink($deliveryPanel) ? $panelLink : '';
+            }
             $params = [
                 'config_name'    => (string)$username_service,
                 'bot_username'   => $botUsername,
                 'user_id'        => (string)$user_id,
+                'qr_payload'     => $subscriptionLink,
             ] + $usage;
-            $outPath = (defined('REFACTORED_LEGACY_ROOT') ? REFACTORED_LEGACY_ROOT : __DIR__)
-                . DIRECTORY_SEPARATOR . 'infocard_' . $user_id . '_' . bin2hex(random_bytes(3)) . '.png';
-            $written = \Faoxima\Telegram\Support\InfoCardRenderer::createServiceInfoCard($params, $color, $outPath);
+            $written = InfoCardRenderer::createServiceInfoCard($params, $color);
             if ($written === false) {
                 return null;
             }
@@ -203,9 +208,6 @@ final class InfoCards
             $caption = '✨ <b>' . htmlspecialchars((string)$row['username'], ENT_QUOTES, 'UTF-8') . '</b>'
                 . htmlspecialchars($note, ENT_QUOTES, 'UTF-8');
             $__kbButtons = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_manage'), 'callback_data' => 'product_' . $row['id_invoice']]];
-            if (!method_exists(\Faoxima\Telegram\Support\InfoCardRenderer::class, 'isQrDisabled') || !\Faoxima\Telegram\Support\InfoCardRenderer::isQrDisabled()) {
-                $__kbButtons[] = ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_qr_code_btn', '📷 دریافت QR Code'), 'callback_data' => 'infocard_qr_' . $row['id_invoice']];
-            }
             $kb = json_encode(['inline_keyboard' => [$__kbButtons]], JSON_UNESCAPED_UNICODE);
             $attempted++;
             try {

@@ -280,12 +280,12 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     $datefirst = time() - 86400;
     $desired_date_time_start = time() - 3600;
     $month_date_time_start = time() - 2592000;
-    $sql = "SELECT * FROM invoice WHERE time_sell > :requestedDate AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
+    $sql = "SELECT COUNT(*) FROM invoice WHERE time_sell > :requestedDate AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':id_user', $id_user);
     $stmt->bindParam(':requestedDate', $desired_date_time_start);
     $stmt->execute();
-    $listhours = $stmt->rowCount();
+    $listhours = (int) $stmt->fetchColumn();
     $sql = "SELECT SUM(price_product) FROM invoice WHERE time_sell > :requestedDate AND (Status = 'active' OR Status = 'end_of_time'  OR Status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':id_user', $id_user);
@@ -295,12 +295,12 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     if ($suminvoicehours == null) {
         $suminvoicehours = "0";
     }
-    $sql = "SELECT * FROM invoice WHERE time_sell > :requestedDate AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
+    $sql = "SELECT COUNT(*) FROM invoice WHERE time_sell > :requestedDate AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':id_user', $id_user);
     $stmt->bindParam(':requestedDate', $month_date_time_start);
     $stmt->execute();
-    $listmonth = $stmt->rowCount();
+    $listmonth = (int) $stmt->fetchColumn();
     $sql = "SELECT SUM(price_product) FROM invoice WHERE time_sell > :requestedDate AND (Status = 'active' OR Status = 'end_of_time'  OR Status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') AND name_product != 'سرویس تست' AND id_user = :id_user AND bottype = '$ApiToken'";
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':id_user', $id_user);
@@ -414,9 +414,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     $stmt2 = $pdo->prepare("SELECT COUNT( DISTINCT id_user) as count FROM `invoice` WHERE name_product = 'سرویس تست' AND  bottype = '$ApiToken'");
     $stmt2->execute();
     $statisticsorder = $stmt2->fetch(PDO::FETCH_ASSOC)['count'];
-    $stmt = $pdo->prepare("SELECT * FROM invoice WHERE name_product = 'سرویس تست' AND bottype = '$ApiToken'");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice WHERE name_product = 'سرویس تست' AND bottype = '$ApiToken'");
     $stmt->execute();
-    $count_usertest = $stmt->rowCount();
+    $count_usertest = (int) $stmt->fetchColumn();
     $sql1 = "SELECT COUNT(*) AS invoice_count FROM invoice WHERE (status = 'active' OR status = 'end_of_time' OR status = 'end_of_volume' OR status = 'sendedwarn' OR status = 'send_on_hold') AND name_product != 'سرویس تست' AND bottype = '$ApiToken'";
     $stmt1 = $pdo->query($sql1);
     $invoice = $stmt1->fetch(PDO::FETCH_ASSOC)['invoice_count'];

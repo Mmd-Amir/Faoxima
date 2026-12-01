@@ -243,7 +243,7 @@ async function usertestPage(view) {
 let _ticketsModulePromise = null;
 function loadTicketsPage() {
     if (_ticketsModulePromise) return _ticketsModulePromise;
-    _ticketsModulePromise = import('./pages/tickets.js?v=2');
+    _ticketsModulePromise = import('./pages/tickets.js?v=3');
     return _ticketsModulePromise;
 }
 async function ticketsPage(view) {

@@ -223,7 +223,6 @@ final class ServiceKeyboardLayout
             'service_manage' => ['🔧 مدیریت سرویس / بازگشت به اطلاعات', 'user_dynamic_lists', 'service_actions'],
             'copy_subscription' => ['📋 کپی لینک اشتراک', 'user_dynamic_lists', 'copy_text_btn'],
             'service_open' => ['📂 مشاهده سرویس', 'user_dynamic_lists', 'user_services_list'],
-            'infocard_qr' => ['📷 دریافت QR Code', 'user_dynamic_lists', 'service_actions'],
             'confirm_status' => ['✅ تایید تغییر وضعیت', 'user_dynamic_lists', 'user_confirms'],
             'confirm_link' => ['✅ تایید تغییر لینک', 'user_dynamic_lists', 'user_confirms'],
             'stock_extend' => ['🔄 تمدید سرویس دستی', 'user_dynamic_lists', 'nmstock_actions'],
