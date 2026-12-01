@@ -17,6 +17,7 @@ if (\Faoxima\Admin\Web\Pages\TrustChannelRequest::handle(
         FIELDS: $FIELDS,
         _csrf: $_csrf,
         cur: $cur,
+        fieldErrors: $fieldErrors,
         footerError: $footerError,
         f: $f,
         new: $new ?? null,
@@ -62,6 +63,11 @@ unset($adminWebPage);
         #main-content .tc-card input[type="text"] { box-sizing: border-box; width: 100%; min-height: 44px; padding: 11px 13px; color: var(--text-main); background: var(--surface-1); border: 1px solid var(--border-soft); border-radius: 10px; font-size: 13px; }
         #main-content .tc-card input[type="text"]:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); outline-offset: 2px; }
         #main-content .tc-card .tc-channel-hint { display: block; width: 100%; margin: 0; color: var(--text-muted); font-size: 10px; line-height: 1.8; text-align: center; overflow-wrap: anywhere; }
+        #main-content .tc-card input[type="text"][aria-invalid="true"] { border-color: #e5484d; }
+        .tc-field-error { display: block; width: 100%; margin: 0; color: #e5484d; font-size: 11px; line-height: 1.8; text-align: center; overflow-wrap: anywhere; }
+        .tc-dest-formats { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
+        .tc-dest-formats li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--surface-1); color: var(--text-muted); font-size: 10px; line-height: 1.8; }
+        .tc-dest-formats code { max-width: 100%; color: var(--text-main); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
         #main-content .tc-card .switch:focus-within { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 30px; }
         #main-content .tc-savebar { padding: 18px 0; gap: 8px; }
         #main-content .tc-savebar .btn { min-height: 38px; border-radius: 10px; font-size: 12px; }
@@ -123,7 +129,7 @@ unset($adminWebPage);
                         <?php echo \Faoxima\Admin\Web\Support\Icons::icon('shield', 'svg-icon svg-lg'); ?>
                         تنظیم کانال اعتماد
                     </div>
-                    <div class="page-head__sub">گزارش عمومی خریدهای موفق را به یک کانال تلگرامی ارسال کنید</div>
+                    <div class="page-head__sub">گزارش عمومی خریدهای موفق را به یک کانال، گروه یا سوپرگروه تلگرامی ارسال کنید</div>
                 </div>
             </div>
 
@@ -140,10 +146,10 @@ unset($adminWebPage);
                 </div>
             <?php endif; ?>
 
-            <?php if (!empty($footerError)): ?>
+            <?php if (!empty($footerError) || !empty($fieldErrors)): ?>
                 <div class="alert alert-danger" role="alert">
                     <?php echo \Faoxima\Admin\Web\Support\Icons::icon('circle-exclamation', 'svg-icon'); ?>
-                    <span>تغییرات ذخیره نشد: <?php echo htmlspecialchars((string)$footerError, ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span>تغییرات ذخیره نشد: <?php echo !empty($footerError) ? htmlspecialchars((string)$footerError, ENT_QUOTES, 'UTF-8') : 'خطاهای مشخص‌شده را اصلاح کنید.'; ?></span>
                 </div>
             <?php endif; ?>
 
@@ -154,7 +160,7 @@ unset($adminWebPage);
                 <div class="card tc-card">
                     <div class="tc-heading">
                         <span class="tc-heading__icon" aria-hidden="true"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('shield', 'svg-icon'); ?></span>
-                        <div><strong>گزارش خرید در کانال اعتماد</strong><p>کانال مقصد و رویدادهایی را که می‌خواهید منتشر شوند انتخاب کنید.</p></div>
+                        <div><strong>گزارش خرید در کانال اعتماد</strong><p>مقصد گزارش و رویدادهایی را که می‌خواهید منتشر شوند انتخاب کنید.</p></div>
                     </div>
                     <?php foreach ($FIELDS as $f):
                         $col = $f['col'];
@@ -173,11 +179,22 @@ unset($adminWebPage);
                                         <span class="switch__slot"></span>
                                     </label>
                                 <?php else: ?>
+                                    <?php $fieldError = (string)($fieldErrors[$col] ?? ''); ?>
                                     <input type="text" id="<?php echo $idAttr; ?>" name="<?php echo $idAttr; ?>"
                                         value="<?php echo htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8'); ?>"
                                         placeholder="<?php echo htmlspecialchars($f['placeholder'] ?? '', ENT_QUOTES); ?>"
+                                        autocapitalize="off" spellcheck="false"
+                                        <?php echo $fieldError !== '' ? 'aria-invalid="true" aria-describedby="' . $idAttr . '_error"' : ''; ?>
                                         style="direction:ltr; text-align:left;">
-                                    <small class="tc-channel-hint">نام کاربری کانال با @ یا شناسهٔ عددی آن با پیشوند ‎-100 را وارد کنید.</small>
+                                    <?php if ($fieldError !== ''): ?>
+                                        <small class="tc-field-error" id="<?php echo $idAttr; ?>_error" role="alert"><?php echo htmlspecialchars($fieldError, ENT_QUOTES, 'UTF-8'); ?></small>
+                                    <?php endif; ?>
+                                    <small class="tc-channel-hint">نام کاربری عمومی گروه یا کانال را با @، یا شناسهٔ عددی کامل آن را وارد کنید. برای گروه خصوصی از شناسهٔ عددی استفاده کنید. ربات باید در مقصد اجازهٔ ارسال پیام داشته باشد.</small>
+                                    <ul class="tc-dest-formats">
+                                        <li><span>کانال یا سوپرگروه عمومی</span><code dir="ltr">@my_reports</code></li>
+                                        <li><span>گروه معمولی</span><code dir="ltr">-123456789</code></li>
+                                        <li><span>سوپرگروه یا کانال (شناسهٔ کامل)</span><code dir="ltr">-1001234567890</code></li>
+                                    </ul>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -261,7 +278,7 @@ unset($adminWebPage);
     if (!box || !ta || !sw) return;
 
     var MAX = parseInt(box.getAttribute('data-max'), 10) || 1000;
-    var ALLOWED = ['b', 'code', 'tg-spoiler', 'a'];
+    var ALLOWED = ['b', 'code', 'tg-spoiler', 'a', 'tg-emoji'];
     var linkBar = document.getElementById('tcLinkBar');
     var linkUrl = document.getElementById('tcLinkUrl');
     var countEl = document.getElementById('tcFooterCount');
@@ -292,6 +309,7 @@ unset($adminWebPage);
         var names = [];
         var text = '';
         var error = '';
+        var emojiMark = 0;
         src.replace(/\r\n?/g, '\n').split(/(<[^<>]*>)/).forEach(function (part, i) {
             if (error || part === '') return;
             var m = i % 2 === 1 ? part.match(/^<(\/)?\s*([A-Za-z][A-Za-z0-9-]*)(\s[^<>]*)?>$/) : null;
@@ -304,14 +322,16 @@ unset($adminWebPage);
             var closing = m[1] === '/';
             var name = m[2].toLowerCase();
             var attrs = m[3] || '';
-            if (ALLOWED.indexOf(name) < 0) { error = 'تگ «' + name + '» پشتیبانی نمی‌شود؛ فقط ضخیم، کد، اسپویلر و پیوند مجاز است.'; return; }
+            if (ALLOWED.indexOf(name) < 0) { error = 'تگ «' + name + '» پشتیبانی نمی‌شود؛ فقط ضخیم، کد، اسپویلر، پیوند و ایموجی اختصاصی مجاز است.'; return; }
             if (closing) {
                 if (attrs.trim() !== '' || !names.length || names[names.length - 1] !== name) { error = 'تگ‌های قالب‌بندی درست بسته نشده‌اند.'; return; }
                 names.pop();
                 stack.pop();
+                if (name === 'tg-emoji' && text.length === emojiMark) { error = 'داخل تگ ایموجی اختصاصی باید یک ایموجی قرار بگیرد.'; }
                 return;
             }
             if (names.indexOf('code') >= 0) { error = 'داخل بخش کد نمی‌توان قالب‌بندی دیگری استفاده کرد.'; return; }
+            if (names.indexOf('tg-emoji') >= 0) { error = 'داخل ایموجی اختصاصی نمی‌توان تگ دیگری قرار داد.'; return; }
             var el;
             if (name === 'a') {
                 if (names.indexOf('a') >= 0) { error = 'پیوند نمی‌تواند داخل پیوند دیگر قرار بگیرد.'; return; }
@@ -321,6 +341,10 @@ unset($adminWebPage);
                 el = document.createElement('span');
                 el.className = 'tc-pv__link';
                 el.title = url;
+            } else if (name === 'tg-emoji') {
+                if (!/^\s+emoji-id\s*=\s*(?:"[0-9]{1,19}"|'[0-9]{1,19}')\s*$/.test(attrs)) { error = 'تگ ایموجی اختصاصی باید فقط شامل emoji-id عددی باشد.'; return; }
+                el = document.createElement('span');
+                emojiMark = text.length;
             } else if (name === 'tg-spoiler') {
                 if (attrs.trim() !== '') { error = 'تگ «' + name + '» نباید ویژگی داشته باشد.'; return; }
                 el = document.createElement('span');

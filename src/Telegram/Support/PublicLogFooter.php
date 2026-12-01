@@ -8,7 +8,7 @@ final class PublicLogFooter
     public const MAX_FOOTER_LENGTH = 1000;
     public const MAX_LINK_LENGTH = 2000;
 
-    private const ALLOWED_TAGS = ['b', 'code', 'tg-spoiler', 'a'];
+    private const ALLOWED_TAGS = ['b', 'code', 'tg-spoiler', 'a', 'tg-emoji'];
 
     public static function validate(string $source): array
     {
@@ -31,6 +31,7 @@ final class PublicLogFooter
         $html = '';
         $plain = '';
         $stack = [];
+        $emojiMark = 0;
 
         foreach ($parts as $index => $part) {
             if ($part === '') {
@@ -53,7 +54,7 @@ final class PublicLogFooter
             $attrs = $m[3] ?? '';
 
             if (!in_array($name, self::ALLOWED_TAGS, true)) {
-                return self::fail('تگ «' . $name . '» پشتیبانی نمی‌شود؛ فقط ضخیم، کد، اسپویلر و پیوند مجاز است.');
+                return self::fail('تگ «' . $name . '» پشتیبانی نمی‌شود؛ فقط ضخیم، کد، اسپویلر، پیوند و ایموجی اختصاصی مجاز است.');
             }
 
             if ($closing) {
@@ -64,12 +65,18 @@ final class PublicLogFooter
                     return self::fail('تگ‌های قالب‌بندی درست بسته نشده‌اند.');
                 }
                 array_pop($stack);
+                if ($name === 'tg-emoji' && strlen($plain) === $emojiMark) {
+                    return self::fail('داخل تگ ایموجی اختصاصی باید یک ایموجی قرار بگیرد.');
+                }
                 $html .= '</' . $name . '>';
                 continue;
             }
 
             if (in_array('code', $stack, true)) {
                 return self::fail('داخل بخش کد نمی‌توان قالب‌بندی دیگری استفاده کرد.');
+            }
+            if (in_array('tg-emoji', $stack, true)) {
+                return self::fail('داخل ایموجی اختصاصی نمی‌توان تگ دیگری قرار داد.');
             }
 
             if ($name === 'a') {
@@ -84,6 +91,12 @@ final class PublicLogFooter
                     return self::fail('نشانی پیوند معتبر نیست؛ باید با http:// یا https:// شروع شود و دامنهٔ معتبر داشته باشد.');
                 }
                 $html .= '<a href="' . htmlspecialchars($url, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8') . '">';
+            } elseif ($name === 'tg-emoji') {
+                if (!preg_match('/^\s+emoji-id\s*=\s*(?:"([0-9]{1,19})"|\'([0-9]{1,19})\')\s*$/', $attrs, $em)) {
+                    return self::fail('تگ ایموجی اختصاصی باید فقط شامل emoji-id عددی باشد.');
+                }
+                $html .= '<tg-emoji emoji-id="' . ($em[1] !== '' ? $em[1] : ($em[2] ?? '')) . '">';
+                $emojiMark = strlen($plain);
             } else {
                 if (trim($attrs) !== '') {
                     return self::fail('تگ «' . $name . '» نباید ویژگی داشته باشد.');

@@ -18,6 +18,7 @@ final class TrustChannelRequest
         &$FIELDS,
         &$_csrf,
         &$cur,
+        &$fieldErrors,
         &$footerError,
         &$f,
         $new,
@@ -45,7 +46,7 @@ final class TrustChannelRequest
             ['type' => 'toggle', 'col' => 'PublicLog_VolumeTopup',   'label' => 'افزایش حجم',                  'on' => '1', 'off' => '0'],
             ['type' => 'toggle', 'col' => 'PublicLog_TimeExtra',     'label' => 'افزایش زمان',                 'on' => '1', 'off' => '0'],
             ['type' => 'toggle', 'col' => 'PublicLog_WalletDeposit', 'label' => 'شارژ کیف پول',                'on' => '1', 'off' => '0'],
-            ['type' => 'text',   'col' => 'PublicLog_Channel',       'label' => 'آیدی کانال اعتماد',           'placeholder' => '@channel یا -100…'],
+            ['type' => 'text',   'col' => 'PublicLog_Channel',       'label' => 'مقصد گزارش‌های اعتماد',       'placeholder' => '@my_reports یا -1001234567890'],
         ];
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -66,6 +67,7 @@ final class TrustChannelRequest
         }
 
         $footerError = '';
+        $fieldErrors = [];
         $savedCount = 0;
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_save'])) {
             $footerEnabled = isset($_POST['f_' . self::FOOTER_STATUS_COL]);
@@ -80,7 +82,20 @@ final class TrustChannelRequest
                 }
             }
 
-            if ($footerError !== '') {
+            $normalizedText = [];
+            foreach ($FIELDS as $field) {
+                if ($field['type'] !== 'text') {
+                    continue;
+                }
+                $destination = TrustChannelRequestHelpers::faoxima_trust_destination_normalize((string)($_POST['f_' . $field['col']] ?? ''));
+                if ($destination['ok']) {
+                    $normalizedText[$field['col']] = $destination['value'];
+                } else {
+                    $fieldErrors[$field['col']] = $destination['error'];
+                }
+            }
+
+            if ($footerError !== '' || $fieldErrors) {
                 foreach ($FIELDS as $field) {
                     $col = $field['col'];
                     $settingRow[$col] = $field['type'] === 'toggle'
@@ -100,10 +115,7 @@ final class TrustChannelRequest
                 if ($f['type'] === 'toggle') {
                     $new = isset($_POST['f_' . $col]) ? $f['on'] : $f['off'];
                 } else {
-                    $new = (string)($_POST['f_' . $col] ?? '');
-                    if (mb_strlen($new) > 500) {
-                        $new = mb_substr($new, 0, 500);
-                    }
+                    $new = $normalizedText[$col];
                 }
                 if (self::saveColumn($pdo, $col, $cur, (string)$new)) {
                     $savedCount++;
