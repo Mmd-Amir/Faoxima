@@ -103,12 +103,15 @@ final class Wallet
                 '{time_now}' => $timeacc,
             ];
             $text_account = strtr($text_account_tpl, $text_account_replacements) . "\n$textscore\n$textinvite";
-            $rxWalletIsEdit = ($datain == "account" || $datain == "accountbtn");
             $activeKeyboard = \Faoxima\Telegram\Presentation\AccountLayout::rx_account_keyboard_json($from_id);
-            if ($rxWalletIsEdit) {
-                Editmessagetext($from_id, $message_id, $text_account, $activeKeyboard);
-            } else {
-                sendmessage($from_id, $text_account, $activeKeyboard, 'HTML');
+            $rxWalletBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('wallet', $from_id, $datain, $message_id, $text_account, $activeKeyboard, 'HTML', ['accountbtn'], ['accountbtn']);
+            if ($rxWalletBanner === null) {
+                $rxWalletIsEdit = ($datain == "account" || $datain == "accountbtn");
+                if ($rxWalletIsEdit) {
+                    Editmessagetext($from_id, $message_id, $text_account, $activeKeyboard);
+                } else {
+                    sendmessage($from_id, $text_account, $activeKeyboard, 'HTML');
+                }
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             return;

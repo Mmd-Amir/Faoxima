@@ -44,11 +44,14 @@ final class Referrals
                 'code' => $user['codeInvitation'] ?? $from_id,
             ]);
             $textaffiliates = "{$rxAffiliateBannerText}\n\n🔗 {$rxAffiliateLink}";
-            if (strlen($affiliates['id_media']) >= 5 && $affiliates['id_media'] !== 'none') {
+            $rxAffiliateHasMedia = strlen($affiliates['id_media']) >= 5 && $affiliates['id_media'] !== 'none';
+            $rxAffiliateMediaCaption = $textaffiliates;
+            $rxReferralBannerConfigured = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_configured('referral');
+            if ($rxAffiliateHasMedia && !$rxReferralBannerConfigured) {
                 telegram('sendphoto', [
                     'chat_id' => $from_id,
                     'photo' => $affiliates['id_media'],
-                    'caption' => $textaffiliates,
+                    'caption' => $rxAffiliateMediaCaption,
                     'parse_mode' => "HTML",
                 ]);
             }
@@ -90,7 +93,21 @@ final class Referrals
                 (string) ($textbotlang['users']['affiliates']['affiliateinfo'] ?? '')
             );
 
-            sendmessage($from_id, $textaffiliates, $keyboard_share, 'HTML');
+            $rxReferralEntry = '';
+            $rxReferralBanner = $rxReferralBannerConfigured
+                ? \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('referral', $from_id, $rxReferralEntry, 0, $textaffiliates, $keyboard_share, 'HTML')
+                : null;
+            if ($rxReferralBanner === null) {
+                if ($rxAffiliateHasMedia && $rxReferralBannerConfigured) {
+                    telegram('sendphoto', [
+                        'chat_id' => $from_id,
+                        'photo' => $affiliates['id_media'],
+                        'caption' => $rxAffiliateMediaCaption,
+                        'parse_mode' => "HTML",
+                    ]);
+                }
+                sendmessage($from_id, $textaffiliates, $keyboard_share, 'HTML');
+            }
             break;
         case 'referral_gift':
             $rxGiftResult = \Faoxima\Services\Referrals\Referrals::rxReferralGiftPayout($from_id);

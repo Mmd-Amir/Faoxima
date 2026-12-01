@@ -87,6 +87,7 @@ final class TrialProvisioning
             }
             if ($user['step'] != "createusertest" && strpos((string) $datain, 'locationtest_') !== 0) {
                 \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('test', $from_id, $datain, $message_id, ['usertestbtn']);
+                \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('test', $from_id, $datain, $message_id, null, null, 'html', ['usertestbtn']);
             }
             $location = $marzban_list_get['code_panel'];
             $_rx_usernameKb = (\Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxPurchaseUsernameUsesRandomSuffix($marzban_list_get['MethodUsername'])) ? $usernamePromptKb : $backuser;

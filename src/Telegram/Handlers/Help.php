@@ -30,10 +30,13 @@ final class Help
             \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('help', $from_id, $datain, $message_id, ['helpmenubtn'], ['helpmenubtn']);
             if ($setting['categoryhelp'] == "1") {
                 $rxSelectCategoryTxt = $datatextbot['dyn_tickets_select_category'] ?? "📌 یک دسته را انتخاب نمایید";
-                if ($datain == "helpbtns" || $datain == "helpmenubtn") {
-                    Editmessagetext($from_id, $message_id, $rxSelectCategoryTxt, $json_list_helpـcategory, 'HTML');
-                } else {
-                    sendmessage($from_id, $rxSelectCategoryTxt, $json_list_helpـcategory, 'HTML');
+                $rxHelpBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('help', $from_id, $datain, $message_id, $rxSelectCategoryTxt, $json_list_helpـcategory, 'HTML', ['helpmenubtn'], ['helpmenubtn']);
+                if ($rxHelpBanner === null) {
+                    if ($datain == "helpbtns" || $datain == "helpmenubtn") {
+                        Editmessagetext($from_id, $message_id, $rxSelectCategoryTxt, $json_list_helpـcategory, 'HTML');
+                    } else {
+                        sendmessage($from_id, $rxSelectCategoryTxt, $json_list_helpـcategory, 'HTML');
+                    }
                 }
             } else {
                 $helplist = \Faoxima\Core\Database\Db::select("help", "*", null, null, "fetchAll");
@@ -43,10 +46,13 @@ final class Help
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backmenu'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s),
                 ];
                 $json_list_help = json_encode($helpidos);
-                if ($datain == "helpbtns" || $datain == "helpmenubtn") {
-                    Editmessagetext($from_id, $message_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML');
-                } else {
-                    sendmessage($from_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML');
+                $rxHelpBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('help', $from_id, $datain, $message_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML', ['helpmenubtn'], ['helpmenubtn']);
+                if ($rxHelpBanner === null) {
+                    if ($datain == "helpbtns" || $datain == "helpmenubtn") {
+                        Editmessagetext($from_id, $message_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML');
+                    } else {
+                        sendmessage($from_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML');
+                    }
                 }
             }
             break;

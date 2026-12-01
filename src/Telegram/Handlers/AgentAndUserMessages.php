@@ -123,10 +123,13 @@ final class AgentAndUserMessages
                 sendmessage($from_id, $textbotlang['users']['agenttext']['isagent'], null, 'html');
                 return;
             }
-            if ($datain == "requestagent") {
-                Editmessagetext($from_id, $message_id, $datatextbot['text_request_agent_dec'], $backuser);
-            } else {
-                sendmessage($from_id, $datatextbot['text_request_agent_dec'], $backuser, 'html');
+            $rxAgentBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('agentrequest', $from_id, $datain, $message_id, $datatextbot['text_request_agent_dec'], $backuser, 'html', ['requestagent'], ['requestagent']);
+            if ($rxAgentBanner === null) {
+                if ($datain == "requestagent") {
+                    Editmessagetext($from_id, $message_id, $datatextbot['text_request_agent_dec'], $backuser);
+                } else {
+                    sendmessage($from_id, $datatextbot['text_request_agent_dec'], $backuser, 'html');
+                }
             }
             \Faoxima\Telegram\Navigation\Steps::step("getagentrequest", $from_id);
             break;

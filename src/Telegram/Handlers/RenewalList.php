@@ -133,10 +133,15 @@ final class RenewalList
         $keyboardJson = json_encode($keyboardlists);
         \Faoxima\Core\Database\Db::update('user', 'pagenumber', $page, 'id', $from_id);
         $message = $textbotlang['users']['extend']['selectOrderDirect'];
-        if (!$firstPage || $datain === 'backorder') {
-            Editmessagetext($from_id, $message_id, $message, $keyboardJson);
-        } else {
-            sendmessage($from_id, $message, $keyboardJson, 'html');
+        $extendBanner = $firstPage
+            ? \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('extend', $from_id, $datain, $message_id, $message, $keyboardJson, 'html', ['extendbtn'])
+            : null;
+        if ($extendBanner === null) {
+            if (!$firstPage || $datain === 'backorder') {
+                Editmessagetext($from_id, $message_id, $message, $keyboardJson);
+            } else {
+                sendmessage($from_id, $message, $keyboardJson, 'html');
+            }
         }
 
         return true;

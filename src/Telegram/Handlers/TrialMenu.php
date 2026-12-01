@@ -64,7 +64,11 @@ final class TrialMenu
                 }
                 $rxTestEntryKb['inline_keyboard'][] = [['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]];
                 \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('test', $from_id, $datain, $message_id, ['usertestbtn']);
-                sendmessage($from_id, $datatextbot['textselectlocation'], json_encode($rxTestEntryKb), 'html');
+                $rxTestEntryKeyboard = json_encode($rxTestEntryKb);
+                $rxTestBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('test', $from_id, $datain, $message_id, $datatextbot['textselectlocation'], $rxTestEntryKeyboard, 'html', ['usertestbtn']);
+                if ($rxTestBanner === null) {
+                    sendmessage($from_id, $datatextbot['textselectlocation'], $rxTestEntryKeyboard, 'html');
+                }
             }
             break;
         }

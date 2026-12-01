@@ -21,6 +21,8 @@ if (\Faoxima\Admin\Web\Pages\BannerRequest::handle(
         key: $key,
         meta: $meta,
         name: $name,
+        page: $bannerPage,
+        pageCount: $bannerPageCount,
         pdo: $pdo ?? null,
         row: $row,
         savedNum: $savedNum,
@@ -45,7 +47,16 @@ unset($adminWebPage);
     <script src="js/theme.js?v=dark62" defer></script>
     <style>
         .bn-card { max-width: 720px; margin: 0 auto; }
-        .bn-savebar { max-width: 720px; margin: 0 auto; justify-content: flex-end; }
+        .bn-savebar { max-width: 720px; margin: 0 auto; justify-content: flex-end; flex-wrap: wrap; }
+        .bn-card { min-width: 0; box-sizing: border-box; }
+        .bn-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+        .bn-pager__side { display: flex; flex: 1 1 120px; min-width: 0; }
+        .bn-pager__side--end { justify-content: flex-end; }
+        .bn-pager__info { flex: 0 1 auto; order: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); text-align: center; }
+        .bn-pager__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 16px; border-radius: 10px; font-size: 12px; text-decoration: none; white-space: normal; text-align: center; }
+        .bn-pager__btn:focus-visible,
+        .bn-savebar .btn:focus-visible,
+        .bn-upload__clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
         .bn-section-title { font-weight: 600; margin: 0 0 4px; }
 
         .bn-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -84,10 +95,13 @@ unset($adminWebPage);
         .bn-upload__name {
             font-size: 12px;
             color: var(--text-dim);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            max-width: 220px;
+            min-width: 0;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            direction: ltr;
+            unicode-bidi: plaintext;
+            text-align: center;
         }
         .bn-upload__name.has-file { color: var(--accent); font-weight: 600; }
         .bn-upload__clear {
@@ -130,7 +144,20 @@ unset($adminWebPage);
         .bn-card .switch:focus-within { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 30px; }
         #main-content .bn-savebar { padding: 18px 0; gap: 8px; }
         #main-content .bn-savebar .btn { min-height: 38px; border-radius: 10px; font-size: 12px; }
+        @media (pointer: coarse) {
+            .bn-upload__clear { width: 40px; height: 40px; }
+            .bn-card .bn-upload__btn { min-height: 44px; }
+            #main-content .bn-savebar .btn { min-height: 44px; }
+        }
         @media (max-width: 600px) {
+            .bn-pager { flex-direction: column; align-items: stretch; }
+            .bn-pager__side, .bn-pager__side--end { flex: 0 0 auto; width: 100%; justify-content: stretch; }
+            .bn-pager__btn { width: 100%; min-height: 44px; }
+            .bn-pager__info { order: -1; }
+            .bn-savebar { flex-direction: column-reverse; align-items: stretch; }
+            #main-content .bn-savebar .btn { width: 100%; justify-content: center; min-height: 44px; }
+            #main-content .wrapper.fx-page-settings .bn-card .setting-row.bn-field-row input[type="text"] { font-size: 16px; }
+            #main-content .wrapper.fx-page-settings .bn-card .setting-row.bn-field-row .setting-row__control { width: 100%; }
             #main-content .wrapper.fx-page-settings .bn-card { padding: 18px; border-radius: 18px; }
             .bn-heading strong { font-size: 14px; }
             .bn-fields { padding: 12px; }
@@ -153,12 +180,12 @@ unset($adminWebPage);
                         <?php echo \Faoxima\Admin\Web\Support\Icons::icon('image', 'svg-icon svg-lg'); ?>
                         تنظیم بنر
                     </div>
-                    <div class="page-head__sub">برای استارت ربات، کارت به کارت و خرید اشتراک، بنر تصویری اختصاصی تنظیم کنید</div>
+                    <div class="page-head__sub">برای استارت ربات، کارت به کارت و بخش‌های منوی اصلی، بنر تصویری اختصاصی تنظیم کنید</div>
                 </div>
             </div>
 
             <?php if ($showSaved): ?>
-                <div class="alert alert-success">
+                <div class="alert alert-success" role="status">
                     <?php echo \Faoxima\Admin\Web\Support\Icons::icon('circle-check', 'svg-icon'); ?>
                     <span>
                         <?php if ($savedNum > 0): ?>
@@ -171,15 +198,16 @@ unset($adminWebPage);
             <?php endif; ?>
 
             <?php foreach ($formErrors as $err): ?>
-                <div class="alert alert-error">
+                <div class="alert alert-error" role="alert">
                     <?php echo \Faoxima\Admin\Web\Support\Icons::icon('circle-exclamation', 'svg-icon'); ?>
                     <span><?php echo htmlspecialchars($err, ENT_QUOTES, 'UTF-8'); ?></span>
                 </div>
             <?php endforeach; ?>
 
-            <form method="POST" action="banner.php" enctype="multipart/form-data" autocomplete="off">
+            <form method="POST" action="banner.php?page=<?php echo (int)$bannerPage; ?>" enctype="multipart/form-data" autocomplete="off" data-bn-form>
                 <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars($_csrf, ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="_save" value="1">
+                <input type="hidden" name="_page" value="<?php echo (int)$bannerPage; ?>">
 
                 <div class="card bn-card">
                     <div class="bn-heading">
@@ -189,8 +217,9 @@ unset($adminWebPage);
                     <?php foreach ($SECTIONS as $key => $meta):
                         $statusCol = "banner_{$key}_status";
                         $fileCol = "banner_{$key}_file_id";
-                        $statusVal = (string)($settingRow[$statusCol] ?? '0');
-                        $fileVal = (string)($settingRow[$fileCol] ?? '');
+                        $bannerCurrent = \Faoxima\Telegram\Media\BannerSections::current($key, $settingRow);
+                        $statusVal = $bannerCurrent['status'];
+                        $fileVal = $bannerCurrent['file_id'];
                         $isOn = $statusVal === '1';
                     ?>
                         <div class="bn-section">
@@ -224,10 +253,10 @@ unset($adminWebPage);
                                         <?php echo \Faoxima\Admin\Web\Support\Icons::icon('image', 'svg-icon'); ?>
                                         <span>انتخاب تصویر</span>
                                     </label>
-                                    <span class="bn-upload__name" data-bn-upload-name>
+                                    <span class="bn-upload__name" data-bn-upload-name aria-live="polite">
                                         <?php echo $fileVal !== '' ? 'تصویری قبلاً تنظیم شده است' : 'فایلی انتخاب نشده'; ?>
                                     </span>
-                                    <button type="button" class="bn-upload__clear" data-bn-upload-clear title="لغو انتخاب">
+                                    <button type="button" class="bn-upload__clear" data-bn-upload-clear title="لغو انتخاب" aria-label="لغو انتخاب تصویر <?php echo htmlspecialchars($meta['label'], ENT_QUOTES, 'UTF-8'); ?>">
                                         <?php echo \Faoxima\Admin\Web\Support\Icons::icon('xmark', 'svg-icon'); ?>
                                     </button>
                                 </div>
@@ -236,6 +265,30 @@ unset($adminWebPage);
                         </div>
                         </div>
                     <?php endforeach; ?>
+
+                    <?php if ($bannerPageCount > 1):
+                        $faDigits = static function ($n) { return strtr((string)$n, ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹']); };
+                    ?>
+                        <nav class="bn-pager" aria-label="صفحه‌بندی تنظیمات بنر">
+                            <div class="bn-pager__side">
+                                <?php if ($bannerPage > 1): ?>
+                                    <a class="btn btn-outline bn-pager__btn" href="banner.php?page=<?php echo (int)($bannerPage - 1); ?>" rel="prev" data-bn-nav>
+                                        <?php echo \Faoxima\Admin\Web\Support\Icons::icon('chevron-right', 'svg-icon svg-sm'); ?>
+                                        <span>صفحه قبل</span>
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                            <span class="bn-pager__info" aria-live="polite">صفحه <?php echo $faDigits($bannerPage); ?> از <?php echo $faDigits($bannerPageCount); ?></span>
+                            <div class="bn-pager__side bn-pager__side--end">
+                                <?php if ($bannerPage < $bannerPageCount): ?>
+                                    <a class="btn btn-outline bn-pager__btn" href="banner.php?page=<?php echo (int)($bannerPage + 1); ?>" rel="next" data-bn-nav>
+                                        <span>صفحه بعد</span>
+                                        <?php echo \Faoxima\Admin\Web\Support\Icons::icon('chevron-left', 'svg-icon svg-sm'); ?>
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </nav>
+                    <?php endif; ?>
                 </div>
 
                 <div class="save-bar bn-savebar">
@@ -255,31 +308,87 @@ unset($adminWebPage);
 </section>
 
 <script>
-document.querySelectorAll('[data-bn-upload]').forEach(function (wrap) {
-    var input = wrap.querySelector('[data-bn-upload-input]');
-    var name = wrap.querySelector('[data-bn-upload-name]');
-    var clearBtn = wrap.querySelector('[data-bn-upload-clear]');
-    var defaultText = name.textContent.trim();
+(function () {
+    var refreshers = [];
 
-    input.addEventListener('change', function () {
-        if (input.files && input.files.length > 0) {
-            name.textContent = input.files[0].name;
-            name.classList.add('has-file');
-            clearBtn.classList.add('show');
-        } else {
-            name.textContent = defaultText;
-            name.classList.remove('has-file');
-            clearBtn.classList.remove('show');
+    document.querySelectorAll('[data-bn-upload]').forEach(function (wrap) {
+        var input = wrap.querySelector('[data-bn-upload-input]');
+        var name = wrap.querySelector('[data-bn-upload-name]');
+        var clearBtn = wrap.querySelector('[data-bn-upload-clear]');
+        var defaultText = name.textContent.trim();
+
+        function refresh() {
+            if (input.files && input.files.length > 0) {
+                name.textContent = input.files[0].name;
+                name.classList.add('has-file');
+                clearBtn.classList.add('show');
+            } else {
+                name.textContent = defaultText;
+                name.classList.remove('has-file');
+                clearBtn.classList.remove('show');
+            }
+        }
+
+        refreshers.push(refresh);
+        input.addEventListener('change', refresh);
+
+        clearBtn.addEventListener('click', function () {
+            input.value = '';
+            refresh();
+        });
+    });
+
+    var form = document.querySelector('[data-bn-form]');
+    if (!form) { return; }
+
+    function snapshot() {
+        var parts = [];
+        Array.prototype.forEach.call(form.elements, function (el) {
+            if (!el.name || el.name.charAt(0) === '_') { return; }
+            if (el.type === 'file') {
+                parts.push(el.name + ':' + (el.files && el.files.length ? el.files[0].name + '/' + el.files[0].size : ''));
+            } else if (el.type === 'checkbox') {
+                parts.push(el.name + ':' + (el.checked ? '1' : '0'));
+            } else {
+                parts.push(el.name + ':' + el.value);
+            }
+        });
+        return parts.join('\n');
+    }
+
+    var initial = snapshot();
+    var leaving = false;
+
+    function isDirty() {
+        return !leaving && snapshot() !== initial;
+    }
+
+    form.addEventListener('submit', function () { leaving = true; });
+
+    form.addEventListener('reset', function () {
+        window.setTimeout(function () {
+            refreshers.forEach(function (fn) { fn(); });
+        }, 0);
+    });
+
+    window.addEventListener('beforeunload', function (event) {
+        if (isDirty()) {
+            event.preventDefault();
+            event.returnValue = '';
         }
     });
 
-    clearBtn.addEventListener('click', function () {
-        input.value = '';
-        name.textContent = defaultText;
-        name.classList.remove('has-file');
-        clearBtn.classList.remove('show');
+    document.querySelectorAll('[data-bn-nav]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            if (!isDirty()) { return; }
+            if (window.confirm('تغییرات ذخیره‌نشده یا فایل انتخاب‌شده از بین می‌رود. ادامه می‌دهید؟')) {
+                leaving = true;
+            } else {
+                event.preventDefault();
+            }
+        });
     });
-});
+})();
 </script>
 
 </body>

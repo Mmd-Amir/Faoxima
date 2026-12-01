@@ -84,7 +84,18 @@ final class DashboardAndNavigation
             }
             $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
             $text_admin = \Faoxima\Admin\Telegram\Advertising\VersionMessageAd::append($text_admin);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_admin, $keyboardadmin, 'HTML');
+            $rxAdminEntry = '';
+            $rxAdminBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('admin', $from_id, $rxAdminEntry, 0, $text_admin, $keyboardadmin, 'HTML');
+            if ($rxAdminBanner === null) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_admin, $keyboardadmin, 'HTML');
+            } else {
+                if (method_exists(\Faoxima\Telegram\Navigation\NavParents::class, 'rxNavTrackKeyboard') && function_exists('rx_isAdminChat') && rx_isAdminChat($from_id)) {
+                    \Faoxima\Telegram\Navigation\NavParents::rxNavTrackKeyboard($from_id, $keyboardadmin);
+                }
+                if (!empty($GLOBALS['callback_query_id'])) {
+                    telegram('answerCallbackQuery', ['callback_query_id' => $GLOBALS['callback_query_id'], 'cache_time' => 1]);
+                }
+            }
             $miniAppInstructionHidden = isset($user['hide_mini_app_instruction']) ? (string) $user['hide_mini_app_instruction'] : '0';
             if ($miniAppInstructionHidden !== '1') {
                 $miniAppInstructionKeyboard = json_encode([

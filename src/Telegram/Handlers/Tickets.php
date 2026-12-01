@@ -62,10 +62,13 @@ final class Tickets
                 return;
             }
             \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('support', $from_id, $datain, $message_id, ['supportbtns'], ['supportbtns']);
-            if ($datain == "supportbtns") {
-                Editmessagetext($from_id, $message_id, $textbotlang['users']['support']['btnsupport'], $supportoption);
-            } else {
-                sendmessage($from_id, $textbotlang['users']['support']['btnsupport'], $supportoption, 'HTML');
+            $rxSupportBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('support', $from_id, $datain, $message_id, $textbotlang['users']['support']['btnsupport'], $supportoption, 'HTML', ['supportbtns'], ['supportbtns']);
+            if ($rxSupportBanner === null) {
+                if ($datain == "supportbtns") {
+                    Editmessagetext($from_id, $message_id, $textbotlang['users']['support']['btnsupport'], $supportoption);
+                } else {
+                    sendmessage($from_id, $textbotlang['users']['support']['btnsupport'], $supportoption, 'HTML');
+                }
             }
             break;
         case 'ticket_list':

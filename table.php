@@ -4111,6 +4111,12 @@ try {
 }
 
 try {
+    \Faoxima\Telegram\Media\BannerSections::ensureTable($pdo);
+} catch (Throwable $e) {
+    file_put_contents('error_log', '[table.php banner_section table] ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
+try {
     \Faoxima\Core\Database\Db::addFieldToTable("setting", "start_media_status", "0", "VARCHAR(20) NULL DEFAULT '0'");
     \Faoxima\Core\Database\Db::addFieldToTable("setting", "start_media_type", "", "VARCHAR(32) NULL DEFAULT ''");
     \Faoxima\Core\Database\Db::addFieldToTable("setting", "start_media_file_id", "", "VARCHAR(512) NULL DEFAULT ''");

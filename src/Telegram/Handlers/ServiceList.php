@@ -328,10 +328,15 @@ final class ServiceList
 
         $buttons[] = [$backToMain];
         $keyboard = json_encode(['inline_keyboard' => $buttons]);
-        if (!$isEntry || in_array($callback, ['backorder', 'myservicesbtn'], true)) {
-            Editmessagetext($fromId, $messageId, $message, $keyboard);
-        } else {
-            sendmessage($fromId, $message, $keyboard, 'html');
+        $servicesBanner = ($isEntry && $isHome && $legacyFound)
+            ? \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('services', $fromId, $callback, $messageId, $message, $keyboard, 'html', ['myservicesbtn'], ['myservicesbtn'])
+            : null;
+        if ($servicesBanner === null) {
+            if (!$isEntry || in_array($callback, ['backorder', 'myservicesbtn'], true)) {
+                Editmessagetext($fromId, $messageId, $message, $keyboard);
+            } else {
+                sendmessage($fromId, $message, $keyboard, 'html');
+            }
         }
         return true;
     }
