@@ -38,6 +38,13 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
     }
 
 
+    public static function snowEnabled(): bool
+    {
+        $raw = strtolower(trim(self::readSetting('brand_snow', '1')));
+        return !in_array($raw, ['0', 'off', 'false', 'no'], true);
+    }
+
+
     public static function buildBrandPayload(): array
     {
         $name = trim(self::readSetting('brand_name'));
@@ -92,6 +99,7 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
             'has_custom_logo'  => ($state === 'custom'),
             'accent'           => $accent,
             'mode'             => $mode,
+            'snow'             => self::snowEnabled(),
         ];
     }
 
@@ -156,6 +164,12 @@ final class BrandHandler extends \Faoxima\Api\Handlers\BaseHandler
                 \Faoxima\Api\Runtime\Response::badRequest('accent must be a hex color like #7c5cff');
             }
             $this->upsertSetting('brand_accent', $accent);
+        }
+        if ($hasData && array_key_exists('snow', $this->data)) {
+            $snowRaw = $this->data['snow'];
+            $snowOn = $snowRaw === true || $snowRaw === 1
+                || (is_string($snowRaw) && in_array(strtolower(trim($snowRaw)), ['1', 'true', 'on', 'yes'], true));
+            $this->upsertSetting('brand_snow', $snowOn ? '1' : '0');
         }
 
         $responsePayload = self::buildBrandPayload();

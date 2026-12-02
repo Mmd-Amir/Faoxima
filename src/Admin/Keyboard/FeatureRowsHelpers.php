@@ -16,7 +16,7 @@ final class FeatureRowsHelpers
             $infocardStatusValue, $forced_miniapp_status,
             $randomWalletStatusText, $randomWalletStatusValue,
             $wheel_luck, $statusfirstwheel, $wheelagent, $score, $Lotteryagent, $refralstatus, $statusDice,
-            $cronteststatustext, $cronuptime_nodestatustext, $cronuptime_panelstatustext,
+            $cronteststatustext, $cronuptime_panelstatustext,
             $crondaystatustext, $cronon_holdtext, $cronvolumestatustext,
             $cronremovestatustext, $cronremovevolumestatustext;
 
@@ -27,7 +27,7 @@ final class FeatureRowsHelpers
             'btnstatuscategory', 'keyboard_config_text', 'status_copy_cart', 'statusDebtsettlement', 'statuslimitchangeloc',
             'infocardColorEmoji', 'infocardStatusText', 'infocardStatusValue', 'forced_miniapp_status', 'randomWalletStatusText',
             'randomWalletStatusValue', 'wheel_luck', 'statusfirstwheel', 'wheelagent', 'score',
-            'Lotteryagent', 'refralstatus', 'statusDice', 'cronteststatustext', 'cronuptime_nodestatustext',
+            'Lotteryagent', 'refralstatus', 'statusDice', 'cronteststatustext',
             'cronuptime_panelstatustext', 'crondaystatustext', 'cronon_holdtext', 'cronvolumestatustext', 'cronremovestatustext',
             'cronremovevolumestatustext',
         ));
@@ -129,8 +129,6 @@ final class FeatureRowsHelpers
             return [
                 [['text' => $labels['cronteststatustext'], 'callback_data' => "editstsuts-crontest-{$status_cron['test']}"],
                  ['text' => "🔓 کرون تست", 'callback_data' => "none"]],
-                [['text' => $labels['cronuptime_nodestatustext'], 'callback_data' => "editstsuts-uptime_node-{$status_cron['uptime_node']}"],
-                 ['text' => "🎛 آپتایم نود", 'callback_data' => "none"]],
                 [['text' => $labels['cronuptime_panelstatustext'], 'callback_data' => "editstsuts-uptime_panel-{$status_cron['uptime_panel']}"],
                  ['text' => "🎛 آپتایم پنل", 'callback_data' => "none"]],
                 [['text' => "⚙️ زمان هشدار", 'callback_data' => "settimecornday"],

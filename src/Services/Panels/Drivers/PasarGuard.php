@@ -779,15 +779,6 @@ final class PasarGuard
     return ["status" => true, "users" => $users];
 }
 
-    public static function pasarguardGetNodes($location)
-{
-    $panel = self::findPasarGuardPanelByName($location);
-    if ($panel === null) {
-        return ["error" => "Panel configuration not found for the requested location."];
-    }
-    return self::pasarguardRequest($panel, 'GET', '/api/nodes');
-}
-
     public static function pasarguardGetSystemStats($location)
 {
     $panel = self::findPasarGuardPanelByName($location);

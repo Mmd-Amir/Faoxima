@@ -1518,11 +1518,6 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
         'affiliates-'            => 'affiliate_actions',
         
         'editshops-'             => 'shop_edit_actions',
-        'changeipnode'           => 'node_actions',
-        'changenamenode'         => 'node_actions',
-        'changecoefficient'      => 'node_actions',
-        'bakcnode'               => 'node_actions',
-        'actionnode'             => 'node_actions',
         'deletelist-'            => 'service_actions',
 
 
@@ -2362,15 +2357,8 @@ if (!function_exists('rx_getKeyboardDefaultStyles')) {
                     'agenttypshowlist_n2'      => 'success',
                 ],
                 'admin_node' => [
-                    'namenode'       => 'primary',
-                    'changenamenode' => 'primary',
-                    'changeipnode'   => 'primary',
                     'addiplogin'     => 'success',
                     'iploginset'     => 'primary',
-                    'removenode'     => 'danger',
-                    'reconnectnode'  => 'success',
-                    'bakcnode'       => 'danger',
-                    'actionnode'     => 'success',
                 ],
                 'admin_gateway_extra' => [
                     'cartsetting'            => 'primary',
@@ -2422,7 +2410,6 @@ if (!function_exists('rx_getKeyboardDefaultStyles')) {
                 'admin_misc_actions' => [
                     'addnewadmin'             => 'success',
                     'customsellvolume'        => 'primary',
-                    'changecoefficient'       => 'primary',
                     'changgestatus'           => 'primary',
                     'categroygenral'          => 'primary',
                     'changenote'              => 'primary',
@@ -2480,7 +2467,6 @@ if (!function_exists('rx_getKeyboardDefaultStyles')) {
                     'broadcast_actions'     => 'success',
                     'affiliate_actions'     => 'primary',
                     'shop_edit_actions'     => 'primary',
-                    'node_actions'          => 'primary',
                     'admin_iplogin_dyn'     => 'danger',
                     'crypto_manual_actions' => 'success',
 
@@ -2788,7 +2774,6 @@ if (!function_exists('rx_getKeyboardDefaultStyles')) {
             ];
             $cache['admin_panel_athmarzban'] = [
                 "🔧 کانفیگ دستی" => 'primary',
-                "🖥 مدیریت نود ها"     => 'success',
             ];
             $cache['admin_panel_athx_ui'] = [
                 "🔧 کانفیگ دستی" => 'primary',

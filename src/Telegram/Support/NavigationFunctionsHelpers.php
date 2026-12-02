@@ -42,7 +42,7 @@ final class NavigationFunctionsHelpers
         return $buttons;
     }
 
-    public static function rxBotServiceUsernameButtons(array $services, int $requestedPage, string $callbackPrefix, bool $showNotes, array $pageLabels): array
+    public static function rxBotServiceUsernameButtons(array $services, int $requestedPage, string $callbackPrefix, bool $showNotes, array $pageLabels, string $serviceCallbackPrefix = 'quickview_'): array
     {
         $perPage = 5;
         $totalPages = (int) ceil(count($services) / $perPage);
@@ -53,7 +53,7 @@ final class NavigationFunctionsHelpers
             $suffix = \Faoxima\Services\Delivery\ServiceDelivery::rxServiceListStatusSuffix($service);
             $buttons[] = [[
                 'text' => '✨' . (string) ($service['username'] ?? '') . $note . $suffix . '✨',
-                'callback_data' => 'quickview_' . $service['id_invoice'],
+                'callback_data' => $serviceCallbackPrefix . $service['id_invoice'],
             ]];
         }
 

@@ -53,7 +53,7 @@ final class ExportsAndOperationalSettings
         case 3:
             if (method_exists(\Faoxima\Core\Cron\Schedules::class, 'buildCronJobsKeyboard')) {
                 \Faoxima\Telegram\Navigation\Steps::step('admin_nav_cron_jobs', $from_id);
-                $rx_cron_title = "🕚 زمان‌بندی کرون‌ها\n\nبرای تغییر بازهٔ اجرای هر کرون روی ⚙️ تنظیمات همان ردیف بزنید.";
+                $rx_cron_title = "🕚 زمان‌بندی کرون‌ها\n\nبرای تغییر بازهٔ اجرای هر کرون روی ⚙️ تنظیمات همان ردیف بزنید.\n⏸ یعنی قابلیت مربوط به آن کرون خاموش است و کرون موقتاً اجرا نمی‌شود؛ بازهٔ تنظیم‌شده حفظ می‌شود.";
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rx_cron_title, \Faoxima\Core\Cron\Schedules::buildCronJobsKeyboard(), 'HTML');
             } else {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ سیستم کرون در دسترس نیست.", $setting_panel, 'HTML');
@@ -86,32 +86,39 @@ final class ExportsAndOperationalSettings
                 }
                 $rx_cron_def = $rx_cron_defs[$rx_cron_key];
                 $rx_cron_schedules = \Faoxima\Core\Cron\Schedules::loadCronSchedules();
-                $rx_cron_current = $rx_cron_schedules[$rx_cron_key] ?? $rx_cron_def['default'];
+                $rx_cron_current = \Faoxima\Core\Cron\Eligibility::configuredSchedule($rx_cron_key, $rx_cron_schedules[$rx_cron_key] ?? $rx_cron_def['default'], $rx_cron_def['default']);
                 $rx_cron_current_label = \Faoxima\Core\Cron\Schedules::describeCronSchedule($rx_cron_current);
                 $rx_cron_label = (string) ($rx_cron_def['admin_label'] ?? $rx_cron_key);
+                $rx_cron_managed = \Faoxima\Core\Cron\Eligibility::isManaged($rx_cron_key);
+                $rx_cron_fixed = \Faoxima\Core\Cron\Eligibility::fixedSchedule($rx_cron_key) !== null;
+                $rx_cron_eligible = $rx_cron_managed ? (\Faoxima\Core\Cron\Eligibility::evaluate()[$rx_cron_key] ?? null) : null;
                 $rx_cron_minute_options = [1, 2, 3, 5, 10, 15, 30];
                 $rx_cron_hour_options   = [1, 2, 3, 6, 12];
                 $rx_cron_day_options    = [1, 2, 5, 7];
                 $rx_cron_rows = [];
                 $rx_cron_row = [];
-                foreach ($rx_cron_minute_options as $rx_cron_v) {
-                    $rx_cron_row[] = ['text' => "🕒 هر {$rx_cron_v} دقیقه", 'callback_data' => "cronjob_apply-{$rx_cron_key}-minute-{$rx_cron_v}"];
-                    if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                if (!$rx_cron_fixed) {
+                    foreach ($rx_cron_minute_options as $rx_cron_v) {
+                        $rx_cron_row[] = ['text' => "🕒 هر {$rx_cron_v} دقیقه", 'callback_data' => "cronjob_apply-{$rx_cron_key}-minute-{$rx_cron_v}"];
+                        if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                    }
+                    if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                    foreach ($rx_cron_hour_options as $rx_cron_v) {
+                        $rx_cron_row[] = ['text' => "⏰ هر {$rx_cron_v} ساعت", 'callback_data' => "cronjob_apply-{$rx_cron_key}-hour-{$rx_cron_v}"];
+                        if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                    }
+                    if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                    foreach ($rx_cron_day_options as $rx_cron_v) {
+                        $rx_cron_row[] = ['text' => "📅 هر {$rx_cron_v} روز", 'callback_data' => "cronjob_apply-{$rx_cron_key}-day-{$rx_cron_v}"];
+                        if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
+                    }
+                    if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; }
+                    if (!$rx_cron_managed) {
+                        $rx_cron_rows[] = [
+                            ['text' => "⛔ غیرفعال", 'callback_data' => "cronjob_apply-{$rx_cron_key}-disabled-1"],
+                        ];
+                    }
                 }
-                if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
-                foreach ($rx_cron_hour_options as $rx_cron_v) {
-                    $rx_cron_row[] = ['text' => "⏰ هر {$rx_cron_v} ساعت", 'callback_data' => "cronjob_apply-{$rx_cron_key}-hour-{$rx_cron_v}"];
-                    if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
-                }
-                if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
-                foreach ($rx_cron_day_options as $rx_cron_v) {
-                    $rx_cron_row[] = ['text' => "📅 هر {$rx_cron_v} روز", 'callback_data' => "cronjob_apply-{$rx_cron_key}-day-{$rx_cron_v}"];
-                    if (count($rx_cron_row) === 2) { $rx_cron_rows[] = $rx_cron_row; $rx_cron_row = []; }
-                }
-                if (!empty($rx_cron_row)) { $rx_cron_rows[] = $rx_cron_row; }
-                $rx_cron_rows[] = [
-                    ['text' => "⛔ غیرفعال", 'callback_data' => "cronjob_apply-{$rx_cron_key}-disabled-1"],
-                ];
                 $rx_cron_hour_fields = ['lottery' => 'lottery_hour', 'statusday' => 'statusday_hour'];
                 $rx_cron_has_hour = isset($rx_cron_hour_fields[$rx_cron_key]);
                 $rx_cron_hour_now = $rx_cron_has_hour ? (int) ($setting[$rx_cron_hour_fields[$rx_cron_key]] ?? 0) : 0;
@@ -124,8 +131,20 @@ final class ExportsAndOperationalSettings
                     ['text' => "🔙 بازگشت به لیست کرون‌ها", 'callback_data' => "cronjobs_settings"],
                 ];
                 $rx_cron_keyboard = json_encode(['inline_keyboard' => $rx_cron_rows], JSON_UNESCAPED_UNICODE);
-                $rx_cron_text = "⚙️ تنظیم زمان‌بندی\n\n📌 کرون: <b>{$rx_cron_label}</b>\n⏱ زمان فعلی: <b>{$rx_cron_current_label}</b>\n\nزمان‌بندی جدید را انتخاب کنید:";
-                if ($rx_cron_has_hour) {
+                $rx_cron_text = "⚙️ تنظیم زمان‌بندی\n\n📌 کرون: <b>{$rx_cron_label}</b>\n⏱ زمان فعلی: <b>{$rx_cron_current_label}</b>";
+                if ($rx_cron_managed) {
+                    $rx_cron_state_label = $rx_cron_eligible === false ? "⏸ غیرفعال خودکار" : "✅ فعال";
+                    $rx_cron_text .= "\n📍 وضعیت: <b>{$rx_cron_state_label}</b>\n🔁 مدیریت خودکار: " . \Faoxima\Core\Cron\Eligibility::dependency($rx_cron_key);
+                    if ($rx_cron_eligible === false) {
+                        $rx_cron_text .= "\n\nتا زمانی که شرط بالا برقرار نشود این کرون اجرا نمی‌شود؛ بازهٔ تنظیم‌شده حفظ می‌شود و با برقرار شدن شرط، کرون خودکار فعال می‌شود.";
+                    }
+                }
+                if (!$rx_cron_fixed) {
+                    $rx_cron_text .= "\n\nزمان‌بندی جدید را انتخاب کنید:";
+                }
+                if ($rx_cron_has_hour && $rx_cron_fixed) {
+                    $rx_cron_text .= "\n\n🕛 این کرون هر روز رأس ساعت <b>{$rx_cron_hour_now}:00</b> (به وقت تهران) اجرا می‌شود.\nبرای تغییرِ این ساعت، دکمهٔ «ساعت اجرا» را بزن.";
+                } elseif ($rx_cron_has_hour) {
                     $rx_cron_text .= "\n\n🕛 اگر بازه را روی «هر ۱ روز» بگذاری، این کرون رأس ساعت <b>{$rx_cron_hour_now}:00</b> (به وقت تهران) اجرا می‌شود.\nبرای تغییرِ این ساعت، دکمهٔ «تنظیم ساعت اجرا» را بزن.\n(برای حالت «هر N ساعت/دقیقه» این ساعت بی‌اثر است و دقیقاً طبق همان بازه اجرا می‌شود.)";
                 }
                 \Faoxima\Telegram\Navigation\Steps::step('cronjob_set_value', $from_id);
@@ -150,7 +169,7 @@ final class ExportsAndOperationalSettings
                     ]);
                 }
                 \Faoxima\Telegram\Navigation\Steps::step('admin_nav_cron_jobs', $from_id);
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🕚 زمان‌بندی کرون‌ها\n\nبرای تغییر بازهٔ اجرای هر کرون روی ⚙️ تنظیمات همان ردیف بزنید.", \Faoxima\Core\Cron\Schedules::buildCronJobsKeyboard(), 'HTML');
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🕚 زمان‌بندی کرون‌ها\n\nبرای تغییر بازهٔ اجرای هر کرون روی ⚙️ تنظیمات همان ردیف بزنید.\n⏸ یعنی قابلیت مربوط به آن کرون خاموش است و کرون موقتاً اجرا نمی‌شود؛ بازهٔ تنظیم‌شده حفظ می‌شود.", \Faoxima\Core\Cron\Schedules::buildCronJobsKeyboard(), 'HTML');
             }
             break;
         case 8:

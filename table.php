@@ -565,7 +565,6 @@ try {
         'remove_volume' => false,
         'test' => false,
         'on_hold' => false,
-        'uptime_node' => false,
         'uptime_panel' => false,
     ));
     $keyboardmain = '{"keyboard":[[{"text":"text_sell"},{"text":"text_extend"}],[{"text":"text_usertest"},{"text":"text_wheel_luck"}],[{"text":"text_Purchased_services"},{"text":"accountwallet"}],[{"text":"text_affiliates"},{"text":"text_Tariff_list"}],[{"text":"text_support"},{"text":"text_help"}]]}';
@@ -4206,6 +4205,37 @@ $pdo->exec("INSERT INTO auto_file_delivery_queue (id_invoice, id_user, next_atte
 try {
     $connect->query("DELETE FROM textbot WHERE id_text IN ('miniapp_suggest_2','miniapp_suggest_3','miniapp_suggest_4')");
 } catch (Exception $e) {}
+
+try {
+    $rxRetiredCronStmt = $pdo->query("SELECT cron_status FROM setting LIMIT 1");
+    $rxRetiredCronRaw = $rxRetiredCronStmt ? $rxRetiredCronStmt->fetchColumn() : false;
+    if (is_string($rxRetiredCronRaw)) {
+        $rxRetiredCron = json_decode($rxRetiredCronRaw, true);
+        if (is_array($rxRetiredCron) && array_key_exists('uptime_node', $rxRetiredCron)) {
+            unset($rxRetiredCron['uptime_node']);
+            \Faoxima\Core\Database\Db::update('setting', 'cron_status', json_encode($rxRetiredCron, JSON_UNESCAPED_UNICODE));
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[table.php retired uptime_node cron_status] ' . $e->getMessage());
+}
+
+foreach (['cron_runtime_state', 'cron_task_state'] as $rxRetiredCronTable) {
+    try {
+        $pdo->exec("DELETE FROM {$rxRetiredCronTable} WHERE job_key = 'uptime_node'");
+    } catch (Throwable $e) {
+        error_log('[table.php retired uptime_node ' . $rxRetiredCronTable . '] ' . $e->getMessage());
+    }
+}
+
+try {
+    $pdo->exec("UPDATE user SET step = 'home' WHERE step IN ('getusage_coefficient','getnamenode','getipnodeset')");
+    if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
+        \Faoxima\Core\Database\SelectCache::clearSelectCache('user');
+    }
+} catch (Throwable $e) {
+    error_log('[table.php retired marzban node steps] ' . $e->getMessage());
+}
 
 
 

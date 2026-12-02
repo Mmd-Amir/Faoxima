@@ -1589,6 +1589,17 @@ normalize_source_permissions() {
     log_info "Source permissions normalized on ${host_dir} (cron, cronbot, cronbot/.runtime, logs = ${puid}:${pgid} 775)"
 }
 
+remove_retired_source_files() {
+    local code_dir="$1" rel
+    [ -n "$code_dir" ] && [ -d "$code_dir" ] || return 0
+    for rel in cronbot/uptime_node.php src/Cron/Jobs/UptimeNodeJob.php; do
+        if [ -f "${code_dir}/${rel}" ] || [ -L "${code_dir}/${rel}" ]; then
+            rm -f "${code_dir}/${rel}" || { ui_err "Failed to remove the retired file ${code_dir}/${rel}."; return 1; }
+            log_info "Removed retired file ${rel} from ${code_dir}"
+        fi
+    done
+}
+
 resolve_php_fpm_owner() {
     local service="${1:-app}" resolved
     resolved=$(dc exec -T -u 0 "$service" sh -c '
@@ -2995,6 +3006,11 @@ update_bot_source() {
 
     if [ -s "$temp_env" ]; then
         cp "$temp_env" "$env_path" || { rm -rf "$work_dir" "$temp_config" "$temp_env"; ui_err ".env restore failed for '${label}'."; return 1; }
+    fi
+
+    if ! remove_retired_source_files "$code_dir"; then
+        rm -rf "$work_dir" "$temp_config" "$temp_env"
+        return 1
     fi
 
     if ! normalize_source_permissions "$code_dir"; then

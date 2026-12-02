@@ -5,6 +5,7 @@ import { getToken } from '../state.js';
 import { toast } from '../utils.js?v=0.0.52';
 import { applyBrand } from '../brand.js?v=0.0.52';
 import { applyColor, applyMode, getUserMode, THEMES as ACCENT_THEMES } from '../theme.js?v=0.0.52';
+import { isSnowEnabled, setSnowEnabled } from '../seasonal.js?v=0.0.1';
 
 const THEME_NAMES = {
     gold: 'طلایی', red: 'قرمز', blue: 'آبی', purple: 'بنفش',
@@ -151,6 +152,8 @@ function renderAdminPanel(host, brand) {
         <div class="theme-grid" id="accent-grid">${tiles}</div>
         <div class="settings-custom-color"><label for="accent-hex">رنگ دلخواه <span>کد HEX</span></label><div><input id="accent-native" type="color" value="${escapeAttr(curHex)}" aria-label="انتخاب رنگ دلخواه" /><input id="accent-hex" type="text" maxlength="7" placeholder="#7c5cff" value="${escapeAttr(curHex)}" class="input-mono" dir="ltr" spellcheck="false" aria-describedby="accent-status" /></div></div>
         <div class="settings-save-row"><span id="accent-status" role="status">رنگ فعلی مینی‌اپ</span><button id="accent-save" type="button" class="btn btn-primary">${icon('check')}<span class="accent-save-label">ذخیره رنگ</span></button></div></section>
+        <section class="settings-color-card settings-snow-card"><div class="settings-section-heading"><div><h2 id="snow-title">جلوهٔ زمستانی</h2><p>بارش برف و برف نشسته روی کادرهای مینی‌اپ</p></div><span class="settings-scope">سراسری</span></div>
+        <div class="settings-snow-row"><span id="snow-status" role="status"></span><button id="snow-toggle" type="button" class="snow-switch" role="switch" aria-checked="false" aria-labelledby="snow-title"><span class="snow-switch__knob"></span></button></div></section>
         <details class="settings-accordion"><summary><span>${icon('bell')}</span><div><b>اعلان به کاربران</b><small>ارسال و مدیریت پیام‌های عمومی</small></div>${icon('chevronDown')}</summary><div id="admin-notification-host" class="settings-accordion-body"></div></details>
         <details class="settings-accordion"><summary><span>${icon('user')}</span><div><b>نام و نشان مینی‌اپ</b><small>عنوان، حروف نشان و تصویر لوگو</small></div>${icon('chevronDown')}</summary><div id="admin-brand-host" class="settings-accordion-body"></div></details>
     `;
@@ -225,8 +228,46 @@ function renderAdminPanel(host, brand) {
         }
     });
 
+    renderSnowToggle(host, brand);
     renderNotificationSection(host.querySelector('#admin-notification-host'));
     renderBrandFields(host.querySelector('#admin-brand-host'), brand);
+}
+
+function renderSnowToggle(host, brand) {
+    const $toggle = host.querySelector('#snow-toggle');
+    const $status = host.querySelector('#snow-status');
+    if (!$toggle || !$status) return;
+    let current = typeof brand.snow === 'boolean' ? brand.snow : isSnowEnabled();
+    if (current !== isSnowEnabled()) setSnowEnabled(current);
+
+    function paint(on, note) {
+        $toggle.setAttribute('aria-checked', String(on));
+        $status.textContent = note || (on ? 'روشن؛ برف برای همهٔ کاربران نمایش داده می‌شود' : 'خاموش؛ برفی نمایش داده نمی‌شود');
+    }
+    paint(current);
+
+    $toggle.addEventListener('click', async () => {
+        if ($toggle.disabled) return;
+        const next = !current;
+        hapticImpact('light');
+        $toggle.disabled = true;
+        paint(next, 'در حال ذخیره…');
+        try {
+            const res = await call('brand_save', { method: 'POST', body: { snow: next }, timeoutMs: 15000 });
+            const o = res?.obj || {};
+            current = typeof o.snow === 'boolean' ? o.snow : next;
+            setSnowEnabled(current);
+            paint(current);
+            hapticNotify('success');
+            toast(current ? 'بارش برف روشن شد' : 'بارش برف خاموش شد', 'success', 2400);
+        } catch (err) {
+            paint(current);
+            hapticNotify('error');
+            toast(err.message || 'ذخیره انجام نشد؛ دوباره تلاش کن.', 'error', 4000);
+        } finally {
+            $toggle.disabled = false;
+        }
+    });
 }
 
 function fmtRemainingHours(expiresAt) {

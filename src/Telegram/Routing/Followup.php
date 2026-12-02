@@ -90,7 +90,7 @@ final class Followup
             'legacy_traffic_start', 'legacy_traffic_amount', 'legacy_traffic_confirm' => 'LegacyAdditionalTraffic',
             'service_search', 'user_response', 'user_message', 'agent_panel', 'agent_name_prompt', 'agent_name', 'agent_start', 'agent_request' => 'AgentAndUserMessages',
             'privacy', 'prize_wheel', 'tron_price', 'usd_price' => 'PrivacyAndPrices',
-            'renewal_list', 'renewal_next', 'renewal_previous' => 'RenewalList',
+            'renewal_list', 'renewal_next', 'renewal_previous', 'renewal_page' => 'RenewalList',
             'note_start', 'note_save' => 'ServiceNotes',
             default => null,
         };
@@ -275,24 +275,14 @@ final class Followup
                 ),
                 'RenewalList' => \Faoxima\Telegram\Handlers\RenewalList::handle(
                     _rx_nav_styles: $_rx_nav_styles ?? null,
-                    backuser: $backuser,
-                    connect: $connect ?? null,
-                    data: $data,
                     datain: $datain,
+                    datatextbot: $datatextbot ?? null,
                     from_id: $from_id ?? null,
                     message_id: $message_id ?? null,
-                    next_page: $next_page,
-                    page: $page,
-                    pages: $pages,
                     pdo: $pdo ?? null,
-                    previous_page: $previous_page ?? null,
-                    result: $result,
-                    row: $row,
                     statusnote: $statusnote ?? null,
-                    stmt: $stmt,
                     telegramRoute: $telegramRoute ?? null,
-                    textbotlang: $textbotlang ?? null,
-                    user: $user ?? null
+                    textbotlang: $textbotlang ?? null
                 ),
                 'ServiceNotes' => \Faoxima\Telegram\Handlers\ServiceNotes::handle(
                     Response: $Response ?? null,

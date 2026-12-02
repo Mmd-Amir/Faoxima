@@ -57,6 +57,10 @@ if (is_file(__DIR__ . '/../config.php') && is_file(__DIR__ . '/../function.php')
             $logoStateRow = \Faoxima\Core\Database\Db::select('shopSetting', '*', 'Namevalue', 'brand_logo_state', 'select');
             $accentRow = \Faoxima\Core\Database\Db::select('shopSetting', '*', 'Namevalue', 'brand_accent', 'select');
             $qrDisabledRow = \Faoxima\Core\Database\Db::select('shopSetting', '*', 'Namevalue', 'qr_disabled', 'select');
+            $snowRow = \Faoxima\Core\Database\Db::select('shopSetting', '*', 'Namevalue', 'brand_snow', 'select');
+            if (is_array($snowRow) && in_array(strtolower(trim((string)($snowRow['value'] ?? '1'))), ['0', 'off', 'false', 'no'], true)) {
+                $snowEnabled = false;
+            }
             if (is_array($accentRow) && isset($accentRow['value']) && preg_match('/^#[0-9a-fA-F]{6}$/', (string)$accentRow['value'])) {
                 $brandAccent = strtolower((string)$accentRow['value']);
             }
@@ -119,6 +123,7 @@ if ($brandIsDefaultLogo) {
 
 $version = $brandAppVersion;
 $qrEnabled = $qrEnabled ?? true;
+$snowEnabled = $snowEnabled ?? true;
 
 $hardR = preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['_r'] ?? ''));
 $versionSafe = preg_replace('/[^A-Za-z0-9._-]/', '', (string)$version);
@@ -141,12 +146,14 @@ $config = [
         'is_default_logo' => $brandIsDefaultLogo,
         'accent'          => $brandAccent,
         'mode'            => $brandMode,
+        'snow'            => $snowEnabled,
     ],
 ];
 
 $sdkLocal    = htmlspecialchars($assetPrefix . 'js/telegram-web-app.js?v=' . \Faoxima\Api\Runtime\AppShell::fx_asset_v(__DIR__ . '/js/telegram-web-app.js', $versionSafe, $hardR), ENT_QUOTES);
 $sdkFallback = 'https://telegram.org/js/telegram-web-app.js';
 $cssUrl      = htmlspecialchars($assetPrefix . 'assets/css/app.css?v=' . \Faoxima\Api\Runtime\AppShell::fx_asset_v(__DIR__ . '/assets/css/app.css', $versionSafe, $hardR), ENT_QUOTES);
+$seasonalCssUrl = htmlspecialchars($assetPrefix . 'assets/css/seasonal.css?v=' . \Faoxima\Api\Runtime\AppShell::fx_asset_v(__DIR__ . '/assets/css/seasonal.css', $versionSafe, $hardR), ENT_QUOTES);
 
 
 $jsUrl       = htmlspecialchars($assetPrefix . 'assets/v1.3.5/app.js?v=' . \Faoxima\Api\Runtime\AppShell::fx_asset_v(__DIR__ . '/assets/v1.3.5/app.js', $versionSafe, $hardR), ENT_QUOTES);
@@ -222,6 +229,7 @@ $jsUrl       = htmlspecialchars($assetPrefix . 'assets/v1.3.5/app.js?v=' . \Faox
 </script>
 
     <link rel="stylesheet" href="<?php echo $cssUrl; ?>" />
+    <link rel="stylesheet" href="<?php echo $seasonalCssUrl; ?>" />
 
     
     <script src="<?php echo $sdkLocal; ?>

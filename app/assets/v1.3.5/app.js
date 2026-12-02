@@ -2,9 +2,10 @@ window.__FAOXIMA_APP_STARTED__ = true;
 
 import * as Telegram from './telegram.js?v=0.0.52';
 import { verify, submitPhone } from './api.js?v=0.0.53';
-import { start as startRouter } from './router.js?v=0.0.120';
+import { start as startRouter } from './router.js?v=0.0.121';
 import { getToken, clearToken } from './state.js?v=0.0.52';
-import { loadSavedTheme } from './pages/settings.js?v=0.0.52';
+import { loadSavedTheme } from './pages/settings.js?v=0.0.54';
+import { initSeasonal } from './seasonal.js?v=0.0.1';
 import { loadBrandFromServer } from './brand.js?v=0.0.53';
 import { icon } from './icons.js?v=0.0.52';
 import { initNotifications } from './notifications.js?v=0.0.52';
@@ -22,6 +23,7 @@ document.addEventListener('dragstart', (event) => {
 }, true);
 
 try { loadSavedTheme(); } catch (_) {  }
+try { initSeasonal(); } catch (_) {  }
 
 function postLog(level, msg, where, stack, extra) {
     try {

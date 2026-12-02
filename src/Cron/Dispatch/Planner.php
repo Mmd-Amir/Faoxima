@@ -2,6 +2,7 @@
 
 namespace Faoxima\Cron\Dispatch;
 
+use Faoxima\Core\Cron\Eligibility;
 use Faoxima\Core\Cron\Schedules;
 use Faoxima\Cron\Runtime\TaskQueue;
 use Faoxima\Cron\Runtime\TaskState;
@@ -120,7 +121,7 @@ final class Planner
         $pdo = $this->pdo;
         $definitions = Schedules::getCronJobDefinitions();
         $this->definitions = $definitions;
-        $schedules = Schedules::loadCronSchedules();
+        $schedules = Eligibility::effectiveSchedules(Schedules::loadCronSchedules(), Eligibility::evaluate($pdo));
         $queuedWorkerCounts = [];
         $queuedJobKeys = [];
         $queuedTaskKeys = [];
@@ -230,7 +231,7 @@ final class Planner
     public function observeQueue(): void
     {
         $this->definitions = Schedules::getCronJobDefinitions();
-        $schedules = Schedules::loadCronSchedules();
+        $schedules = Eligibility::effectiveSchedules(Schedules::loadCronSchedules(), Eligibility::evaluate($this->pdo));
         [, , $queuedTaskKeys] = $this->readQueuedTasks();
         foreach (Wake::deferredJobs($this->now) as $jobKey) {
             $this->availability[$jobKey] = false;

@@ -60,7 +60,7 @@ final class FeatureViews
         $statusDebtsettlement, $statuslimitchangeloc, $infocardColorEmoji, $infocardStatusText,
         $infocardStatusValue, $forced_miniapp_status,
         $wheel_luck, $statusfirstwheel, $wheelagent, $score, $Lotteryagent, $refralstatus, $statusDice,
-        $cronteststatustext, $cronuptime_nodestatustext, $cronuptime_panelstatustext,
+        $cronteststatustext, $cronuptime_panelstatustext,
         $crondaystatustext, $cronon_holdtext, $cronvolumestatustext,
         $cronremovestatustext, $cronremovevolumestatustext,
         $randomWalletStatusText, $randomWalletStatusValue;
@@ -180,10 +180,6 @@ final class FeatureViews
         true => $textbotlang['Admin']['Status']['statuson'],
         false => $textbotlang['Admin']['Status']['statusoff']
     ][$status_cron['remove_volume']];
-    $cronuptime_nodestatustext = [
-        true => $textbotlang['Admin']['Status']['statuson'],
-        false => $textbotlang['Admin']['Status']['statusoff']
-    ][$status_cron['uptime_node']];
     $cronuptime_panelstatustext = [
         true => $textbotlang['Admin']['Status']['statuson'],
         false => $textbotlang['Admin']['Status']['statusoff']

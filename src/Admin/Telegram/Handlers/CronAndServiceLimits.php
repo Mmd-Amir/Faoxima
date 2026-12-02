@@ -3,7 +3,7 @@
 namespace Faoxima\Admin\Telegram\Handlers;
 
 /**
- * Handler stage. Inherited by value: $ManagePanel, $adminAction, $adminExecution, $adminnumber, $backadmin, $buyreport, $dataget, $datain, $errorreport, $from_id, $json_list_marzban_panel, $keyboardlistsnode, $message_id, $optionGuard, $optionJovad, $optionManualsale, $optionPasarGuard, $optionRebecca, $option_remnawave, $optionathmarzban, $optionathx_ui, $pdo, $setting, $setting_panel, $textbotlang, $update, $user, $username.
+ * Handler stage. Inherited by value: $ManagePanel, $adminAction, $adminExecution, $adminnumber, $backadmin, $buyreport, $dataget, $datain, $errorreport, $from_id, $json_list_marzban_panel, $message_id, $optionGuard, $optionJovad, $optionManualsale, $optionPasarGuard, $optionRebecca, $option_remnawave, $optionathmarzban, $optionathx_ui, $pdo, $setting, $setting_panel, $textbotlang, $update, $user, $username.
  * Inherited or exported by reference: $dataoutput, $datatextbot, $expire, $panel, $randomString, $result, $sumvolume, $text, $usernameconfig.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -24,7 +24,6 @@ final class CronAndServiceLimits
         &$expire,
         $from_id,
         $json_list_marzban_panel,
-        $keyboardlistsnode,
         $message_id,
         $optionGuard,
         $optionJovad,
@@ -226,105 +225,6 @@ final class CronAndServiceLimits
                 }
             }
             \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
-            break;
-        case 10:
-            if ($adminnumber != $from_id) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ این بخش فقط در دسترس ادمین اصلی است", null, 'HTML');
-                return;
-            }
-            $nodes = \Faoxima\Services\Panels\Drivers\Marzban::Get_Nodes($user['Processing_value']);
-            if (!empty($nodes['error'])) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $nodes['error'], null, 'HTML');
-                return;
-            }
-            if (!empty($nodes['status']) && $nodes['status'] != 200) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌  خطایی رخ داده است کد خطا :  {$nodes['status']}", null, 'HTML');
-                return;
-            }
-            $nodes = json_decode($nodes['body'], true);
-            if (count($nodes) == 0) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌  امکان مشاهده تنظیمات نود ها وجود ندارد", null, 'HTML');
-                return;
-            }
-            $keyboardlistsnode['inline_keyboard'][] = [
-                ['text' => "عملیات", 'callback_data' => "actionnode"],
-                ['text' => "نام", 'callback_data' => "namenode"]
-            ];
-            foreach ($nodes as $result) {
-                if (!isset($result['id']))
-                    continue;
-                $keyboardlistsnode['inline_keyboard'][] = [
-                    ['text' => "مدیریت", 'callback_data' => "node_{$result['id']}"],
-                    ['text' => $result['name'], 'callback_data' => "node_{$result['id']}"],
-                ];
-            }
-            $keyboardlistsnode = json_encode($keyboardlistsnode);
-            if ($datain == "bakcnode") {
-                Editmessagetext($from_id, $message_id, "📌 در این بخش می توانید نود های پنل مرزبان مدیریت کنید.", $keyboardlistsnode);
-            } else {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 در این بخش می توانید نود های پنل مرزبان مدیریت کنید.", $keyboardlistsnode, 'HTML');
-            }
-            break;
-        case 11:
-            $nodeid = $dataget[1];
-            \Faoxima\Core\Database\Db::update("user", "Processing_value_one", $nodeid, "id", $from_id);
-            $node = \Faoxima\Services\Panels\Drivers\Marzban::Get_Node($user['Processing_value'], $nodeid);
-            if (!empty($node['error'])) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $node['error'], null, 'HTML');
-                return;
-            }
-            if (!empty($node['status']) && $node['status'] != 200) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌  خطایی رخ داده است کد خطا :  {$node['status']}", null, 'HTML');
-                return;
-            }
-            $nodeusage = \Faoxima\Services\Panels\Drivers\Marzban::Get_usage_Nodes($user['Processing_value']);
-            if (!empty($nodeusage['error'])) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $nodeusage['error'], null, 'HTML');
-                return;
-            }
-            if (!empty($nodeusage['status']) && $nodeusage['status'] != 200) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌  خطایی رخ داده است کد خطا :  {$nodeusage['status']}", null, 'HTML');
-                return;
-            }
-            $node = json_decode($node['body'], true);
-            $nodeusage = json_decode($nodeusage['body'], true);
-            foreach ($nodeusage['usages'] as $nodeusages) {
-                if ($nodeusages['node_id'] == $nodeid) {
-                    $nodeusage = $nodeusages;
-                    break;
-                }
-            }
-            $sumvolume = \Faoxima\Core\Support\Formatting::formatBytes($nodeusage['downlink'] + $nodeusage['uplink']);
-            $textnode = "📌 اطلاعات نود
-
-🖥 نام نود :  {$node['name']}
-🌍 آیپی نود : {$node['address']}
-🔻 پورت نود : {$node['port']}
-🔺 پورت api نود : {$node['api_port']}
-🔋جمع مصرف نود  : $sumvolume
-🔄 ضریب مصرف نود : {$node['usage_coefficient']}
-🔵 نسخه xray نود : {$node['xray_version']}
-🟢 وضعیت نود : {$node['status']}
-    ";
-            $backinfoss = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => "🗂 نام نود", 'callback_data' => "changenamenode"],
-                        ['text' => "🔄 ضریب مصرف نود", 'callback_data' => "changecoefficient"],
-                    ],
-                    [
-                        ['text' => "🌍 آدرس IP نود", 'callback_data' => "changeipnode"],
-                        ['text' => "♻️ اتصال مجدد", 'callback_data' => "reconnectnode"],
-                    ],
-                    [
-                        ['text' => "❌ حذف نود", 'callback_data' => "removenode"],
-                    ],
-                    [
-                        ['text' => "🔙 بازگشت به لیست نود ها", 'callback_data' => "bakcnode"],
-                    ]
-                ]
-            ]);
-            Editmessagetext($from_id, $message_id, $textnode, $backinfoss);
             break;
         }
 

@@ -42,7 +42,6 @@ final class FeatureToggle
         'cronvolume' => 'volume',
         'notifremove' => 'remove',
         'notifremove_volume' => 'remove_volume',
-        'uptime_node' => 'uptime_node',
         'uptime_panel' => 'uptime_panel',
         'on_hold' => 'on_hold',
     ];

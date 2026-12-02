@@ -61,6 +61,7 @@ final class FollowupRoutes
             (bool) (($text !== '' && $text == $datatextbot['text_extend']) || $datain == "extendbtn") => 'renewal_list',
             (bool) ($datain == 'next_page_extends') => 'renewal_next',
             (bool) ($datain == 'previous_page_extends') => 'renewal_previous',
+            (bool) (str_starts_with((string) $datain, 'rn:')) => 'renewal_page',
             (bool) (preg_match('/changenote_(\w+)/', $datain, $dataget)) => 'note_start',
             (bool) ($user['step'] == "getnotedit") => 'note_save',
             default => null,

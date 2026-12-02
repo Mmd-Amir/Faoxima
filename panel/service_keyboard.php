@@ -166,6 +166,8 @@ unset($adminWebPage);
     <title>رنگ‌بندی دکمه‌ها — پنل فاکسیما</title>
     <link rel="stylesheet" href="css/theme.css?v=toman75">
     <script src="js/theme.js?v=dark62" defer></script>
+    <link rel="stylesheet" href="css/seasonal.css?v=xmas5">
+    <script src="js/seasonal.js?v=xmas5" defer></script>
     <style>
         body { padding-top:0 !important; --skb-top-h:58px; }
         .skb-top {

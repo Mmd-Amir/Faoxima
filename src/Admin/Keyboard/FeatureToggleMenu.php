@@ -88,7 +88,6 @@ final class FeatureToggleMenu
         $cronvolumestatustext      = ($status_cron['volume']         ?? false) ? $_rxOn : $_rxOff;
         $cronremovestatustext      = ($status_cron['remove']         ?? false) ? $_rxOn : $_rxOff;
         $cronremovevolumestatustext= ($status_cron['remove_volume']  ?? false) ? $_rxOn : $_rxOff;
-        $cronuptime_nodestatustext = ($status_cron['uptime_node']    ?? false) ? $_rxOn : $_rxOff;
         $cronuptime_panelstatustext= ($status_cron['uptime_panel']   ?? false) ? $_rxOn : $_rxOff;
         $cronon_holdtext           = ($status_cron['on_hold']        ?? false) ? $_rxOn : $_rxOff;
         $languagestatus = (((string)($setting['languageen'] ?? '0')) === '1') ? $_rxOn : $_rxOff;
@@ -149,7 +148,7 @@ final class FeatureToggleMenu
             'Lotteryagent' => 'lottery', 'score' => 'lottery', 'affiliatesstatus' => 'lottery',
             'Dice' => 'lottery',
 
-            'crontest' => 'crons', 'uptime_node' => 'crons', 'uptime_panel' => 'crons',
+            'crontest' => 'crons', 'uptime_panel' => 'crons',
             'cronday' => 'crons', 'on_hold' => 'crons', 'cronvolume' => 'crons',
             'notifremove' => 'crons', 'notifremove_volume' => 'crons',
         ];
@@ -182,7 +181,7 @@ final class FeatureToggleMenu
                 'statuslimitchangeloc', 'infocardColorEmoji', 'infocardStatusText', 'infocardStatusValue',
                 'randomWalletStatusText', 'randomWalletStatusValue', 'wheel_luck', 'statusfirstwheel',
                 'wheelagent', 'score', 'Lotteryagent', 'refralstatus',
-                'statusDice', 'cronteststatustext', 'cronuptime_nodestatustext', 'cronuptime_panelstatustext',
+                'statusDice', 'cronteststatustext', 'cronuptime_panelstatustext',
                 'crondaystatustext', 'cronon_holdtext', 'cronvolumestatustext', 'cronremovestatustext',
                 'cronremovevolumestatustext',
             );

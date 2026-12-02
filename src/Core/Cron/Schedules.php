@@ -25,7 +25,6 @@ final class Schedules
             'expireagent' => ['script' => 'expireagent.php', 'admin_label' => 'انقضای‌نماینده', 'instruction' => '👥 بررسی انقضای نمایندگان — %s', 'default' => ['unit' => 'minute', 'value' => 30]],
             'on_hold' => ['script' => 'on_hold.php', 'admin_label' => 'سرویس‌های معلق', 'instruction' => '⏸ بررسی سفارش‌های معلق — %s', 'default' => ['unit' => 'minute', 'value' => 15]],
             'configtest' => ['script' => 'configtest.php', 'admin_label' => 'تست تنظیمات', 'instruction' => '🧪 تست تنظیمات سیستم — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
-            'uptime_node' => ['script' => 'uptime_node.php', 'admin_label' => 'Uptime نود', 'instruction' => '🌐 بررسی Uptime نودها — %s', 'default' => ['unit' => 'minute', 'value' => 15]],
             'uptime_panel' => ['script' => 'uptime_panel.php', 'admin_label' => 'Uptime پنل', 'instruction' => '🖥 بررسی Uptime پنل‌ها — %s', 'default' => ['unit' => 'minute', 'value' => 15]],
             'cryptocheck' => ['script' => 'cryptocheck.php', 'admin_label' => 'چک هش کریپتو', 'instruction' => '🪙 بررسی پرداخت‌های کریپتو — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'nowpaymentcheck' => ['script' => 'nowpaymentcheck.php', 'admin_label' => 'پولر NowPayments', 'instruction' => '💎 بررسی پرداخت‌های NowPayments — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
@@ -202,6 +201,7 @@ final class Schedules
         $pdo = \Faoxima\Core\Database\Db::getDatabaseConnection();
         if (!($pdo instanceof PDO)) return false;
         $normalized = self::normalizeCronScheduleConfig($config, $definitions[$jobKey]['default']);
+        if (!Eligibility::acceptsSchedule($jobKey, $normalized)) return false;
         $enabled = $normalized['unit'] === 'disabled' ? 0 : 1;
         try {
             self::ensureCronRuntimeStateTable($pdo);
@@ -311,12 +311,15 @@ final class Schedules
     {
         $definitions = self::getCronJobDefinitions();
         $schedules = self::loadCronSchedules();
+        $eligibility = Eligibility::evaluate();
         $rows = [];
         foreach ($definitions as $key => $definition) {
-            $schedule = $schedules[$key] ?? $definition['default'];
+            $schedule = Eligibility::configuredSchedule((string) $key, $schedules[$key] ?? $definition['default'], $definition['default']);
+            $scheduleLabel = self::describeCronSchedule($schedule);
+            if (($eligibility[$key] ?? null) === false) $scheduleLabel = '⏸ ' . $scheduleLabel;
             $rows[] = [
                 ['text' => '⚙️ تنظیمات', 'callback_data' => "cronjob_config-{$key}"],
-                ['text' => self::describeCronSchedule($schedule), 'callback_data' => 'cronjob_display'],
+                ['text' => $scheduleLabel, 'callback_data' => 'cronjob_display'],
                 ['text' => $definition['admin_label'], 'callback_data' => 'cronjob_display'],
             ];
         }

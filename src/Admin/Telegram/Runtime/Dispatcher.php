@@ -123,7 +123,6 @@ final class Dispatcher
         $keyboardchangelimit = &$GLOBALS['keyboardchangelimit'];
         $keyboardexportdata = &$GLOBALS['keyboardexportdata'];
         $keyboardhelpadmin = &$GLOBALS['keyboardhelpadmin'];
-        $keyboardlistsnode = &$GLOBALS['keyboardlistsnode'];
         $keyboardprotocol = &$GLOBALS['keyboardprotocol'];
         $keyboardprotocollist = &$GLOBALS['keyboardprotocollist'];
         $keyboardtimereset = &$GLOBALS['keyboardtimereset'];
@@ -1614,7 +1613,6 @@ final class Dispatcher
                 expire: $expire,
                 from_id: $from_id ?? null,
                 json_list_marzban_panel: $json_list_marzban_panel ?? null,
-                keyboardlistsnode: $keyboardlistsnode ?? null,
                 message_id: $message_id ?? null,
                 optionGuard: $optionGuard ?? null,
                 optionJovad: $optionJovad ?? null,

@@ -2,148 +2,149 @@
 
 namespace Faoxima\Telegram\Handlers;
 
+use Faoxima\Orders\Pricing\ExchangePricing;
+use Faoxima\Services\Renewal\Plans;
+use Faoxima\Telegram\Keyboard\LayoutFunctions;
+use Faoxima\Telegram\Media\SectionMedia;
+use Faoxima\Telegram\Support\NavigationFunctionsHelpers;
+use Faoxima\Telegram\Support\ServiceProductIdentity;
+use PDO;
+
 /**
- * Handler stage. Inherited by value: $_rx_nav_styles, $connect, $from_id, $message_id, $pdo, $previous_page, $statusnote, $telegramRoute, $textbotlang, $user.
- * Inherited or exported by reference: $backuser, $data, $datain, $next_page, $page, $pages, $result, $row, $stmt.
+ * Handler stage. Inherited by value: $_rx_nav_styles, $datatextbot, $from_id, $message_id, $pdo, $statusnote, $telegramRoute, $textbotlang.
+ * Inherited or exported by reference: $datain.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class RenewalList
 {
+    private const ELIGIBLE_STATUSES = ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'];
+
     public static function handle(
         $_rx_nav_styles,
-        &$backuser,
-        $connect,
-        &$data,
         &$datain,
+        $datatextbot,
         $from_id,
         $message_id,
-        &$next_page,
-        &$page,
-        &$pages,
         $pdo,
-        $previous_page,
-        &$result,
-        &$row,
         $statusnote,
-        &$stmt,
         $telegramRoute,
-        $textbotlang,
-        $user
+        $textbotlang
     ) {
-        if (!in_array($telegramRoute, ['renewal_list', 'renewal_next', 'renewal_previous'], true)) {
+        if (!in_array($telegramRoute, ['renewal_list', 'renewal_next', 'renewal_previous', 'renewal_page'], true)) {
             return true;
         }
 
-        $firstPage = $telegramRoute === 'renewal_list';
-        $eligibleStatuses = ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'];
-        $statusList = "'" . implode("', '", $eligibleStatuses) . "'";
-        $criteria = "WHERE id_user = :user_id AND Status IN ({$statusList})";
-        $pageSize = 20;
+        $isEntry = $telegramRoute === 'renewal_list';
+        $panelKey = $productKey = null;
+        $requestedPage = 1;
+        if ($telegramRoute === 'renewal_page' && preg_match('/^rn:([a-f0-9]{20})(?::([a-f0-9]{20}|trial):([0-9]{1,10}))?$/D', (string) $datain, $selection)) {
+            $panelKey = $selection[1];
+            $productKey = $selection[2] ?? null;
+            $requestedPage = (int) ($selection[3] ?? 1);
+        }
+
+        $customLabel = trim((string) ($textbotlang['users']['customsellvolume']['title'] ?? '')) ?: 'سرویس دلخواه';
+        $customNames = ['', $customLabel, '🛍 حجم دلخواه', '⚙️ سرویس دلخواه', 'سرویس سفارشی'];
+        $panels = $products = $groupRows = [];
 
         try {
-            $stmt = $pdo->prepare("SELECT COUNT(*) FROM invoice {$criteria}");
-            if ($stmt === false || !$stmt->execute([':user_id' => $from_id])) {
-                $details = $stmt === false ? $pdo->errorInfo() : $stmt->errorInfo();
-                throw new \RuntimeException('Could not count renewable services: ' . ($details[2] ?? 'unknown error'));
-            }
-            $count = $stmt->fetchColumn();
-            $stmt->closeCursor();
-            if ($count === false) {
-                throw new \RuntimeException('Could not read renewable service count');
-            }
-            if ((int) $count === 0) {
-                sendmessage($from_id, $textbotlang['users']['extend']['emptyServiceforExtend'], null, 'html');
-                return;
-            }
-
-            $lastPage = intdiv((int) $count - 1, $pageSize) + 1;
-            $currentPage = max(1, min($lastPage + 1, (int) ($user['pagenumber'] ?? 1)));
-            $requestedPage = match ($telegramRoute) {
-                'renewal_next' => $currentPage + 1,
-                'renewal_previous' => $currentPage - 1,
-                default => 1,
-            };
-            $page = max(1, min($lastPage, $requestedPage));
-            $startIndex = ($page - 1) * $pageSize;
-
-            $list = $pdo->prepare("SELECT * FROM invoice {$criteria}
-                ORDER BY time_sell DESC, id_invoice DESC LIMIT :page_size OFFSET :page_offset");
-            if ($list === false
-                || !$list->bindValue(':user_id', (string) $from_id, \PDO::PARAM_STR)
-                || !$list->bindValue(':page_size', $pageSize, \PDO::PARAM_INT)
-                || !$list->bindValue(':page_offset', $startIndex, \PDO::PARAM_INT)
-                || !$list->execute()) {
+            $snapshotColumn = ExchangePricing::fxTableHasColumn('invoice', 'pricing_snapshot') ? ', pricing_snapshot' : '';
+            $placeholders = implode(',', array_fill(0, count(self::ELIGIBLE_STATUSES), '?'));
+            $list = $pdo->prepare("SELECT id_invoice, username, note, Status, Service_location, name_product{$snapshotColumn}
+                FROM invoice WHERE id_user = ? AND Status IN ({$placeholders})
+                ORDER BY time_sell DESC, id_invoice ASC");
+            if ($list === false || !$list->execute(array_merge([(string) $from_id], self::ELIGIBLE_STATUSES))) {
                 $details = $list === false ? $pdo->errorInfo() : $list->errorInfo();
-                throw new \RuntimeException('Could not read the renewal page: ' . ($details[2] ?? 'unknown error'));
+                throw new \RuntimeException('Could not read renewable services: ' . ($details[2] ?? 'unknown error'));
             }
-            $invoices = $list->fetchAll(\PDO::FETCH_ASSOC);
+            $identity = null;
+            while (($invoice = $list->fetch(PDO::FETCH_ASSOC)) !== false) {
+                $identity ??= new ServiceProductIdentity($pdo, (string) $from_id);
+                $name = trim((string) $invoice['name_product']);
+                $product = $identity->productForInvoice($invoice);
+
+                $panel = (string) $invoice['Service_location'];
+                $key = substr(hash('sha256', $panel), 0, 20);
+                $panels[$key] = trim($panel) !== '' ? $panel : 'پنل نامشخص';
+                if ($key !== $panelKey) {
+                    continue;
+                }
+
+                $isCustom = $product === null && (in_array($name, $customNames, true) || Plans::renewalIsCustomCode($name));
+                $isTrial = $product === null && !$isCustom && $name === RX_TEST_PRODUCT_NAME;
+                $label = $isCustom ? $customLabel : ($product !== null && $product['name'] !== '' ? $product['name'] : $name);
+                $group = $isTrial ? 'trial' : substr(hash('sha256', 'name:' . $label), 0, 20);
+                if ($productKey === null) {
+                    $products[$group] = $label;
+                } else {
+                    $groupRows[$group][] = $invoice;
+                }
+            }
         } catch (\Throwable $error) {
             error_log('[RenewalList] ' . str_replace(["\r", "\n"], ' ', $error->getMessage()));
             sendmessage($from_id, '❌ دریافت فهرست سرویس‌های قابل تمدید ممکن نشد. لطفاً دوباره تلاش کنید.', null, 'HTML');
             return;
         }
-        if ($invoices === []) {
+        if ($panels === []) {
             sendmessage($from_id, $textbotlang['users']['extend']['emptyServiceforExtend'], null, 'html');
             return;
         }
 
-        if ($firstPage) {
-            \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('extend', $from_id, $datain, $message_id, ['extendbtn']);
-            $pages = 1;
-        } elseif ($telegramRoute === 'renewal_next') {
-            $next_page = $page;
+        if ($isEntry) {
+            SectionMedia::rx_section_media_enter('extend', $from_id, $datain, $message_id, ['extendbtn']);
         }
 
-        $keyboardlists = ['inline_keyboard' => []];
-        $showNote = (bool) $statusnote;
-        $duplicateLabels = \Faoxima\Services\Delivery\ServiceDelivery::rxServiceListUserDuplicateKeys($from_id, $eligibleStatuses, $showNote);
-        foreach ($invoices as $row) {
-            $data = $showNote ? ' | ' . ($row['note'] ?? '') : '';
-            $label = \Faoxima\Services\Delivery\ServiceDelivery::rxServiceListLabel($row, $duplicateLabels, $showNote);
-            $keyboardlists['inline_keyboard'][] = [[
-                'text' => "✨{$label}{$data}✨",
-                'callback_data' => 'extend_' . $row['id_invoice'],
-            ]];
-        }
-
-        $paginationButtons = [];
-        if ($page < $lastPage) {
-            $paginationButtons[] = [
-                'text' => $textbotlang['users']['page']['next'],
-                'callback_data' => 'next_page_extends',
-                '_rxcolor' => 'subscription_list:renewal_next',
-            ];
-        }
-        if ($page > 1) {
-            $paginationButtons[] = [
-                'text' => $textbotlang['users']['page']['previous'],
-                'callback_data' => 'previous_page_extends',
-                '_rxcolor' => 'subscription_list:renewal_previous',
-            ];
-        }
-        if ($paginationButtons !== []) {
-            $keyboardlists['inline_keyboard'][] = $paginationButtons;
-        }
-
-        $navStyles = is_array($_rx_nav_styles) ? $_rx_nav_styles : [];
-        $backuser = [
-            \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'backuser'], 'backuser', $navStyles),
-        ];
-        $keyboardlists['inline_keyboard'][] = $backuser;
-        $keyboardJson = json_encode($keyboardlists);
-        \Faoxima\Core\Database\Db::update('user', 'pagenumber', $page, 'id', $from_id);
+        $backToMain = LayoutFunctions::rx_kb_style(
+            ['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'backuser'],
+            'backuser',
+            is_array($_rx_nav_styles) ? $_rx_nav_styles : []
+        );
+        $backLabel = $textbotlang['users']['stateus']['backlist'];
         $message = $textbotlang['users']['extend']['selectOrderDirect'];
-        $extendBanner = $firstPage
-            ? \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('extend', $from_id, $datain, $message_id, $message, $keyboardJson, 'html', ['extendbtn'])
+
+        if ($panelKey === null) {
+            asort($panels, SORT_NATURAL | SORT_FLAG_CASE);
+            $buttons = [];
+            foreach ($panels as $key => $name) {
+                $buttons[] = [['text' => $name, 'callback_data' => "rn:$key"]];
+            }
+            $message .= "\n\nابتدا پنل مورد نظر را انتخاب کنید.";
+        } elseif (!isset($panels[$panelKey])) {
+            self::notFound($from_id, $message_id, $datatextbot, [['text' => $backLabel, 'callback_data' => 'rn:home']], $backToMain);
+            return;
+        } elseif ($productKey === null) {
+            $buttons = NavigationFunctionsHelpers::rxBotServiceProductButtons($products, "rn:$panelKey");
+            $buttons[] = [['text' => $backLabel, 'callback_data' => 'rn:home']];
+            $message = '♻️ تمدید سرویس — ' . htmlspecialchars($panels[$panelKey], ENT_QUOTES, 'UTF-8') . "\n\nبرای مشاهده نام‌های کاربری، محصول مورد نظر را انتخاب کنید.";
+        } elseif (($groupRows[$productKey] ?? []) !== []) {
+            $buttons = NavigationFunctionsHelpers::rxBotServiceUsernameButtons(
+                $groupRows[$productKey], $requestedPage, "rn:$panelKey:$productKey", (bool) $statusnote, $textbotlang['users']['page'], 'extend_'
+            );
+            $buttons[] = [['text' => $backLabel, 'callback_data' => "rn:$panelKey"]];
+        } else {
+            self::notFound($from_id, $message_id, $datatextbot, [['text' => $backLabel, 'callback_data' => "rn:$panelKey"]], $backToMain);
+            return;
+        }
+
+        $buttons[] = [$backToMain];
+        $keyboardJson = json_encode(['inline_keyboard' => $buttons]);
+        $banner = $isEntry
+            ? SectionMedia::rx_section_banner_enter('extend', $from_id, $datain, $message_id, $message, $keyboardJson, 'html', ['extendbtn'])
             : null;
-        if ($extendBanner === null) {
-            if (!$firstPage || $datain === 'backorder') {
-                Editmessagetext($from_id, $message_id, $message, $keyboardJson);
-            } else {
+        if ($banner === null) {
+            if ($isEntry) {
                 sendmessage($from_id, $message, $keyboardJson, 'html');
+            } else {
+                Editmessagetext($from_id, $message_id, $message, $keyboardJson);
             }
         }
 
         return true;
+    }
+
+    private static function notFound($fromId, $messageId, $datatextbot, array $back, array $backToMain): void
+    {
+        $text = $datatextbot['dyn_errors_service_not_found'] ?? "❌ سرویس مورد نظر پیدا نشد.";
+        Editmessagetext($fromId, $messageId, $text, json_encode(['inline_keyboard' => [$back, [$backToMain]]]));
     }
 }

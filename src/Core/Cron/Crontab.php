@@ -123,7 +123,6 @@ final class Crontab
             'remove_volume' => false,
             'test' => false,
             'on_hold' => false,
-            'uptime_node' => false,
             'uptime_panel' => false,
         ];
     }

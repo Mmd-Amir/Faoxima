@@ -56,6 +56,8 @@ unset($adminWebPage);
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>چیدمان کیبورد — پنل فاکسیما</title>
     <link rel="stylesheet" href="css/theme.css?v=toman75">
+    <link rel="stylesheet" href="css/seasonal.css?v=xmas5">
+    <script src="js/seasonal.js?v=xmas5" defer></script>
     <script src="js/theme.js?v=dark62" defer>
 
 </script>

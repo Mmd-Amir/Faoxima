@@ -39,7 +39,7 @@ final class ProviderPaymentAndSupport
         ]);
         $optionathmarzban = \Faoxima\Admin\Keyboard\ProviderMenuRenderingHelpers::rx_finalizeInlineAdminKb(json_encode([
             'keyboard' => [
-                [$rxAdminPanelBtn("🔧 کانفیگ دستی", 'admin_panel_athmarzban'), $rxAdminPanelBtn("🖥 مدیریت نود ها", 'admin_panel_athmarzban')],
+                [$rxAdminPanelBtn("🔧 کانفیگ دستی", 'admin_panel_athmarzban')],
                 [['text' => $textbotlang['Admin']['backadmin']],['text' => $textbotlang['Admin']['backmenu']]]
             ],
             'resize_keyboard' => true

@@ -541,6 +541,9 @@ if (isset($pdo) && $pdo instanceof PDO) {
 
 <div class="sidebar-overlay"></div>
 
+<link rel="stylesheet" href="css/seasonal.css?v=xmas5">
+<script src="js/seasonal.js?v=xmas5" defer></script>
+
 <?php if (isset($_SESSION['user']) && $_SESSION['user'] !== ''): ?>
 <link rel="stylesheet" href="css/ads.css?v=adtheme112">
 <div id="fxAdModalHost" data-endpoint="ad_api.php" hidden></div>

@@ -3,7 +3,7 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $ManagePanel, $adminExecution, $adminnumber, $backadmin, $buyreport, $datain, $errorreport, $from_id, $json_list_marzban_panel, $keyboardlistsnode, $message_id, $optionGuard, $optionJovad, $optionManualsale, $optionPasarGuard, $optionRebecca, $option_remnawave, $optionathmarzban, $optionathx_ui, $pdo, $setting, $setting_panel, $textbotlang, $update, $user, $username.
+ * Handler stage. Inherited by value: $ManagePanel, $adminExecution, $adminnumber, $backadmin, $buyreport, $datain, $errorreport, $from_id, $json_list_marzban_panel, $message_id, $optionGuard, $optionJovad, $optionManualsale, $optionPasarGuard, $optionRebecca, $option_remnawave, $optionathmarzban, $optionathx_ui, $pdo, $setting, $setting_panel, $textbotlang, $update, $user, $username.
  * Inherited or exported by reference: $adminAction, $adminRouteMatched, $dataget, $dataoutput, $datatextbot, $expire, $panel, $randomString, $result, $sumvolume, $text, $usernameconfig.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -25,7 +25,6 @@ final class CronAndServiceLimits
         &$expire,
         $from_id,
         $json_list_marzban_panel,
-        $keyboardlistsnode,
         $message_id,
         $optionGuard,
         $optionJovad,
@@ -76,10 +75,6 @@ final class CronAndServiceLimits
             $adminAction = 8;
         } elseif ($user['step'] == "getlocoption") {
             $adminAction = 9;
-        } elseif ($text == "🖥 مدیریت نود ها" || $datain == "bakcnode") {
-            $adminAction = 10;
-        } elseif (preg_match('/^node_(.*)/', $datain, $dataget)) {
-            $adminAction = 11;
         }
 
         if (!isset($adminAction)) {
@@ -102,7 +97,6 @@ final class CronAndServiceLimits
             expire: $expire,
             from_id: $from_id ?? null,
             json_list_marzban_panel: $json_list_marzban_panel ?? null,
-            keyboardlistsnode: $keyboardlistsnode ?? null,
             message_id: $message_id ?? null,
             optionGuard: $optionGuard ?? null,
             optionJovad: $optionJovad ?? null,

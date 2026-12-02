@@ -36,23 +36,7 @@ final class CoefficientsAndWalletDefaults
             return true;
         }
 
-        if ($datain == "changecoefficient") {
-            $adminAction = 1;
-        } elseif ($user['step'] == "getusage_coefficient") {
-            $adminAction = 2;
-        } elseif ($datain == "changenamenode") {
-            $adminAction = 3;
-        } elseif ($user['step'] == "getnamenode") {
-            $adminAction = 4;
-        } elseif ($datain == "changeipnode") {
-            $adminAction = 5;
-        } elseif ($user['step'] == "getipnodeset") {
-            $adminAction = 6;
-        } elseif ($datain == "reconnectnode") {
-            $adminAction = 7;
-        } elseif ($datain == "removenode") {
-            $adminAction = 8;
-        } elseif ($text == "💎 مالی و گزارشات" && $adminrulecheck['rule'] == "administrator") {
+        if ($text == "💎 مالی و گزارشات" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 9;
         } elseif ($text == "🎁 کش بک تمدید" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 10;
