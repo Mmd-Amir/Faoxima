@@ -429,6 +429,7 @@ final class BotRuntime
             return false;
         }
         $state = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::buildState($report);
+        \Faoxima\Telegram\Media\EventMedia::finalizingPhase($state['phase'], $chatId, $orderId);
         $response = sendmessage($chatId, self::tonpayCustomBotText($state), self::tonpayCustomBotKeyboard($state), 'HTML');
         if (method_exists(\Faoxima\Payments\Settlement\PendingInvoices::class, 'updatePaymentMessageId')) {
             \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($response, $orderId);
@@ -443,7 +444,8 @@ final class BotRuntime
             return false;
         }
         $state = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::buildState($report);
-        Editmessagetext($chatId, $messageId, self::tonpayCustomBotText($state), self::tonpayCustomBotKeyboard($state), 'HTML');
+        $mediaSent = \Faoxima\Telegram\Media\EventMedia::finalizingPhase($state['phase'], $chatId, $orderId);
+        \Faoxima\Payments\Settlement\PendingInvoices::renderAfterMedia($chatId, $messageId, self::tonpayCustomBotText($state), self::tonpayCustomBotKeyboard($state), $orderId, $mediaSent);
         return true;
     }
 

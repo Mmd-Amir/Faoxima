@@ -319,6 +319,7 @@ final class LegacyCardPayment
             if ($rxReceiptUserText !== null) {
                 sendmessage($from_id, $rxReceiptUserText, $keyboard, 'HTML');
             }
+            \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
             $_verifyReceiptCard = \Faoxima\Core\Database\Db::select('Payment_report', 'card_photo_file_id', 'id_order', $PaymentReport['id_order'], 'select', ['cache' => false]);
             if (empty($_verifyReceiptCard['card_photo_file_id']) && function_exists('rx_log_event')) {
                 rx_log_event('RECEIPT_PHOTO_SAVE_VERIFY_FAILED', 'card_photo_file_id still empty right after commit', [

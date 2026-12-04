@@ -231,6 +231,7 @@ final class Approval
             'outcome' => 'wallet_credit',
             'reason' => $reason,
         ]);
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $report['id_user'], $orderId);
         if (function_exists('sendmessage')) {
             sendmessage($report['id_user'], \Faoxima\Telegram\Support\MessageTemplates::get('payment_card_manual_credited_full', ['order_id' => $orderId, 'amount' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money($credit)]), null, 'HTML');
         }

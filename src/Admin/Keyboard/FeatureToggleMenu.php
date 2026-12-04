@@ -198,6 +198,7 @@ final class FeatureToggleMenu
             [['text' => "🎁 گردونه و قرعه‌کشی",    'callback_data' => "featcat_lottery"]],
             [['text' => "⏱ کرون‌ها و زمان‌بندی",   'callback_data' => "featcat_crons"]],
             [['text' => $rxPostTglPremiumLabel,    'callback_data' => "premium_emoji_settings"]],
+            [['text' => "💫 ری اکشن",              'callback_data' => "rxreact_menu"]],
             [['text' => "❌ بستن",                 'callback_data' => 'close_stat']],
         ];
         return [$rxFeatTitle, $rxFeatRows];

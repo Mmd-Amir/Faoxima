@@ -347,7 +347,7 @@ final class ConfirmPurchase
                         'Service_location' => $marzban_list_get['name_panel'], 'name_product' => $info_product['name_product'],
                         'Volume' => $info_product['Volume_constraint'], 'Service_time' => $info_product['Service_time']];
                     \Faoxima\Services\Fulfillment\WalletPurchaseEffects::send($pdo, (string) $from_id, (string) $randomString, 'delivery',
-                        static fn () => \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $invoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار پشتیبان تحویل شد')
+                        static fn () => \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $invoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار پشتیبان تحویل شد', true)
                     );
                     if (method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmStockNotifyExtend')) {
                         \Faoxima\Services\Fulfillment\StockPresentation::nmStockNotifyExtend($from_id, $user, $invoice, $info_product, $marzban_list_get, 'stock', (string) $username_ac, $purchaseAmount, 'buy');
@@ -362,6 +362,7 @@ final class ConfirmPurchase
                     $purchaseAmount, $discountCode, 'بازگشت وجه به دلیل خطای انبار'
                 );
                 rxEndProgressMessage($from_id, $rxProgress);
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $from_id, $randomString);
                 sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_stock_empty_choose_another'), $keyboard, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
@@ -391,6 +392,12 @@ final class ConfirmPurchase
                 }
                 $dataoutput['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($dataoutput['msg'] ?? null, $dataoutput['detail'] ?? null);
                 rxEndProgressMessage($from_id, $rxProgress);
+                if ($refund !== 'failed') {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $from_id, $randomString);
+                }
+                if ($refund === 'refunded' && $purchaseAmount > 0) {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $from_id, $randomString);
+                }
                 self::sendWalletPurchaseStatus(
                     (string) $from_id, (string) $randomString,
                     $refund === 'failed' ? 'service_wallet_purchase_pending' : 'service_wallet_purchase_closed', $keyboard
@@ -457,11 +464,12 @@ final class ConfirmPurchase
                 $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
                 \Faoxima\Core\Database\Db::update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
             }
+            $rxServiceMessage = null;
             \Faoxima\Services\Fulfillment\WalletPurchaseEffects::send($pdo, (string) $from_id, (string) $randomString, 'delivery',
-                static function () use ($marzban_list_get, $dataoutput, $output_config_link, $Shoppinginfo, $textcreatuser, $randomString, $from_id) {
+                static function () use ($marzban_list_get, $dataoutput, $output_config_link, $Shoppinginfo, $textcreatuser, $randomString, $from_id, &$rxServiceMessage) {
                     $deliveryResult = null;
                     \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'],
-                        $Shoppinginfo, $textcreatuser, $randomString, $from_id, 'images.jpg', false, $deliveryResult);
+                        $Shoppinginfo, $textcreatuser, $randomString, $from_id, 'images.jpg', false, $deliveryResult, $rxServiceMessage, true);
                     return !empty($deliveryResult['ok']);
                 }
             );
@@ -568,6 +576,7 @@ $textonebuy
             }
             \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "none", "id", $from_id);
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::destination($rxServiceMessage);
             break;
         }
         

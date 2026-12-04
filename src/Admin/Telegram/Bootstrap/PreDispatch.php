@@ -64,6 +64,10 @@ final class PreDispatch
             return;
         }
 
+        if (\Faoxima\Admin\Telegram\ReactionAdmin::handleUpdate($from_id, $datain ?? '', $user, ($adminrulecheck['rule'] ?? '') === "administrator", $callback_query_id ?? null)) {
+            return;
+        }
+
         if (method_exists(\Faoxima\Admin\Telegram\ReceiptVerificationAdmin::class, 'rx_sbv_admin_handle')
             && \Faoxima\Admin\Telegram\ReceiptVerificationAdmin::rx_sbv_admin_handle([
                 'from_id' => $from_id,

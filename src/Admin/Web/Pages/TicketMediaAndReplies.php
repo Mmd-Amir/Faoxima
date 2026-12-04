@@ -68,7 +68,10 @@ final class TicketMediaAndReplies
 
             if ($act === 'reply') {
                 $text = trim((string)($_POST['text'] ?? ''));
-                $mediaTokens = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_deliver_uploads(\Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_uploads($_FILES), $iduser, $text);
+                $uploads = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_uploads($_FILES);
+                if ($text === '' && $uploads === []) { header("Location: tickets.php?t=" . urlencode($T)); exit; }
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::SUPPORT_REPLY, $iduser);
+                $mediaTokens = \Faoxima\Admin\Web\Pages\TicketsRequestHelpers::tk_deliver_uploads($uploads, $iduser, $text);
                 $miniappOnly = (string)($setting['miniapp_ticket_mode'] ?? '0') === '1';
                 if ($miniappOnly) {
                     $host = isset($domainhosts) ? rtrim(preg_replace('#^https?://#', '', (string)$domainhosts), '/') : '';
@@ -79,7 +82,7 @@ final class TicketMediaAndReplies
                     $rxMiniAppNote = "";
                 }
                 if (count($mediaTokens) > 0) {
-                    sendmessage($iduser, \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_support_replied_tpl', '📩 پشتیبانی به تیکت شما (کد <code>{tracking}</code>) پاسخ داد.{miniapp_note}'), ['tracking' => $T, 'miniapp_note' => $rxMiniAppNote]), $replyKb, 'HTML');
+                    sendmessage($iduser,\Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_support_replied_tpl', '📩 پشتیبانی به تیکت شما (کد <code>{tracking}</code>) پاسخ داد.{miniapp_note}'), ['tracking' => $T, 'miniapp_note' => $rxMiniAppNote]), $replyKb, 'HTML');
                 } else {
                     if ($text === '') { header("Location: tickets.php?t=" . urlencode($T)); exit; }
                     sendmessage($iduser, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_support_reply_prefix', '📩 پاسخ پشتیبانی:') . "\n" . $text . $rxMiniAppNote, $replyKb, 'HTML');

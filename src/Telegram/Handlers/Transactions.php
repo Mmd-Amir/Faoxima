@@ -48,6 +48,7 @@ final class Transactions
                 sendmessage($from_id, $txPromptText, $txKeyboard, 'HTML');
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             return;
         case 'transaction_range':
             $txRangeSeconds = [
@@ -143,6 +144,7 @@ final class Transactions
             $txBackKeyboard = json_encode(['inline_keyboard' => $txKbRows], JSON_UNESCAPED_UNICODE);
             Editmessagetext($from_id, $message_id, $txText, $txBackKeyboard, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             return;
         }
 

@@ -87,6 +87,7 @@ final class WalletTopUp
             ReceiptMessage::updateReceipt($receipt, $textconfrom);
         }
         $__creditFmt = number_format($__creditAmount, 0);
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $Payment_report['id_user'], $order_id);
         sendmessage($Payment_report['id_user'], "💎 کاربر گرامی مبلغ {$__creditFmt} تومان به کیف پول شما واریز گردید با تشکراز پرداخت شما.
 
 🛒 کد پیگیری شما: {$Payment_report['id_order']}", null, 'HTML');

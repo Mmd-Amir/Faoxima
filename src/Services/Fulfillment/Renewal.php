@@ -77,6 +77,7 @@ final class Renewal
         if (!is_array($prodcut)) {
             $__refundPr = \Faoxima\Payments\Settlement\Refunds::paymentOnce($pdo, $Payment_report['id_order'], $Balance_id['id'], $Payment_report['price'], 'بازگشت وجه - محصول تمدید در دسترس نیست', (string)($nameloc['id_invoice'] ?? ''));
             if ($__refundPr === 'refunded') {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Balance_id['id'], $order_id);
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_product_unavailable_refunded'), $keyboard, 'HTML');
             } elseif ($__refundPr === 'failed') {
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_product_unavailable_refund_failed'), $keyboard, 'HTML');
@@ -102,6 +103,7 @@ final class Renewal
                 if (is_array($stockNew) && is_callable([\Faoxima\Services\Fulfillment\Inventory::class, 'nmStockReleaseReservation'])) \Faoxima\Services\Fulfillment\Inventory::nmStockReleaseReservation($pdo, $stockNew);
                 $__refundSt = \Faoxima\Payments\Settlement\Refunds::paymentOnce($pdo, $Payment_report['id_order'], $Balance_id['id'], $Payment_report['price'], 'بازگشت وجه - موجودی انبار تمام شده', (string)($nameloc['id_invoice'] ?? ''));
                 if ($__refundSt === 'refunded') {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Balance_id['id'], $order_id);
                     sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_stock_empty_refunded'), $keyboard, 'HTML');
                 } elseif ($__refundSt === 'failed') {
                     sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_stock_empty_refund_failed'), $keyboard, 'HTML');
@@ -119,7 +121,6 @@ final class Renewal
             try { \Faoxima\Core\Database\Db::update("invoice", "source_panel_code", $marzban_list_get['code_panel'], "id_invoice", $nameloc['id_invoice']); } catch (Throwable $e) {}
             \Faoxima\Services\Fulfillment\DeliveryState::notificationCycleReset($nameloc['id_invoice'], array('volume_cycle', 'time_cycle'), array('volume', 'volume_report', 'time', 'time_report'));
             $invoiceNew = array_merge((array)$nameloc, ['name_product' => $prodcut['name_product'], 'price_product' => $prodcut['price_product'], 'Volume' => $prodcut['Volume_constraint'], 'Service_time' => $prodcut['Service_time'], 'time_sell' => time(), 'user_info' => $stockNew['content'], 'source_panel_code' => $marzban_list_get['code_panel']]);
-            if (method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmStockDeliverConfig')) \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stockNew, $invoiceNew, '✅ تمدید سرویس از انبار شبکه‌ملی با موفقیت انجام شد');
             $extend = ['status' => true, 'stock' => true];
         } else {
             $ManagePanel = \Faoxima\Services\Panels\PanelSetup::rxEnsureManagePanel();
@@ -285,6 +286,7 @@ final class Renewal
             }
             if ($__refundEx === 'refunded') {
                 sendmessage($Balance_id['id'], $textbotlang['users']['sell']['ErrorConfig'], $keyboard, 'HTML');
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Balance_id['id'], $order_id);
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_failed_refunded', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($Payment_report['price'])]), $keyboard, 'HTML');
             } else {
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_failed_refund_failed'), $keyboard, 'HTML');
@@ -400,6 +402,12 @@ final class Renewal
             if ($rxSameLinkNote !== '') {
                 $textextend .= "\n\n" . $rxSameLinkNote;
             }
+        }
+        if (empty($extend['queued'])) {
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $Balance_id['id'], $order_id);
+        }
+        if (isset($stockNew, $invoiceNew)) {
+            \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stockNew, $invoiceNew, '✅ تمدید سرویس از انبار شبکه‌ملی با موفقیت انجام شد');
         }
         sendmessage($Balance_id['id'], $textextend, $keyboardextendfnished, 'HTML');
         if (intval($setting['scorestatus']) == 1 and !in_array($Balance_id['id'], $admin_ids)) {

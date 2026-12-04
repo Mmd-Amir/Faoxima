@@ -229,6 +229,7 @@ final class BotRuntime
             return false;
         }
         $state = \Faoxima\Payments\Gateways\Atlaspay\PaymentOrders::buildState($report);
+        \Faoxima\Telegram\Media\EventMedia::finalizingPhase($state['phase'], $chatId, $orderId);
         $response = sendmessage($chatId, self::atlaspayCustomBotText($state), self::atlaspayCustomBotKeyboard($state), 'HTML');
         if (method_exists(\Faoxima\Payments\Settlement\PendingInvoices::class, 'updatePaymentMessageId')) {
             \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($response, $orderId);
@@ -243,7 +244,8 @@ final class BotRuntime
             return false;
         }
         $state = \Faoxima\Payments\Gateways\Atlaspay\PaymentOrders::buildState($report);
-        Editmessagetext($chatId, $messageId, self::atlaspayCustomBotText($state), self::atlaspayCustomBotKeyboard($state), 'HTML');
+        $mediaSent = \Faoxima\Telegram\Media\EventMedia::finalizingPhase($state['phase'], $chatId, $orderId);
+        \Faoxima\Payments\Settlement\PendingInvoices::renderAfterMedia($chatId, $messageId, self::atlaspayCustomBotText($state), self::atlaspayCustomBotKeyboard($state), $orderId, $mediaSent);
         return true;
     }
 
@@ -291,6 +293,9 @@ final class BotRuntime
         $reason = $state['phase'] === 'rejected' ? $state['reason'] : '';
         $text = self::atlaspayBotPhaseDetail($state['phase'], $reason)
             . "\n\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_atlaspay_line_tracking', ['tracking_code' => $state['tracking_code']]);
+        if ($state['phase'] === 'rejected') {
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::PAYMENT_FAILED, $fresh['id_user'], $fresh['id_order']);
+        }
         sendmessage($fresh['id_user'], $text, self::atlaspayCustomFollowUpKeyboard($state), 'HTML');
     }
 

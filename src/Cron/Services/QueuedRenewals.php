@@ -38,13 +38,17 @@ final class QueuedRenewals
         $this->outbox = new NotificationOutbox(
             $root . '/cronbot' . DIRECTORY_SEPARATOR . '.runtime' . DIRECTORY_SEPARATOR . 'renewal_notify_pending.json',
             static function (array $entry) {
-                return telegram('sendmessage', [
+                if (($entry['kind'] ?? '') === 'user' && !empty($entry['media_event'])) {
+                    \Faoxima\Telegram\Media\EventMedia::notify((string) $entry['media_event'], $entry['chat_id'], $entry['media_reference'] ?? '', $entry['bottype'] ?? null);
+                }
+                $result = telegram('sendmessage', [
                     'chat_id' => (string) $entry['chat_id'],
                     'message_thread_id' => $entry['thread_id'] ?? null,
                     'text' => (string) $entry['text'],
                     'parse_mode' => 'HTML',
                     '_rx_no_network_retry' => true,
                 ], ($entry['kind'] ?? '') === 'report' ? null : ($entry['bottype'] ?? null));
+                return $result;
             },
             true,
             false,
@@ -93,9 +97,13 @@ final class QueuedRenewals
         }
     }
 
-    private function sendUser(string $key, $chatId, $botType, string $text): void
+    private function sendUser(string $key, $chatId, $botType, string $text, ?string $mediaEvent = null): void
     {
         $entry = ['kind' => 'user', 'chat_id' => (string) $chatId, 'bottype' => $botType, 'text' => $text];
+        if ($mediaEvent !== null) {
+            $entry['media_event'] = $mediaEvent;
+            $entry['media_reference'] = $key;
+        }
         if (!$this->outbox->sendOnce($key, $entry)) {
             $this->outbox->enqueue($key, $entry);
         }
@@ -161,7 +169,7 @@ final class QueuedRenewals
                 $message .= "\n\n" . RenewalText::rxRenewalResultText($outcome['before'], $outcome['after']);
             }
             if ($hasCustomer) {
-                $this->sendUser($userKey, $row['id_user'], $row['bottype'] ?? null, $message);
+                $this->sendUser($userKey, $row['id_user'], $row['bottype'] ?? null, $message, \Faoxima\Telegram\Media\EventMedia::RENEWAL);
             }
             $after = is_array($outcome['after'] ?? null) ? $outcome['after'] : [];
             $applied = "📌 اطلاعیه فعال‌سازی رزرو اشتراک\n\n" . $diagnostic
@@ -200,7 +208,7 @@ final class QueuedRenewals
                 if (is_array($result['after'] ?? null) && ProviderRenewal::renewalSameLinkSupported(ProviderState::panelType((string) ($op['name_panel'] ?? '')))) {
                     $text .= "\n\n" . trim(RenewalText::rxRenewalText('success_same_link'));
                 }
-                $this->sendUser('op:' . (string) ($op['op_id'] ?? '') . ':user', $invoice['id_user'], $invoice['bottype'] ?? null, $text);
+                $this->sendUser('op:' . (string) ($op['op_id'] ?? '') . ':user', $invoice['id_user'], $invoice['bottype'] ?? null, $text, \Faoxima\Telegram\Media\EventMedia::RENEWAL);
             }
             $this->report('op:' . (string) ($op['op_id'] ?? '') . ':report', "✅ تمدید نامشخص پس از بررسی خودکار تأیید شد\n\n<blockquote>شناسه عملیات : <code>" . self::esc($op['op_id'] ?? '') . "</code></blockquote>\n<blockquote>نام کاربری سرویس : <code>" . self::esc($op['username'] ?? '') . "</code></blockquote>\n<blockquote>نام پنل : " . self::esc($op['name_panel'] ?? '') . "</blockquote>");
         }
@@ -232,9 +240,13 @@ final class QueuedRenewals
                             'parse_mode' => 'HTML', '_rx_no_network_retry' => true,
                         ]);
                     }
+                    $deliveryText = \Faoxima\Telegram\Support\MessageTemplates::get('notify_renewal_activated', [], ['invoice' => self::esc($invoice)]);
+                    if ($row['username'] === 'delivery') {
+                        $deliveryText = \Faoxima\Telegram\Media\EventMedia::leadDelivery($row['id_user'], $invoice, $deliveryText, $row['bottype'] ?? null);
+                    }
                     return telegram('sendmessage', [
                         'chat_id' => (string) $row['id_user'],
-                        'text' => \Faoxima\Telegram\Support\MessageTemplates::get('notify_renewal_activated', [], ['invoice' => self::esc($invoice)]),
+                        'text' => $deliveryText,
                         'reply_markup' => json_encode(['inline_keyboard' => [[
                             ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('notify_btn_view_service'), 'callback_data' => 'product_' . $invoice],
                         ]]], JSON_UNESCAPED_UNICODE),

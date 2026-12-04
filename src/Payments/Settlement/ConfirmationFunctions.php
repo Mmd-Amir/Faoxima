@@ -80,6 +80,7 @@ final class ConfirmationFunctions
               . "📝 دلیل: " . htmlspecialchars($reasonFa) . "\n\n"
               . "اگر مطمئنید پرداخت انجام شده، با پشتیبانی تماس بگیرید.";
         $kb = self::rx_payment_retry_kb();
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::PAYMENT_FAILED, $report['id_user'] ?? '', $orderId);
         telegram('sendmessage', array_filter([
             'chat_id'      => (string)$report['id_user'],
             'text'         => $text,

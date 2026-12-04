@@ -112,9 +112,10 @@ final class BotRuntime
             }
         }
 
+        $mediaSent = $orderId !== '' && \Faoxima\Telegram\Media\EventMedia::finalizingStatus($blocking['report']);
         $response = $retryMessageId === null
             ? sendmessage($userId, $notice, $keyboard, 'HTML')
-            : Editmessagetext($userId, $retryMessageId, $notice, $keyboard, 'HTML');
+            : \Faoxima\Payments\Settlement\PendingInvoices::renderAfterMedia($userId, $retryMessageId, $notice, $keyboard, $orderId, $mediaSent);
         if ($orderId !== '') {
             \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($response, $orderId);
         }

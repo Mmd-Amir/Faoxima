@@ -147,6 +147,7 @@ function telegram($method, $datas = [], $token = null)
     if (!is_array($datas)) {
         $datas = [];
     }
+    \Faoxima\Telegram\Feedback\Reactions::transportStarted($method, $datas, $token);
     $rxRequestTimeout = isset($datas['_rx_curl_timeout']) ? max(1, min(60, (int) $datas['_rx_curl_timeout'])) : null;
     unset($datas['_rx_curl_timeout']);
     $rxNoNetworkRetry = !empty($datas['_rx_no_network_retry']);
@@ -365,6 +366,7 @@ function telegram($method, $datas = [], $token = null)
     if (method_exists(\Faoxima\Telegram\Presentation\Sections::class, 'rx_ui_after_send')) {
         \Faoxima\Telegram\Presentation\Sections::rx_ui_after_send($method, $datas, $rxParsedResponse);
     }
+    \Faoxima\Telegram\Feedback\Reactions::transportFinished($method, $datas, $token, $rxParsedResponse);
     return $rxParsedResponse;
 }
 

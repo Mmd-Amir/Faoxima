@@ -200,6 +200,7 @@ final class ConfirmBulkPurchase
                         ? \Faoxima\Services\Fulfillment\Inventory::nmStockReserveForProduct($pdo, $marzban_list_get, $info_product, $from_id, $randomString, 'national_direct_buy')
                         : false;
                     if (!$stock) {
+                        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $from_id, $randomString);
                         sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_bulk_stock_empty_not_charged'), $keyboard, 'HTML');
                         \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                         return;
@@ -233,7 +234,7 @@ final class ConfirmBulkPurchase
                         'Service_time' => $info_product['Service_time'] ?? 0,
                         'price_product' => $info_product['price_product'] ?? 0,
                     ];
-                    \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $inventoryInvoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار شبکه‌ملی تحویل شد');
+                    \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $inventoryInvoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار شبکه‌ملی تحویل شد', true);
                     if (is_callable([\Faoxima\Wallet\Balance\Balances::class, 'charge'])) {
                         $__bulkChargeNm = \Faoxima\Wallet\Balance\Balances::charge($pdo, $from_id, (float)$__bulkItemCharge, $__bulkAllowNeg);
                         if (!empty($__bulkChargeNm['ok']) && is_callable([\Faoxima\Wallet\Ledger\Ledger::class, 'record'])) {
@@ -279,6 +280,7 @@ final class ConfirmBulkPurchase
                 }
                 if ($dataoutput['username'] == null) {
                     $dataoutput['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($dataoutput['msg'] ?? null, $dataoutput['detail'] ?? null);
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $from_id, $randomString);
                     sendmessage($from_id, $textbotlang['users']['sell']['ErrorConfig'], $keyboard, 'HTML');
                     $texterros = "
 ⭕️ خطا در ساخت اکانت در بخش انبوه
@@ -366,7 +368,7 @@ final class ConfirmBulkPurchase
                 }
                 if ($rxBulkFilesPaid) {
                     \Faoxima\Services\Delivery\AutoFileQueue::enqueue($pdo, $marzban_list_get, (string) $randomString, (string) $from_id);
-                    \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $randomString);
+                    \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $randomString, successMedia: true);
                 }
                 $__bulkChargedTotal += $__bulkItemCharge;
             }
@@ -415,6 +417,7 @@ final class ConfirmBulkPurchase
                 ], $setting);
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
         

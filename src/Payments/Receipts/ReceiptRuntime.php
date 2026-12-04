@@ -1070,6 +1070,7 @@ final class ReceiptRuntime
             $rows[] = $cancelRow;
         }
         $kb = json_encode(['inline_keyboard' => $rows]);
+        \Faoxima\Telegram\Media\EventMedia::cardInstructions($uid, $orderId);
         $res = method_exists(\Faoxima\Telegram\Media\SectionMedia::class, 'rx_send_banner_message')
             ? \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($uid, 'cart', $text, $kb, 'html')
             : sendmessage($uid, $text, $kb, 'HTML');

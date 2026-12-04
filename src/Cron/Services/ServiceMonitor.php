@@ -213,6 +213,9 @@ final class ServiceMonitor
             ]);
             $shouldNotify = !empty($user['status_cron'] ?? null);
             if (!$userDone) {
+                if ($shouldNotify) {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::TRAFFIC_WARNING, $invoice['id_user'], (string) $invoice['id_invoice'] . ':' . $cycle, $invoice['bottype']);
+                }
                 $sent = $this->send_notifactions($invoice, $shouldNotify, $message, true, $invoice['bottype']);
                 if ($sent === 'confirmed') {
                     \Faoxima\Services\Fulfillment\DeliveryState::notificationDelivered($invoice['id_invoice'], 'volume', 'volume_cycle', $cycle);
@@ -384,6 +387,9 @@ final class ServiceMonitor
             ]);
             $shouldNotify = !empty($user['status_cron'] ?? null);
             if (!$userDone) {
+                if ($shouldNotify) {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXPIRY_WARNING, $invoice['id_user'], (string) $invoice['id_invoice'] . ':' . $cycle, $invoice['bottype']);
+                }
                 $sent = $this->send_notifactions($invoice, $shouldNotify, $message, true, $invoice['bottype']);
                 if ($sent === 'confirmed') {
                     \Faoxima\Services\Fulfillment\DeliveryState::notificationDelivered($invoice['id_invoice'], 'time', 'time_cycle', $cycle);

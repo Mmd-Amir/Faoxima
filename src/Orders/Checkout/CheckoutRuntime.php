@@ -211,6 +211,7 @@ final class CheckoutRuntime
         \Faoxima\Core\Database\Db::update('user', 'Processing_value_one', (string) ($p['one'] ?? ''), 'id', $chatId);
         \Faoxima\Core\Database\Db::update('user', 'Processing_value_tow', (string) ($p['tow'] ?? ''), 'id', $chatId);
         \Faoxima\Telegram\Navigation\Steps::step('ckw_choice', $chatId);
+        \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
         self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_choice_text($preview), self::rx_ck_bot_choice_keyboard($preview));
         return $ck;
     }
@@ -233,6 +234,7 @@ final class CheckoutRuntime
         }
         $text .= '💳 ' . self::rx_ck_text('dyn_ck_external_part', 'مبلغ پرداخت خارجی') . ': ' . self::rx_ck_money($ck['external_amount']) . " تومان\n\n";
         $text .= (string) ($textbotlang['users']['sell']['None-credit'] ?? self::rx_ck_text('dyn_ck_select_method', 'روش پرداخت را انتخاب کنید:'));
+        \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
         self::rx_ck_bot_show($chatId, $messageId, $text, $step_payment);
     }
 
@@ -248,6 +250,7 @@ final class CheckoutRuntime
         $choice = $m[3] ?? '';
         $ck = self::rx_ck_fetch($checkoutId, $chatId);
         if ($ck === null) {
+            \Faoxima\Telegram\Feedback\Reactions::rejected();
             self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_not_found', '❌ این سفارش دیگر معتبر نیست. لطفاً مراحل را از ابتدا انجام دهید.'), json_encode(['inline_keyboard' => []]));
             return true;
         }
@@ -257,11 +260,13 @@ final class CheckoutRuntime
             if (!empty($res['ok'])) {
                 self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_cancelled', '❌ خرید لغو شد و مبلغی از کیف پول شما کسر نشد.'), json_encode(['inline_keyboard' => []]));
             } else {
+                \Faoxima\Telegram\Feedback\Reactions::rejected();
                 self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_cancel_blocked', '⏳ این سفارش در حال پردازش است و لغو آن ممکن نیست.'), json_encode(['inline_keyboard' => []]));
             }
             return true;
         }
         if (in_array((string) $ck['status'], ['cancelled', 'expired', 'failed', 'completed'], true)) {
+            \Faoxima\Telegram\Feedback\Reactions::rejected();
             self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_not_found', '❌ این سفارش دیگر معتبر نیست. لطفاً مراحل را از ابتدا انجام دهید.'), json_encode(['inline_keyboard' => []]));
             return true;
         }
@@ -278,6 +283,7 @@ final class CheckoutRuntime
                 if ($preview !== null && in_array((string) $fresh['status'], ['awaiting_choice', 'confirmed'], true)) {
                     self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_refresh', '⚠️ موجودی شما تغییر کرده است. لطفاً دوباره انتخاب کنید.') . "\n\n" . self::rx_ck_choice_text($preview), self::rx_ck_bot_choice_keyboard($preview));
                 } else {
+                    \Faoxima\Telegram\Feedback\Reactions::rejected();
                     self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_not_found', '❌ این سفارش دیگر معتبر نیست. لطفاً مراحل را از ابتدا انجام دهید.'), json_encode(['inline_keyboard' => []]));
                 }
                 return true;
@@ -298,6 +304,7 @@ final class CheckoutRuntime
                 $preview = self::rx_ck_preview($fresh);
                 self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_refresh', '⚠️ موجودی شما تغییر کرده است. لطفاً دوباره انتخاب کنید.') . "\n\n" . self::rx_ck_choice_text($preview), self::rx_ck_bot_choice_keyboard($preview));
             } else {
+                \Faoxima\Telegram\Feedback\Reactions::rejected();
                 self::rx_ck_bot_show($chatId, $messageId, self::rx_ck_text('dyn_ck_not_found', '❌ این سفارش دیگر معتبر نیست. لطفاً مراحل را از ابتدا انجام دهید.'), json_encode(['inline_keyboard' => []]));
             }
             return true;

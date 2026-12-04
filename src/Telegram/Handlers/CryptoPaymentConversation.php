@@ -116,6 +116,9 @@ final class CryptoPaymentConversation
                     \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                     $submitTemplate = ['paid' => 'payment_crypto_hash_paid', 'pending' => 'payment_crypto_hash_pending', 'review' => 'payment_crypto_hash_review'][$submitState];
                     sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get($submitTemplate, $submitVars), $keyboard, 'HTML');
+                    if ($submitState !== 'paid') {
+                        \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
+                    }
                     return;
                 }
                 if (in_array($submitReason, ['order-not-found', 'order-not-pending', 'hash-not-needed', 'too-many-attempts', 'review-closed', 'assigned-elsewhere', 'order-paid'], true)) {
@@ -170,6 +173,7 @@ final class CryptoPaymentConversation
                     $keyboard,
                     'HTML'
                 );
+                \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
             }
             break;
         case 'crypto_photo':
@@ -241,6 +245,7 @@ final class CryptoPaymentConversation
                     'reply_markup' => $receiptAdminKb,
                 ]);
             }
+            \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
             break;
         case 'crypto_receipt':
             if (!isset($update['message']) && empty($text)) { return; }
@@ -466,6 +471,7 @@ final class CryptoPaymentConversation
             } else {
                 sendmessage($from_id, $textbotlang['users']['Balance']['Send-receipt'], $keyboard, 'HTML');
             }
+            \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
             break;
         }
 

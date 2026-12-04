@@ -145,6 +145,7 @@ final class Conversations
             default => null,
         };
 
+        \Faoxima\Telegram\Feedback\Reactions::route($telegramRoute, $telegramHandler);
         $telegramHandlerResult = match ($telegramHandler) {
                 null => true,
                 'BulkPurchaseSelection' => \Faoxima\Telegram\Handlers\BulkPurchaseSelection::handle(

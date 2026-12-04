@@ -2158,6 +2158,8 @@ try {
         ['dyn_uptime_xray_stopped_tpl', '🚨 Xray روی پنل «{panel_name}» متوقف شده است؛ کاربران این پنل قطع هستند.'],
         ['dyn_uptime_xray_restored_tpl', '✅ Xray روی پنل «{panel_name}» دوباره فعال شد.'],
         ['dyn_uptime_panel_not_connected_tpl', '🚨 ادمین عزیز پنل با اسم <code>{panel_name}</code> متصل نیست.'],
+        ['dyn_uptime_panel_failure_tpl', "🚨 <b>خطا در سلامت پنل</b>\n\n🖥 پنل: <code>{panel_name}</code>\n⚠️ نوع خطا: <b>{category}</b>\n📝 خلاصه: {summary}\n\nتا زمان رفع مشکل یا تغییر نوع خطا، این هشدار دوباره ارسال نمی‌شود."],
+        ['dyn_uptime_panel_recovered_tpl', "✅ <b>پنل دوباره سالم شد</b>\n\n🖥 پنل: <code>{panel_name}</code>\nخطای قبلی: {previous_category}"],
         ['dyn_panel_tickets_continue_in_miniapp_btn', '🚀 ادامه گفتگو در مینی‌اپ'],
         ['dyn_panel_tickets_miniapp_only_note', "\n\n⚠️ ادامه گفتگو فقط از طریق مینی‌اپ امکان‌پذیر است."],
         ['dyn_panel_tickets_reply_btn', '💬 پاسخ'],
@@ -4139,6 +4141,26 @@ try {
 }
 
 try {
+    \Faoxima\Telegram\Media\EventMedia::ensureTable($pdo);
+} catch (Exception $e) {
+    file_put_contents('error_log', '[table.php event media claim table] ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS reaction_targets (
+        chat_id BIGINT NOT NULL,
+        message_id BIGINT NOT NULL,
+        section VARCHAR(32) NOT NULL,
+        reaction VARCHAR(255) NOT NULL,
+        updated_at INT UNSIGNED NOT NULL,
+        PRIMARY KEY (chat_id, message_id),
+        KEY idx_reaction_targets_updated (updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+} catch (Exception $e) {
+    file_put_contents('error_log', '[table.php reaction targets table] ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
+try {
     \Faoxima\Core\Database\Db::addFieldToTable("setting", "config_file_custom_status", "0", "VARCHAR(20) NULL DEFAULT '0'");
 } catch (Throwable $e) {
     file_put_contents('error_log', '[table.php setting config file naming col] ' . $e->getMessage() . "\n", FILE_APPEND);
@@ -4226,6 +4248,12 @@ foreach (['cron_runtime_state', 'cron_task_state'] as $rxRetiredCronTable) {
     } catch (Throwable $e) {
         error_log('[table.php retired uptime_node ' . $rxRetiredCronTable . '] ' . $e->getMessage());
     }
+}
+
+try {
+    \Faoxima\Cron\Monitoring\PanelHealthStore::ensureTable($pdo);
+} catch (Throwable $e) {
+    error_log('[table.php panel_health_state] ' . $e->getMessage());
 }
 
 try {

@@ -298,6 +298,8 @@ final class CryptoCheck
                 'new_balance' => $newBalance,
             ]);
 
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $userId, $orderId);
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $userId, $orderId);
             $this->tell(
                 $userId,
                 "💰 <b>برگشت پول خودکار</b>\n\n"
@@ -701,6 +703,7 @@ final class CryptoCheck
                 $faReason = $isTimeout
                     ? "هش وارد شده در {$this->maxChecks} دقیقه گذشته روی شبکه پیدا نشد. لطفاً مطمئن شوید هش صحیح را ارسال کرده‌اید و تراکنش روی شبکه تایید شده باشد."
                     : (self::REJECT_REASONS_FA[$reason] ?? $reason);
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::PAYMENT_FAILED, $row['id_user'], $orderId);
                 $this->tell(
                     (string) $row['id_user'],
                     "❌ پرداخت کریپتویی شما تایید نشد.\n\n"
@@ -835,11 +838,13 @@ final class CryptoCheck
         }
     }
 
-    private function tell($userId, string $text): void
+    private function tell($userId, string $text): ?array
     {
         if (function_exists('sendmessage')) {
-            @sendmessage($userId, $text, null, 'HTML');
+            $response = @sendmessage($userId, $text, null, 'HTML');
+            return is_array($response) ? $response : null;
         }
+        return null;
     }
 
     private function log(string $level, string $message, array $context = []): void

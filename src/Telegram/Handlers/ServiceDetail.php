@@ -390,6 +390,7 @@ final class ServiceDetail
                 } else {
                     Editmessagetext($from_id, $message_id, $textinfo, $keyboardsettingManual);
                 }
+                \Faoxima\Telegram\Feedback\Reactions::accepted();
                 return;
             }
             $nameconfig = "";
@@ -816,6 +817,7 @@ $nameconfig";
                 Editmessagetext($from_id, $message_id, $textinfo, $keyboardsetting);
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             return;
         }
 

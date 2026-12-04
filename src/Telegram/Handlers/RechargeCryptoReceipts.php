@@ -148,7 +148,7 @@ final class RechargeCryptoReceipts
                     $userIdStr, $rccOrderId, $rccNow, $irrStr, $statusManual, $methodLabel,
                     $invoiceMeta, $rccCur, $rccNetwork, $rccCoinFmt, $rccHash, $nowUnix, $rccPhotoId
                 );
-                $rccIns->execute();
+                $rccInserted = $rccIns->execute();
                 $rccIns->close();
             } catch (Throwable $e) {
                 error_log('[recheckcrypto] insert failed: ' . $e->getMessage());
@@ -253,6 +253,9 @@ final class RechargeCryptoReceipts
                 }
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            if ($rccInserted && $rccPhotoId !== '') {
+                \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
+            }
             break;
         }
 

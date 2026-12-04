@@ -156,6 +156,7 @@ final class RenewalSelection
                 $monthkeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::keyboardTimeCategory($nameloc['Service_location'], $user['agent'], "productextendmonths_", "product_$id_invoice", false, true);
                 Editmessagetext($from_id, $message_id, $textbotlang['Admin']['month']['title'], $monthkeyboard);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'renewal_duration':
             $userdate = json_decode($user['Processing_value'], true);
@@ -243,6 +244,7 @@ final class RenewalSelection
                 ? \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['extend']['selectservice'], ['panel' => $nameloc['Service_location']])
                 : $textbotlang['users']['extend']['selectservice'];
             Editmessagetext($from_id, $message_id, $textselectservice, $json_list_product_lists);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'renewal_product':
             $userdate = json_decode($user['Processing_value'], true);

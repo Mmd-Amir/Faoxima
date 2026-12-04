@@ -109,6 +109,9 @@ final class RefundCompletionAndTimeouts
             if (method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmStockLog')) {
                 try { \Faoxima\Services\Fulfillment\Inventory::nmStockLog($pdo, null, $nmref_user_id, $nmref_inv_id, 'refund_approved_custom', ['amount' => $nmref_amount]); } catch (Throwable $e) {}
             }
+            if ($nmref_amount > 0) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $nmref_user_id, $nmref_inv_id);
+            }
             sendmessage($nmref_user_id, "✅ درخواست بازگشت وجه شما توسط ادمین تایید شد.\n\n💰 مبلغ " . number_format($nmref_amount) . " تومان به کیف‌پول شما اضافه گردید.\n📛 سرویس <code>" . $nmref_username_svc . "</code> حذف شد.", null, 'HTML');
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ مبلغ " . number_format($nmref_amount) . " تومان به کیف‌پول کاربر اضافه شد و سرویس حذف گردید.", $keyboardadmin ?? null, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);

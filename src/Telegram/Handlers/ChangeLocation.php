@@ -183,6 +183,7 @@ final class ChangeLocation
                         $Balance_prim = $Pricechange - \Faoxima\Orders\Checkout\Checkout::availableForUser($user);
                         \Faoxima\Core\Database\Db::update("user", "Processing_value", $Balance_prim, "id", $from_id);
                         \Faoxima\Core\Database\Db::update("user", "Processing_value_tow", "", "id", $from_id);
+                        \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
                         Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['None-credit'], $step_payment);
                         \Faoxima\Telegram\Navigation\Steps::step('get_step_payment', $from_id);
                         return;
@@ -319,6 +320,7 @@ final class ChangeLocation
                     'parse_mode' => "HTML"
                 ]);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

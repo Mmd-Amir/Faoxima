@@ -53,14 +53,15 @@ final class PurchaseStart
                 \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('buy', $from_id, $datain, $message_id, ['buy'], ['buy']);
             }
             if ($datain == "buy") {
-                Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['notestep'], $backuser);
+                $rxScreen = Editmessagetext($from_id, $message_id, $textbotlang['users']['sell']['notestep'], $backuser);
             } elseif ($datain == "buyback") {
                 deletemessage($from_id, $message_id);
-                sendmessage($from_id, $textbotlang['users']['sell']['notestep'], $backuser, 'HTML');
+                $rxScreen = sendmessage($from_id, $textbotlang['users']['sell']['notestep'], $backuser, 'HTML');
             } else {
-                sendmessage($from_id, $textbotlang['users']['sell']['notestep'], $backuser, 'HTML');
+                $rxScreen = sendmessage($from_id, $textbotlang['users']['sell']['notestep'], $backuser, 'HTML');
             }
             \Faoxima\Telegram\Navigation\Steps::step("statusnamecustom", $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
             return;
         case 'purchase_start':
             if (!\Faoxima\Telegram\Support\Transport::check_active_btn($setting['keyboardmain'], "text_sell")) {
@@ -89,7 +90,8 @@ final class PurchaseStart
                 $singlePanelRow = mysqli_fetch_assoc($locationproduct);
                 if (is_callable([\Faoxima\Services\Fulfillment\Inventory::class, 'nmAnyNationalNetEnabled']) && \Faoxima\Services\Fulfillment\Inventory::nmAnyNationalNetEnabled($pdo)) {
                     $_rx_buy_isCb = ($datain == "buy" || $datain == "buybacktow" || $datain == "buyback");
-                    \Faoxima\Telegram\Media\SectionMedia::rx_send_buy_first_step($from_id, $message_id, $datain, $datatextbot['textselectlocation'], $list_marzban_panel_user, $_rx_buy_isCb);
+                    \Faoxima\Telegram\Media\SectionMedia::rx_send_buy_first_step($from_id, $message_id, $datain, $datatextbot['textselectlocation'], $list_marzban_panel_user, $_rx_buy_isCb, $rxScreen);
+                    \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
                     return;
                 }
                 $location = $singlePanelRow['name_panel'];
@@ -135,8 +137,9 @@ final class PurchaseStart
                             return;
                         }
                         $textcustom = \Faoxima\Telegram\Support\MessageTemplates::get('service_custom_volume_prompt', ['price' => \Faoxima\Core\Support\Formatting::rxFormatToman($custompricevalue), 'min' => $mainvolume, 'max' => $maxvolume]);
-                        sendmessage($from_id, $textcustom, $backuser, 'html');
+                        $rxScreen = sendmessage($from_id, $textcustom, $backuser, 'html');
                         \Faoxima\Telegram\Navigation\Steps::step('gettimecustomvol', $from_id);
+                        \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
                         return;
                     }
                     if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $location, $user['agent']))) {
@@ -147,9 +150,9 @@ final class PurchaseStart
                             $backuser = "backuser";
                         }
                         if ($datain == "buy") {
-                            Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser));
+                            $rxScreen = Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser));
                         } else {
-                            sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser), 'HTML');
+                            $rxScreen = sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], $backuser), 'HTML');
                         }
                     } else {
                         $query = "SELECT * FROM product WHERE (FIND_IN_SET(:location, Location) > 0 OR Location = '/all') AND (FIND_IN_SET(:agent, REPLACE(agent, ' ', '')) > 0 OR agent IN ('all', 'allusers'))";
@@ -173,9 +176,9 @@ final class PurchaseStart
                             'panel' => $marzban_list_get['name_panel'],
                         ]);
                         if ($datain == "buy") {
-                            Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
+                            $rxScreen = Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
                         } else {
-                            sendmessage($from_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true), 'HTML');
+                            $rxScreen = sendmessage($from_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true), 'HTML');
                         }
                     }
                 } else {
@@ -202,11 +205,12 @@ final class PurchaseStart
                     }
                     $monthkeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::keyboardTimeCategory($marzban_list_get['name_panel'], $user['agent'], "productmonth_", $back, $statuscustom, false);
                     if ($datain == "buy" || $datain == "buybacktow") {
-                        Editmessagetext($from_id, $message_id, $textbotlang['Admin']['month']['title'], $monthkeyboard);
+                        $rxScreen = Editmessagetext($from_id, $message_id, $textbotlang['Admin']['month']['title'], $monthkeyboard);
                     } else {
-                        sendmessage($from_id, $textbotlang['Admin']['month']['title'], $monthkeyboard, 'HTML');
+                        $rxScreen = sendmessage($from_id, $textbotlang['Admin']['month']['title'], $monthkeyboard, 'HTML');
                     }
                 }
+                \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
                 return;
             }
             if ($user['step'] == "statusnamecustom") {
@@ -231,7 +235,8 @@ final class PurchaseStart
             $_rx_loc_back_key = $statusnote ? "buyback" : "backuser";
             $rx_loc_kb['inline_keyboard'][] = [['text' => $textbotlang['users']['backbtn'], 'callback_data' => $_rx_loc_back_key, '_rxsk' => 'panel_back']];
             $list_marzban_panel_user = json_encode($rx_loc_kb, JSON_UNESCAPED_UNICODE);
-            \Faoxima\Telegram\Media\SectionMedia::rx_send_buy_first_step($from_id, $message_id, $datain, $datatextbot['textselectlocation'], $list_marzban_panel_user, ($datain == "buy" || $datain == "buybacktow" || $datain == "buyback"));
+            \Faoxima\Telegram\Media\SectionMedia::rx_send_buy_first_step($from_id, $message_id, $datain, $datatextbot['textselectlocation'], $list_marzban_panel_user, ($datain == "buy" || $datain == "buybacktow" || $datain == "buyback"), $rxScreen);
+            \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
             break;
         }
 

@@ -1262,6 +1262,7 @@ final class Dispatcher
                 id_invoice: $id_invoice,
                 invoice: $invoice,
                 keyboardexportdata: $keyboardexportdata ?? null,
+                message_id: $message_id ?? null,
                 result: $result,
                 row: $row,
                 setting: $setting ?? null,

@@ -93,6 +93,7 @@ final class AccountAndServices
         $xuiIpLimitConfigured
     ) {
         $telegramRoute = \Faoxima\Telegram\Routing\AccountRoutes::account($user, $text, $datain, $textbotlang, $datatextbot, $from_id, $admin_ids, $dataget);
+        \Faoxima\Telegram\Feedback\Reactions::route($telegramRoute);
         if ($telegramRoute === 'version') {
             sendmessage($from_id, $version, null, 'html');
             unset($telegramRoute);
@@ -111,6 +112,7 @@ final class AccountAndServices
                 [\Faoxima\Core\Database\Db::class, 'update'],
                 static fn ($userId, $reason, $options = []) => \Faoxima\Payments\Receipts\Cancellation::cancelAbandonedCardPaymentsForUser($pdo, $userId, $reason, $options),
             );
+            \Faoxima\Telegram\Feedback\Reactions::destination($message_id);
             return;
         }
         if ($telegramRoute === 'phone') {
@@ -145,6 +147,7 @@ final class AccountAndServices
             default => null,
         };
 
+        \Faoxima\Telegram\Feedback\Reactions::route($telegramRoute, $telegramHandler);
         $telegramHandlerResult = match ($telegramHandler) {
                 null => true,
                 'AdditionalTime' => \Faoxima\Telegram\Handlers\AdditionalTime::handle(

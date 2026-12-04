@@ -7,7 +7,7 @@ use Throwable;
 use Xlsx;
 
 /**
- * Handler stage. Inherited by value: $adminAction, $adminExecution, $backadmin, $backuser, $callback_query_id, $connect, $dataget, $from_id, $keyboardexportdata, $rx_cron_apply, $rx_cron_cfg, $rx_cron_h, $rx_cron_hs, $setting, $setting_panel, $text, $textbotlang.
+ * Handler stage. Inherited by value: $adminAction, $adminExecution, $backadmin, $backuser, $callback_query_id, $connect, $dataget, $from_id, $keyboardexportdata, $message_id, $rx_cron_apply, $rx_cron_cfg, $rx_cron_h, $rx_cron_hs, $setting, $setting_panel, $text, $textbotlang.
  * Inherited or exported by reference: $filename, $id_invoice, $invoice, $result, $row, $value.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -26,6 +26,7 @@ final class ExportsAndOperationalSettings
         &$id_invoice,
         &$invoice,
         $keyboardexportdata,
+        $message_id,
         &$result,
         &$row,
         $rx_cron_apply,
@@ -309,6 +310,12 @@ final class ExportsAndOperationalSettings
             \Faoxima\Telegram\Navigation\Steps::step("descriptionsrequsts", $from_id);
             \Faoxima\Core\Database\Db::update("user", "Processing_value", $requestcheck['username'], "id", $from_id);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['stateus']['requestadmin'], $backuser, 'HTML');
+            break;
+        case 14:
+            \Faoxima\Admin\Telegram\PanelUptimeSettings::renderList($from_id, $message_id, $callback_query_id);
+            break;
+        case 15:
+            \Faoxima\Admin\Telegram\PanelUptimeSettings::renderPanel($from_id, $message_id, (int) $dataget[1], $callback_query_id);
             break;
         }
 

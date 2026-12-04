@@ -402,6 +402,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
             );
 
             \Faoxima\Services\Renewal\WalletRenewal::result($pdo, $funding, 'applied');
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $this->user['id'], $discountOperationId);
             \Faoxima\Api\Runtime\Response::ok([
                 'kind'          => 'done',
                 'message'       => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_renewconfirm_national_stock_success', '✅ تمدید سرویس از انبار شبکه‌ملی با موفقیت انجام شد.'),
@@ -614,6 +615,10 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         if (!empty($custom)) {
             $renewMessage .= \Faoxima\Orders\Pricing\CustomDuration::fx_custom_price_text($panel, $agent, $product['Volume_constraint'], $product['Service_time'], $finalPrice);
+        }
+
+        if ($renewApplied) {
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $this->user['id'], $renewRef);
         }
 
         \Faoxima\Api\Runtime\Response::ok([

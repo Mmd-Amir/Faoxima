@@ -220,6 +220,7 @@ final class DeleteService
             }
             deletemessage($from_id, $message_id);
             sendmessage($from_id, $textbotlang['users']['stateus']['sendrequestsremove'], $keyboard, 'html');
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

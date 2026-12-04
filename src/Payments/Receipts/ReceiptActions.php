@@ -95,6 +95,7 @@ final class ReceiptActions
             $targetUserId = $finalReport['id_user'] ?? null;
             if ($targetUserId) {
                 try {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::PAYMENT_FAILED, $targetUserId, $orderId);
                     $notifyResult = sendmessage($targetUserId, $textReject, null, 'HTML');
                     $notified = is_array($notifyResult) ? !empty($notifyResult['ok']) : $notifyResult !== null;
                 } catch (Throwable $e) {

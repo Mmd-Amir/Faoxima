@@ -11,13 +11,12 @@ final class InitializeHelpers
             $m = $media[0];
             $p = ['chat_id' => $chat, $m['type'] => $m['file_id']];
             if ($topic) $p['message_thread_id'] = $topic;
-            telegram($m['type'] === 'video' ? 'sendvideo' : 'sendphoto', $p);
-            return;
+            return telegram($m['type'] === 'video' ? 'sendvideo' : 'sendphoto', $p);
         }
         $arr = [];
         foreach ($media as $m) { $arr[] = ['type' => $m['type'], 'media' => $m['file_id']]; }
         $p = ['chat_id' => $chat, 'media' => $arr];
         if ($topic) $p['message_thread_id'] = $topic;
-        telegram('sendMediaGroup', $p);
+        return telegram('sendMediaGroup', $p);
     }
 }

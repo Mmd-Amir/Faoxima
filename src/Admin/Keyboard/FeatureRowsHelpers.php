@@ -129,7 +129,8 @@ final class FeatureRowsHelpers
             return [
                 [['text' => $labels['cronteststatustext'], 'callback_data' => "editstsuts-crontest-{$status_cron['test']}"],
                  ['text' => "🔓 کرون تست", 'callback_data' => "none"]],
-                [['text' => $labels['cronuptime_panelstatustext'], 'callback_data' => "editstsuts-uptime_panel-{$status_cron['uptime_panel']}"],
+                [['text' => "⚙️ تنظیمات", 'callback_data' => "upanel_settings"],
+                 ['text' => $labels['cronuptime_panelstatustext'], 'callback_data' => "editstsuts-uptime_panel-{$status_cron['uptime_panel']}"],
                  ['text' => "🎛 آپتایم پنل", 'callback_data' => "none"]],
                 [['text' => "⚙️ زمان هشدار", 'callback_data' => "settimecornday"],
                  ['text' => $labels['crondaystatustext'], 'callback_data' => "editstsuts-cronday-{$status_cron['day']}"],

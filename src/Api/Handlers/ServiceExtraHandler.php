@@ -387,6 +387,8 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             'price'    => $finalPrice,
         ]);
 
+        \Faoxima\Telegram\Media\EventMedia::notify($kind === 'time' ? \Faoxima\Telegram\Media\EventMedia::EXTRA_TIME : \Faoxima\Telegram\Media\EventMedia::EXTRA_TRAFFIC, $this->user['id'], $operationValue['operation_id'] ?? $operationId);
+
         $msg = $kind === 'time'
             ? \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_serviceextra_success_time_tpl', '✅ {amount} روز به سرویس شما اضافه شد.'), ['amount' => $amount])
             : \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_serviceextra_success_volume_tpl', '✅ {amount} گیگابایت به سرویس شما اضافه شد.'), ['amount' => $amount]);

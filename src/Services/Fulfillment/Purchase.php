@@ -664,6 +664,8 @@ final class Purchase
                     return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, $reason, true);
                 }
                 if ($refund === 'refunded') {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $__invOwner, $order_id);
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $__invOwner, $order_id);
                     sendmessage($__invOwner, '❌ کد تخفیف دیگر قابل استفاده نیست. مبلغ پرداختی به کیف پول شما برگشت داده شد.', $keyboard, 'HTML');
                 }
                 return \Faoxima\Payments\Fulfillment\Settlement::fail($pdo, $order_id, $rxToken, $reason, $refund);
@@ -713,7 +715,7 @@ final class Purchase
             if (!\Faoxima\Payments\Fulfillment\Settlement::prepare($pdo, $order_id, $rxToken, null, ['national_stock' => true, 'username' => (string) $username_ac])) {
                 return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'fulfillment_prepare_failed', true);
             }
-            if (is_array($info_product) && \Faoxima\Services\Fulfillment\InventoryProvisioning::nmStockCompleteBuyFromInventory($pdo, $Balance_id['id'], $Balance_id, $marzban_list_get, $info_product, $get_invoice['id_invoice'], $username_ac, false, 'paid_national_buy')) {
+            if (is_array($info_product) && \Faoxima\Services\Fulfillment\InventoryProvisioning::nmStockCompleteBuyFromInventory($pdo, $Balance_id['id'], $Balance_id, $marzban_list_get, $info_product, $get_invoice['id_invoice'], $username_ac, false, 'paid_national_buy', true)) {
                 $rxCompletion = \Faoxima\Payments\Fulfillment\Settlement::complete($pdo, $order_id, $rxToken, ['national_stock' => true, 'username' => (string) $username_ac]);
                 if ($rxCompletion !== 'completed') {
                     return \Faoxima\Payments\Fulfillment\Settlement::completionOutcome($pdo, $order_id, $rxToken, $rxCompletion);
@@ -725,7 +727,11 @@ final class Purchase
             if ($legacyDiscountReference !== '') {
                 SellDiscounts::releaseWalletDiscount($pdo, $discountCode, $Balance_id, $legacyDiscountReference);
             }
+            if ($__refundNs === 'refunded' || $__refundNs === 'failed') {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $Balance_id['id'], $order_id);
+            }
             if ($__refundNs === 'refunded') {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Balance_id['id'], $order_id);
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_purchase_stock_empty_refunded'), $keyboard, 'HTML');
             } elseif ($__refundNs === 'failed') {
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_purchase_stock_empty_refund_failed'), $keyboard, 'HTML');
@@ -835,8 +841,10 @@ final class Purchase
             $__uiErr = isset($textbotlang['users']['sell']['ErrorConfig']) && is_string($textbotlang['users']['sell']['ErrorConfig']) && trim($textbotlang['users']['sell']['ErrorConfig']) !== ''
                 ? $textbotlang['users']['sell']['ErrorConfig']
                 : "❌ متاسفانه ساخت سرویس با خطا مواجه شد. مبلغ پرداختی به کیف پول شما برگشت داده شد.";
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $Balance_id['id'], $order_id);
             if ($__refundCu === 'refunded') {
                 sendmessage($Balance_id['id'], $__uiErr, $keyboard, 'HTML');
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Balance_id['id'], $order_id);
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_purchase_failed_refunded', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($Payment_report['price'])]), $keyboard, 'HTML');
             } else {
                 sendmessage($Balance_id['id'], \Faoxima\Telegram\Support\MessageTemplates::get('service_purchase_failed_refund_failed'), $keyboard, 'HTML');
@@ -922,7 +930,7 @@ final class Purchase
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             \Faoxima\Core\Database\Db::update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
-        \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image);
+        \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, successMedia: true);
         if ($discountCode !== '') {
             $safeDiscountCode = htmlspecialchars($discountCode, ENT_QUOTES, 'UTF-8');
             $text_report = "⭕️ یک کاربر با نام کاربری @{$Balance_id['username']}  و آیدی عددی {$Balance_id['id']} از کد تخفیف {$safeDiscountCode} استفاده کرد.";

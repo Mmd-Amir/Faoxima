@@ -377,6 +377,7 @@ final class AdditionalTime
             }
             $volumesformat = number_format($tmieextra);
             $textextratime = \Faoxima\Telegram\Support\MessageTemplates::get('service_extra_time_success', ['username' => $nameloc['username'], 'days' => $extratimeday, 'total' => $volumesformat]);
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXTRA_TIME, $from_id, $order['operation_id']);
             sendmessage($from_id, $textextratime, $keyboardextrafnished, 'HTML');
             $volumes = $fxTimeQty ?? $tmieextra / $extratimepricevalue;
             $text_report = "⭕️ یک کاربر زمان اضافه خریده است
@@ -401,6 +402,7 @@ final class AdditionalTime
                     'price'   => $volumesformat,
                 ], $setting);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
         

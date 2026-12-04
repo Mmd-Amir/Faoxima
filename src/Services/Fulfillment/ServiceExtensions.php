@@ -152,6 +152,7 @@ final class ServiceExtensions
 <blockquote>دلیل خطا : {$extra_volume['msg']}</blockquote>";
             sendmessage($nameloc['id_user'], \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_extra_volume_purchase_error', "❌خطایی در خرید حجم اضافه سرویس رخ داده با پشتیبانی در ارتباط باشید"), null, 'HTML');
             if ($__refundVx === 'refunded') {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $nameloc['id_user'], $order_id);
                 sendmessage($nameloc['id_user'], \Faoxima\Telegram\Support\MessageTemplates::get('service_extra_traffic_failed_refunded', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($Payment_report['price'])]), null, 'HTML');
             }
             if (strlen($setting['Channel_Report']) > 0) {
@@ -206,6 +207,7 @@ final class ServiceExtensions
 ▫️حجم اضافه : $volume گیگ
 
 ▫️مبلغ افزایش حجم : $volumesformat تومان";
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXTRA_TRAFFIC, $Balance_id['id'], $order_id);
         sendmessage($Balance_id['id'], $textvolume, $keyboardextrafnished, 'HTML');
         $volumes = $volume;
         if ($Payment_report['Payment_Method'] == "cart to cart" or $Payment_report['Payment_Method'] == "arze digital offline") {
@@ -315,6 +317,7 @@ final class ServiceExtensions
                 return \Faoxima\Payments\Fulfillment\Settlement::fail($pdo, $order_id, $rxToken, 'extra_time_failed', $__refundEt);
             }
             if ($__refundEt === 'refunded') {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $Payment_report['id_user'], $order_id);
                 sendmessage($Payment_report['id_user'], \Faoxima\Telegram\Support\MessageTemplates::get('service_extra_time_failed_refunded', ['amount' => \Faoxima\Core\Support\Formatting::rxFormatToman($Payment_report['price'])]), null, 'HTML');
             }
             $extra_time['msg'] = \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($extra_time['msg'] ?? null, $extra_time['detail'] ?? null);
@@ -375,6 +378,7 @@ final class ServiceExtensions
 ▫️زمان اضافه : $tmieextra روز
 
 ▫️مبلغ افزایش زمان : $volumesformat تومان";
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXTRA_TIME, $Balance_id['id'], $order_id);
         sendmessage($Balance_id['id'], $textextratime, $keyboardextrafnished, 'HTML');
         if ($Payment_report['Payment_Method'] == "cart to cart" or $Payment_report['Payment_Method'] == "arze digital offline") {
             $volumes = $tmieextra;

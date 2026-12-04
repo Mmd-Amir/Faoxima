@@ -58,6 +58,7 @@ final class WalletTransfer
             if (!\Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxBotHandleTransferConfirmation($pdo, $from_id, $message_id, $datain, $user)) {
                 return;
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

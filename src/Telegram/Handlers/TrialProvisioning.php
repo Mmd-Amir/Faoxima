@@ -96,6 +96,7 @@ final class TrialProvisioning
                     \Faoxima\Telegram\Navigation\Steps::step('createusertest', $from_id);
                     \Faoxima\Core\Database\Db::update("user", "Processing_value_one", $location, "id", $from_id);
                     sendmessage($from_id, $textbotlang['users']['selectusername'], $_rx_usernameKb, 'html');
+                    \Faoxima\Telegram\Feedback\Reactions::accepted();
                     return;
                 }
             }
@@ -207,6 +208,7 @@ final class TrialProvisioning
             $textcreatuser = \Faoxima\Core\Database\Db::applyConnectionPlaceholders($textcreatuser, $output_config_link, $config);
             $rxTestDelivered = true;
             try {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::TEST_DELIVERED, $from_id, $randomString);
                 \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $usertestinfo, $textcreatuser, $randomString);
             } catch (Throwable $rxTestErr) {
                 $rxTestDelivered = false;
@@ -218,6 +220,9 @@ final class TrialProvisioning
             }
             sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            if ($rxTestDelivered) {
+                \Faoxima\Telegram\Feedback\Reactions::accepted();
+            }
             if ($marzban_list_get['MethodUsername'] == "متن دلخواه + عدد ترتیبی" || $marzban_list_get['MethodUsername'] == "نام کاربری + عدد به ترتیب" || $marzban_list_get['MethodUsername'] == "آیدی عددی+عدد ترتیبی" || $marzban_list_get['MethodUsername'] == "متن دلخواه نماینده + عدد ترتیبی") {
                 $value = intval($user['number_username']) + 1;
                 \Faoxima\Core\Database\Db::update("user", "number_username", $value, "id", $from_id);

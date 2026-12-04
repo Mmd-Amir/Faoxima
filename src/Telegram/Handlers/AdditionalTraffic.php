@@ -367,6 +367,7 @@ final class AdditionalTraffic
             $volumesformat = number_format($volumepricelast, 0);
             $volumes = $fxExtraQty ?? $volume / $extrapricevalue;
             $textvolume = \Faoxima\Telegram\Support\MessageTemplates::get('service_extra_traffic_success', ['username' => $nameloc['username'], 'amount' => $volumes, 'total' => $volumesformat]);
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXTRA_TRAFFIC, $from_id, $order['operation_id']);
             sendmessage($from_id, $textvolume, $keyboardextrafnished, 'HTML');
             $text_report = "⭕️ یک کاربر حجم اضافه خریده است
 
@@ -385,6 +386,7 @@ final class AdditionalTraffic
                     'parse_mode' => "HTML"
                 ]);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
         

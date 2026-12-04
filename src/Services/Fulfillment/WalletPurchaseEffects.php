@@ -35,7 +35,7 @@ final class WalletPurchaseEffects
         }
     }
 
-    public static function send(PDO $pdo, string $user, string $invoice, string $effect, callable $send): void
+    public static function send(PDO $pdo, string $user, string $invoice, string $effect, callable $send): bool
     {
         $invoiceStatus = $effect === 'refund' ? 'Unsuccessful' : 'active';
         $claim = $pdo->prepare("UPDATE service_other effect JOIN invoice i
@@ -45,7 +45,7 @@ final class WalletPurchaseEffects
               AND effect.type = 'wallet_purchase_effect' AND effect.status = 'pending'");
         $claim->execute([$invoiceStatus, date('Y/m/d H:i:s'), $user, $invoice, $effect]);
         if ($claim->rowCount() !== 1) {
-            return;
+            return false;
         }
         try {
             $result = $send();
@@ -56,6 +56,7 @@ final class WalletPurchaseEffects
         }
         $pdo->prepare("UPDATE service_other SET status = ? WHERE id_user = ? AND value = ? AND username = ?
             AND type = 'wallet_purchase_effect' AND status = 'sending'")->execute([$state, $user, $invoice, $effect]);
+        return $state === 'sent';
     }
 
     public static function commission(PDO $pdo, string $user, string $invoice, string $note): ?array

@@ -85,6 +85,7 @@ final class DashboardAndNavigation
             $text_admin = sprintf($text_panel_admin_login_template, $version, $version_mini_app);
             $text_admin = \Faoxima\Admin\Telegram\Advertising\VersionMessageAd::append($text_admin);
             $rxAdminEntry = '';
+            \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('admin', $from_id, $rxAdminEntry);
             $rxAdminBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('admin', $from_id, $rxAdminEntry, 0, $text_admin, $keyboardadmin, 'HTML');
             if ($rxAdminBanner === null) {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_admin, $keyboardadmin, 'HTML');

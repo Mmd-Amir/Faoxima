@@ -405,6 +405,7 @@ final class ManualCrypto
             ? \Faoxima\Payments\Gateways\CryptoQuotes::cryptoExplorerUrl((string) ($payment['crypto_currency'] ?? ''), (string) ($payment['crypto_tx_hash'] ?? ''))
             : '';
         $explorerLine = $explorerUrl !== '' ? "🔗 <a href=\"" . htmlspecialchars($explorerUrl, ENT_QUOTES) . "\">مشاهده تراکنش</a>" : '';
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $payment['id_user'], $orderId);
         if (function_exists('sendmessage')) {
             sendmessage(
                 (string) $payment['id_user'],

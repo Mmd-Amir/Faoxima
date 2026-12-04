@@ -336,6 +336,7 @@ final class TestAccountHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         $deliveryOk = false;
         try {
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::TEST_DELIVERED, $user['id'], $orderId);
             \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService(
                 $panel,
                 $configsArr,

@@ -35,6 +35,8 @@ final class Referrals
                 sendmessage($from_id, $textbotlang['users']['affiliates']['offaffiliates'], null, 'HTML');
                 return;
             }
+            $rxReferralMediaEntry = '';
+            \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('referral', $from_id, $rxReferralMediaEntry);
             $affiliates = \Faoxima\Core\Database\Db::select("affiliates", "*", null, null, "select");
             $rxAffiliateLink = "https://t.me/$usernamebot?start=$from_id";
             $rxAffiliateBannerTpl = !empty($affiliates['banner_text']) ? $affiliates['banner_text'] : ($affiliates['description'] ?? '');
@@ -108,12 +110,14 @@ final class Referrals
                 }
                 sendmessage($from_id, $textaffiliates, $keyboard_share, 'HTML');
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'referral_gift':
             $rxGiftResult = \Faoxima\Services\Referrals\Referrals::rxReferralGiftPayout($from_id);
             $rxGiftStatus = (string) ($rxGiftResult['status'] ?? 'failed');
             if ($rxGiftStatus === 'paid') {
                 \Faoxima\Services\Referrals\Referrals::rxReferralGiftNotify($rxGiftResult);
+                \Faoxima\Telegram\Feedback\Reactions::accepted();
             } elseif ($rxGiftStatus === 'disabled' || $rxGiftStatus === 'no_amount') {
                 sendmessage($from_id, $datatextbot['dyn_affiliates_extra_section_disabled'] ?? "📛 این بخش درحال حاضر غیرفعال می باشد", $keyboard, 'HTML');
             } elseif ($rxGiftStatus === 'not_referred') {

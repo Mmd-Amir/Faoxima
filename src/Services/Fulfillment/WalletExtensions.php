@@ -307,7 +307,19 @@ final class WalletExtensions
             || ProviderState::classify($snapshot, $before, $order['target']) !== 'target') {
             return false;
         }
-        return self::finish($pdo, (int) $row['id'], $userId, $order, ['status' => true, 'reconciled' => true], $row['value']);
+        $finished = self::finish($pdo, (int) $row['id'], $userId, $order, ['status' => true, 'reconciled' => true], $row['value']);
+        if ($finished) {
+            self::announceApplied($userId, $order);
+        }
+        return $finished;
+    }
+
+    private static function announceApplied(string $userId, array $order): void
+    {
+        $event = ($order['kind'] ?? '') === 'time'
+            ? \Faoxima\Telegram\Media\EventMedia::EXTRA_TIME
+            : \Faoxima\Telegram\Media\EventMedia::EXTRA_TRAFFIC;
+        \Faoxima\Telegram\Media\EventMedia::notify($event, $userId, $order['operation_id'] ?? '');
     }
 
     public static function recoverPending(PDO $pdo, array $row, $provider, callable $findPanel): bool
@@ -320,7 +332,11 @@ final class WalletExtensions
         $result = json_decode((string) $row['output'], true);
         $state = $order['wallet_state'] ?? '';
         if ($state === 'applied' && is_array($result) && !empty($result['status'])) {
-            return self::complete($pdo, (int) $row['id'], $user, $order, [], $result);
+            $completed = self::complete($pdo, (int) $row['id'], $user, $order, [], $result);
+            if ($completed) {
+                self::announceApplied($user, $order);
+            }
+            return $completed;
         }
         if (($state === 'refundable' && ($result['no_mutation'] ?? false) === true)
             || $state === 'charged' || ($state === 'applying' && empty($order['dispatched_at']))) {

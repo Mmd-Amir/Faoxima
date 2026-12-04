@@ -89,6 +89,7 @@ final class PaymentFollowup
                 sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_rialit_choose_new_method'), $step_payment, 'HTML');
             }
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'rialit_view':
             $rialitReport = \Faoxima\Payments\Gateways\Rialit\PaymentOrders::fetchReport($pdo, $rialitViewMatch[1]);
@@ -98,7 +99,8 @@ final class PaymentFollowup
             }
             $rialitReport = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitPollThrottled($rialitViewMatch[1], $from_id) ?? $rialitReport;
             $rialitView = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitBotPaymentView($rialitReport);
-            Editmessagetext($from_id, $message_id, $rialitView['text'], $rialitView['keyboard'], 'HTML');
+            $mediaSent = \Faoxima\Telegram\Media\EventMedia::finalizingStatus($rialitReport);
+            \Faoxima\Payments\Settlement\PendingInvoices::renderAfterMedia($from_id, $message_id, $rialitView['text'], $rialitView['keyboard'], $rialitReport['id_order'] ?? '', $mediaSent);
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
             break;
         case 'tetraminator_action':
@@ -148,6 +150,7 @@ final class PaymentFollowup
                 sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_choose_new_method'), $step_payment, 'HTML');
             }
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'tetraminator_check_active':
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
@@ -162,7 +165,8 @@ final class PaymentFollowup
             }
             $tetraminatorReport = \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorPollThrottled($tetraminatorViewMatch[1], $from_id) ?? $tetraminatorReport;
             $tetraminatorView = \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotPaymentView($tetraminatorReport);
-            Editmessagetext($from_id, $message_id, $tetraminatorView['text'], $tetraminatorView['keyboard'], 'HTML');
+            $mediaSent = \Faoxima\Telegram\Media\EventMedia::finalizingStatus($tetraminatorReport);
+            \Faoxima\Payments\Settlement\PendingInvoices::renderAfterMedia($from_id, $message_id, $tetraminatorView['text'], $tetraminatorView['keyboard'], $tetraminatorReport['id_order'] ?? '', $mediaSent);
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
             break;
         case 'atlaspay_action':
@@ -284,6 +288,7 @@ final class PaymentFollowup
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             sendmessage($from_id, \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomReceiptSubmittedText(), null, 'HTML');
+            \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotRefreshOriginal($from_id, $tpcOrder, 0);
             break;
         case 'tonpay_refund':

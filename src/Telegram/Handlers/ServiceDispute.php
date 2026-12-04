@@ -198,6 +198,7 @@ final class ServiceDispute
                 ]
             ]);
             Editmessagetext($from_id, $message_id, $datatextbot['dyn_errors_removal_request_thanks'] ?? "✅ با تشکر از ثبت درخواست ،درخواست شما  ارسال شده و درحال بررسی توسط پشتیبانی می باشد.", $bakinfos, 'html');
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

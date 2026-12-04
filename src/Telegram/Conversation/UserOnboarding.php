@@ -29,6 +29,7 @@ final class UserOnboarding
     ): ?bool {
         $isAdmin = in_array($from_id, $admin_ids);
         $rxStartLanding = false;
+        $rxReferralAccepted = false;
         if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
             $affiliatesid = explode(" ", $text)[1];
             if (!in_array($affiliatesid, ['start', "usertest", "/start", "buy", "help"])) {
@@ -53,6 +54,7 @@ final class UserOnboarding
                         return null;
                     }
                     if ($rxReferralState === 'registered') {
+                        $rxReferralAccepted = true;
                         $useraffiliates = \Faoxima\Core\Database\Db::select("user", "*", 'id', $affiliatesid, "select");
                         $rxWelcomeAlertTpl = $datatextbot['dyn_referral_welcome_alert'] ?? "<b>🎉 خوش آمدی!</b>\n\nشما با دعوت <b>@%s</b> وارد ربات شدی و به عنوان زیرمجموعه ثبت شدی ✅\n\nبرای دریافت هدیه عضویت:\n🔘 به منوی <b>زیرمجموعه‌گیری</b> برو\n🔘 دکمه <b>🎁 هدیه عضویت</b> را بزن\n\nبا این کار، هم خودت و هم معرفت هدیه می‌گیرید! 💰";
                         sendmessage($from_id, sprintf($rxWelcomeAlertTpl, $useraffiliates['username']), $keyboard, 'html');
@@ -128,6 +130,7 @@ final class UserOnboarding
                 'web_app' => ['url' => $rxMiniAppUrl],
             ]]]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('onboarding_miniapp_open_hint'), $rxMiniAppKeyboard, 'html');
+            \Faoxima\Telegram\Feedback\Reactions::accepted(\Faoxima\Telegram\Feedback\ReactionSections::MAIN_MENU);
             return null;
         }
 
@@ -153,7 +156,11 @@ final class UserOnboarding
                 'telegram',
                 function_exists('removeReplyKeyboardOnStartIfNeeded') ? 'removeReplyKeyboardOnStartIfNeeded' : null,
             );
+            \Faoxima\Telegram\Feedback\Reactions::startAccepted();
             return null;
+        }
+        if ($rxReferralAccepted) {
+            \Faoxima\Telegram\Feedback\Reactions::startAccepted();
         }
         if ((!isset($connect) || !($connect instanceof mysqli)) && function_exists('getMysqliConnection')) {
             $connect = getMysqliConnection();
@@ -262,6 +269,7 @@ final class UserOnboarding
                         return false;
                     }
                     $keyboardchannel = self::joinKeyboard($channels, $textbotlang['users']['channel']['confirmjoin']);
+                    \Faoxima\Telegram\Feedback\Reactions::rejected();
                     Editmessagetext($from_id, $message_id, $datatextbot['text_channel'], $keyboardchannel);
                     telegram('answerCallbackQuery', [
                         'callback_query_id' => $callback_query_id,

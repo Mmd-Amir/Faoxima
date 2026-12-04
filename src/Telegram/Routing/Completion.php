@@ -51,6 +51,7 @@ final class Completion
             default => null,
         };
 
+        \Faoxima\Telegram\Feedback\Reactions::route($telegramRoute, $telegramHandler);
         $telegramHandlerResult = match ($telegramHandler) {
                 null => true,
                 'ExternalRenewal' => \Faoxima\Telegram\Handlers\ExternalRenewal::handle(

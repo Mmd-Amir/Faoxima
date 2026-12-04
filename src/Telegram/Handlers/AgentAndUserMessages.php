@@ -42,10 +42,12 @@ final class AgentAndUserMessages
         case 'service_search':
             sendmessage($from_id, $textbotlang['users']['search']['usernamgeget'], $backuser, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('getuseragnetservice', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'user_response':
             \Faoxima\Telegram\Navigation\Steps::step('getmessageAsuser', $from_id);
             sendmessage($from_id, $textbotlang['Admin']['ManageUser']['GetTextResponse'], $backuser, 'HTML');
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'user_message':
             if (!isset($update['message']) && empty($text)) { return; }
@@ -77,6 +79,7 @@ final class AgentAndUserMessages
                 }
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::submissionRecorded(\Faoxima\Telegram\Feedback\ReactionSections::SUPPORT);
             break;
         case 'agent_panel':
             if ($setting['inlinebtnmain'] == "oninline" || (method_exists(\Faoxima\Telegram\Presentation\Sections::class, 'rx_richSectionActive') && \Faoxima\Telegram\Presentation\Sections::rx_richSectionActive('agent'))) {
@@ -84,10 +87,12 @@ final class AgentAndUserMessages
             } else {
                 sendmessage($from_id, $textbotlang['Admin']['agent']['agenttext'], $keyboardagent, 'HTML');
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'agent_name_prompt':
             sendmessage($from_id, $textbotlang['users']['selectusername'], $backuser, 'html');
             \Faoxima\Telegram\Navigation\Steps::step('selectusernamecustom', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'agent_name':
             if (!isset($update['message']) && empty($text)) { return; }
@@ -123,7 +128,8 @@ final class AgentAndUserMessages
                 sendmessage($from_id, $textbotlang['users']['agenttext']['isagent'], null, 'html');
                 return;
             }
-            $rxAgentBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('agentrequest', $from_id, $datain, $message_id, $datatextbot['text_request_agent_dec'], $backuser, 'html', ['requestagent'], ['requestagent']);
+            \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('agentrequest', $from_id, $datain, $message_id, ['requestagent'], ['requestagent']);
+            $rxAgentBanner = \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('agentrequest',$from_id, $datain, $message_id, $datatextbot['text_request_agent_dec'], $backuser, 'html', ['requestagent'], ['requestagent']);
             if ($rxAgentBanner === null) {
                 if ($datain == "requestagent") {
                     Editmessagetext($from_id, $message_id, $datatextbot['text_request_agent_dec'], $backuser);
@@ -132,6 +138,7 @@ final class AgentAndUserMessages
                 }
             }
             \Faoxima\Telegram\Navigation\Steps::step("getagentrequest", $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'agent_request':
             if (!isset($update['message']) && empty($text)) { return; }

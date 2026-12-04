@@ -304,6 +304,7 @@ final class Card
                     $data = json_decode($gethelp, true);
                     \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxSendPaymentGuide($from_id, $data, true);
                 }
+                \Faoxima\Telegram\Media\EventMedia::cardInstructions($from_id, $randomString);
                 $message_id = \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'cart', $textcart, $sendresidcart, "html");
                 \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, $randomString);
 

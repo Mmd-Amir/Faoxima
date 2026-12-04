@@ -136,11 +136,12 @@ final class BannerRequest
                         $upd = $pdo->prepare($statusSql);
                         $upd->bindValue(':v', $newStatus, PDO::PARAM_STR);
                         $upd->execute();
-                        if ($key === 'buy' && $newStatus === '1') {
+                        if (($key === 'buy' || $key === 'cart') && $newStatus === '1') {
                             try {
-                                $pdo->exec("UPDATE section_media SET media_status = '0' WHERE section_id = 'buy'");
+                                $mediaOff = $pdo->prepare("UPDATE section_media SET media_status = '0' WHERE section_id = ?");
+                                $mediaOff->execute([$key]);
                             } catch (\Throwable $mediaError) {
-                                error_log('[panel/banner] buy media exclusion failed: ' . $mediaError->getMessage());
+                                error_log('[panel/banner] ' . $key . ' media exclusion failed: ' . $mediaError->getMessage());
                             }
                         }
                         $savedCount++;

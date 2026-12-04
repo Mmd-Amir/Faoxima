@@ -170,6 +170,7 @@ final class AgentRequestsAndServiceAdministration
                 return;
             }
             if ($pricelast > 0) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $nameloc['id_user'], $nameloc['id_invoice'] ?? '');
                 sendmessage($nameloc['id_user'], "💰کاربر گرامی مبلغ " . \Faoxima\Core\Support\Formatting::rxFormatToman($pricelast) . " تومان به موجودی شما اضافه گردید.", null, 'HTML');
             }
             $ManagePanel->RemoveUser($nameloc['Service_location'], $requestcheck['username']);
@@ -279,6 +280,9 @@ final class AgentRequestsAndServiceAdministration
                 $delInvGpb->execute();
             } catch (Throwable $e) {
                 error_log('getpricebackremove invoice delete failed: ' . $e->getMessage());
+            }
+            if ($rxManualRefundAmount > 0) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $invoice['id_user'], $invoice['id_invoice'] ?? '');
             }
             sendmessage($invoice['id_user'], "💰کاربر گرامی مبلغ " . \Faoxima\Core\Support\Formatting::rxFormatToman($text) . " تومان به موجودی شما اضافه گردید.", null, 'HTML');
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ مبلغ با موفقیت به حساب کاربر اضافه گردید.", $keyboardadmin, 'HTML');

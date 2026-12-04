@@ -188,12 +188,12 @@ final class JovadPanel
         $body = '{}';
         $headers[] = 'Content-Type: application/json';
     }
-    $timeoutInfo = method_exists(\Faoxima\Services\Panels\PanelHttp::class, 'faoxima_panel_timeout_info')
-        ? \Faoxima\Services\Panels\PanelHttp::faoxima_panel_timeout_info()
-        : ['timeout' => 20, 'connect_timeout' => 8];
     $attempts = $method === 'GET' ? 2 : 1;
     $lastError = '';
     for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+        $timeoutInfo = method_exists(\Faoxima\Services\Panels\PanelHttp::class, 'faoxima_panel_timeout_info')
+            ? \Faoxima\Services\Panels\PanelHttp::faoxima_panel_timeout_info()
+            : ['timeout' => 20, 'connect_timeout' => 8];
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -225,7 +225,8 @@ final class JovadPanel
         }
         $lastError = $error !== '' ? $error : 'connection failed';
         $isTimeout = stripos($lastError, 'timed out') !== false;
-        if ($attempt >= $attempts || !$isTimeout) {
+        $monitorRemaining = \Faoxima\Services\Panels\PanelHttp::faoxima_panel_monitor_remaining();
+        if ($attempt >= $attempts || !$isTimeout || ($monitorRemaining !== null && $monitorRemaining <= 1.5)) {
             break;
         }
     }

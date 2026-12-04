@@ -393,6 +393,9 @@ final class ConfirmRenewal
             if ($fxRenewCustom) {
                 $textextend .= \Faoxima\Orders\Pricing\CustomDuration::fx_custom_price_text($marzban_list_get, $user['agent'], $userdata['data_limit'], $userdata['time'], $pricelastextend);
             }
+            if (!$rxExtendPending && empty($extend['queued'])) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $from_id, $walletRef);
+            }
             sendmessage($from_id, $textextend, $keyboardextendfnished, 'HTML');
             $timejalali = jdate('Y/m/d H:i:s');
             $Response = json_encode([
@@ -434,6 +437,7 @@ final class ConfirmRenewal
                     'category'   => $prodcut['category'] ?? '',
                 ], $setting);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
         

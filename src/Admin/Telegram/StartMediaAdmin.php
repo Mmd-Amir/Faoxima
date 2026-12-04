@@ -26,7 +26,7 @@ final class StartMediaAdmin
     return [
         'stmedia_menu', 'stmedia_banner_off', 'stmedia_settings', 'stmedia_toggle', 'stmedia_set',
         'stmedia_cancel', 'stmedia_type', 'stmedia_preview', 'stmedia_delete', 'stmedia_delete_yes',
-        'stmedia_sections', 'stmedia_pick',
+        'stmedia_sections', 'stmedia_pick', 'stmedia_pages', 'stmedia_events',
     ];
 }
 
@@ -45,12 +45,12 @@ final class StartMediaAdmin
 }
 
     public static function rxStartMediaBannerKey($section) {
-    $map = ['start' => 'start', 'buy' => 'buy'];
+    $map = ['start' => 'start', 'buy' => 'buy', 'cart' => 'cart'];
     return $map[$section] ?? null;
 }
 
     public static function rxStartMediaBannerNoun($section) {
-    $map = ['start' => 'بنر استارت', 'buy' => 'بنر خرید اشتراک'];
+    $map = ['start' => 'بنر استارت', 'buy' => 'بنر خرید اشتراک', 'cart' => 'بنر کارت به کارت'];
     return $map[$section] ?? '';
 }
 
@@ -61,6 +61,40 @@ final class StartMediaAdmin
 
     public static function rxStartMediaSectionName($section) {
     return trim(preg_replace('/^[^\p{L}\p{N}]+/u', '', self::rxStartMediaSectionLabel($section)));
+}
+
+    public static function rxStartMediaIsEvent($section) {
+    return array_key_exists((string) $section, \Faoxima\Telegram\Media\EventMedia::sections());
+}
+
+    public static function rxStartMediaGroupCallback($section) {
+    return self::rxStartMediaIsEvent($section) ? 'stmedia_events' : 'stmedia_pages';
+}
+
+    public static function rxStartMediaTriggerNote($section) {
+    $notes = [
+        'start' => "رسانه قبل از پیام خوش‌آمد /start به‌صورت یک پیام جداگانه ارسال می‌شود.",
+        'wallet' => "رسانه هنگام ورود به کیف پول از منوی اصلی، قبل از پاسخ بخش به‌صورت پیام جداگانه ارسال می‌شود؛ ورود به شارژ، رسانه را دوباره ارسال نمی‌کند.",
+        'cart' => "رسانه هنگام اولین نمایش اطلاعات واریز کارت به کارت هر فاکتور، قبل از آن به‌صورت پیام جداگانه ارسال می‌شود.",
+        'wheel' => "رسانه هنگام باز کردن گردونه شانس، قبل از اجرای گردونه ارسال می‌شود.",
+        'referral' => "رسانه هنگام باز کردن بخش زیرمجموعه‌گیری، قبل از پاسخ بخش ارسال می‌شود.",
+        'agentrequest' => "رسانه هنگام باز کردن بخش درخواست نمایندگی، قبل از پاسخ بخش ارسال می‌شود.",
+        'admin' => "رسانه هنگام باز شدن پنل مدیریت، برای همان ادمین ارسال می‌شود.",
+        'ev_service_delivered' => "رسانهٔ تحویل موفق، از جمله ایموجی پرمیوم، در یک پیام جداگانه پیش از پیام تحویل و کد QR ارسال می‌شود.",
+        'ev_wallet_topup' => "پس از ثبت شارژ، پیش از پیام تأیید واریز ارسال می‌شود.",
+        'ev_renewal' => "پس از اعمال تمدید، پیش از پیام نتیجه ارسال می‌شود. برای تمدید رزروی، هنگام فعال‌سازی ارسال می‌شود.",
+        'ev_test_delivered' => "پس از آماده‌شدن اکانت تست، پیش از ارسال مشخصات و کد QR ارسال می‌شود.",
+        'ev_extra_traffic' => "پس از اعمال حجم اضافه، پیش از پیام نتیجه ارسال می‌شود.",
+        'ev_extra_time' => "پس از اعمال زمان اضافه، پیش از پیام نتیجه ارسال می‌شود.",
+        'ev_expiry_warning' => "پیش از پیام هشدار زمان باقی‌مانده ارسال می‌شود.",
+        'ev_traffic_warning' => "پیش از پیام هشدار حجم باقی‌مانده ارسال می‌شود.",
+        'ev_order_finalizing' => "پیش از اولین نمایش وضعیت «پرداخت تأیید شد؛ در حال تکمیل سفارش» ارسال می‌شود.",
+        'ev_payment_failed' => "پس از رد یا شکست قطعی پرداخت، پیش از پیام نتیجه ارسال می‌شود.",
+        'ev_delivery_failed' => "پیش از پیام خطای قطعی تحویل سرویس ارسال می‌شود.",
+        'ev_refund' => "پس از ثبت بازگشت وجه، پیش از پیام تأیید واریز ارسال می‌شود.",
+        'ev_support_reply' => "پیش از پیام و پیوست‌های پاسخ پشتیبانی ارسال می‌شود.",
+    ];
+    return $notes[(string) $section] ?? "رسانه هنگام ورود به این بخش از منوی اصلی، قبل از پاسخ بخش به‌صورت پیام جداگانه ارسال می‌شود.";
 }
 
     public static function rxStartMediaColumns() {
@@ -231,17 +265,33 @@ final class StartMediaAdmin
 }
 
     public static function rxStartMediaRenderSections($from_id, $editInPlace = true) {
-    $settingRow = self::rxStartMediaReloadSetting();
     $text = "🎯 <b>انتخاب بخش</b>\n\n"
+        . "گروه موردنظر را انتخاب کنید.\n"
+        . "هر بخش تنظیمات و وضعیت مستقل دارد.";
+    $rows = [
+        [['text' => "📄 صفحه‌ها", 'callback_data' => 'stmedia_pages']],
+        [['text' => "🔔 نتایج و اعلان‌ها", 'callback_data' => 'stmedia_events']],
+        [['text' => "🔙 بازگشت", 'callback_data' => 'stmedia_settings']],
+    ];
+    return self::rxStartMediaShow($from_id, $text, $rows, $editInPlace);
+}
+
+    public static function rxStartMediaRenderGroup($from_id, $group, $editInPlace = true) {
+    $settingRow = self::rxStartMediaReloadSetting();
+    $isEvents = $group === 'stmedia_events';
+    $sections = $isEvents
+        ? \Faoxima\Telegram\Media\EventMedia::sections()
+        : \Faoxima\Telegram\Media\SectionMedia::rx_section_media_page_sections();
+    $text = ($isEvents ? "🔔 <b>نتایج و اعلان‌ها</b>" : "📄 <b>صفحه‌ها</b>") . "\n\n"
         . "بخشی را که می‌خواهید رسانه‌ی خودکارش را تنظیم کنید انتخاب کنید.\n"
         . "هر بخش تنظیمات و وضعیت مستقل دارد.\n\n"
         . "✅ = ارسال خودکار روشن | ▫️ = خاموش";
     $rows = [];
     $pair = [];
-    foreach (\Faoxima\Telegram\Media\SectionMedia::rx_section_media_sections() as $sectionId => $sectionLabel) {
+    foreach ($sections as $sectionId => $sectionLabel) {
         $mark = \Faoxima\Telegram\Media\SectionMedia::rx_section_media_is_enabled($sectionId, $settingRow) ? "✅ " : "";
         $button = ['text' => $mark . $sectionLabel, 'callback_data' => self::rxStartMediaCb('stmedia_pick', $sectionId)];
-        if ($sectionId === 'start') {
+        if ($sectionId === 'start' || $isEvents) {
             $rows[] = [$button];
             continue;
         }
@@ -254,7 +304,7 @@ final class StartMediaAdmin
     if (!empty($pair)) {
         $rows[] = $pair;
     }
-    $rows[] = [['text' => "🔙 بازگشت", 'callback_data' => 'stmedia_settings']];
+    $rows[] = [['text' => "🔙 بازگشت", 'callback_data' => 'stmedia_sections']];
     return self::rxStartMediaShow($from_id, $text, $rows, $editInPlace);
 }
 
@@ -278,7 +328,7 @@ final class StartMediaAdmin
     $rows = [
         [['text' => $bannerButton, 'callback_data' => self::rxStartMediaCb('stmedia_banner_off', $section)]],
         [['text' => "⚙️ تنظیمات ارسال استیکر", 'callback_data' => self::rxStartMediaCb('stmedia_settings', $section)]],
-        [['text' => "🔙 بازگشت", 'callback_data' => $section === 'start' ? 'featcat_bot' : 'stmedia_sections']],
+        [['text' => "🔙 بازگشت", 'callback_data' => $section === 'start' ? 'featcat_bot' : self::rxStartMediaGroupCallback($section)]],
     ];
     return self::rxStartMediaShow($from_id, $text, $rows, $editInPlace);
 }
@@ -301,14 +351,8 @@ final class StartMediaAdmin
         $text .= "• ایموجی پایه: " . htmlspecialchars($storedConfig['text'], ENT_QUOTES, 'UTF-8') . "\n";
     }
     $text .= "\n📥 انواع قابل قبول: استیکر معمولی، ایموجی پرمیوم، ایموجی معمولی، گیف (انیمیشن تلگرام).\n";
-    if ($section === 'start') {
-        $text .= "رسانه قبل از پیام خوش‌آمد /start به‌صورت یک پیام جداگانه ارسال می‌شود.";
-    } elseif ($section === 'wallet') {
-        $text .= "رسانه هنگام ورود به کیف پول از منوی اصلی، قبل از پاسخ بخش به‌صورت پیام جداگانه ارسال می‌شود؛ ورود به شارژ، رسانه را دوباره ارسال نمی‌کند.";
-    } else {
-        $text .= "رسانه هنگام ورود به این بخش از منوی اصلی، قبل از پاسخ بخش به‌صورت پیام جداگانه ارسال می‌شود.";
-    }
-    $backTarget = $section === 'start' ? 'stmedia_menu' : (self::rxStartMediaBannerKey($section) !== null ? self::rxStartMediaCb('stmedia_menu', $section) : 'stmedia_sections');
+    $text .= self::rxStartMediaTriggerNote($section);
+    $backTarget = $section === 'start' ? 'stmedia_menu' : (self::rxStartMediaBannerKey($section) !== null ? self::rxStartMediaCb('stmedia_menu', $section) : self::rxStartMediaGroupCallback($section));
     $rows = [
         [['text' => ($mediaOn ? "✅ ارسال خودکار: روشن" : "❌ ارسال خودکار: خاموش"), 'callback_data' => self::rxStartMediaCb('stmedia_toggle', $section)]],
         [['text' => ($storedConfig === null ? "📤 تنظیم رسانه" : "📤 جایگزینی رسانه"), 'callback_data' => self::rxStartMediaCb('stmedia_set', $section)]],
@@ -353,6 +397,11 @@ final class StartMediaAdmin
     if ($action === 'stmedia_sections') {
         self::rxStartMediaAnswer();
         self::rxStartMediaRenderSections($from_id);
+        return;
+    }
+    if ($action === 'stmedia_pages' || $action === 'stmedia_events') {
+        self::rxStartMediaAnswer();
+        self::rxStartMediaRenderGroup($from_id, $action);
         return;
     }
     if ($action === 'stmedia_pick') {

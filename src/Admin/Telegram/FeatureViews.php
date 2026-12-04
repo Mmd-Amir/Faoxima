@@ -279,6 +279,7 @@ final class FeatureViews
             [['text' => "🎁 گردونه و قرعه‌کشی",          'callback_data' => 'featcat_lottery']],
             [['text' => "⏱ کرون‌ها و زمان‌بندی",          'callback_data' => 'featcat_crons']],
             [['text' => "🌟 ایموجی پرمیوم ({$premiumEmojiCount})", 'callback_data' => 'premium_emoji_settings']],
+            [['text' => "💫 ری اکشن", 'callback_data' => 'rxreact_menu']],
             [['text' => "🛡 آنتی اسپم", 'callback_data' => 'featcat_antispam']],
             [['text' => "🖥 بهینه‌ساز هاست اشتراکی", 'callback_data' => 'run_host_optimizer']],
             [['text' => "🧠 وضعیت Redis", 'callback_data' => 'run_redis_status']],

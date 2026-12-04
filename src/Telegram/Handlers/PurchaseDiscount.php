@@ -33,9 +33,10 @@ final class PurchaseDiscount
     ) {
         switch ($telegramRoute) {
         case 'purchase_discount_prompt':
-            sendmessage($from_id, $textbotlang['users']['Discount']['getcodesell'], $backuser, 'HTML');
+            $rxScreen = sendmessage($from_id, $textbotlang['users']['Discount']['getcodesell'], $backuser, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('getcodesellDiscount', $from_id);
             deletemessage($from_id, $message_id);
+            \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
             break;
         case 'purchase_discount':
             if (!isset($update['message']) && empty($text)) { return; }

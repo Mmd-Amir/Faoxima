@@ -70,6 +70,7 @@ final class Rialit
                         $rxRialitPending = $rxRialitFresh;
                     }
                     $rxRialitView = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitBotPaymentView($rxRialitPending);
+                    \Faoxima\Telegram\Media\EventMedia::finalizingStatus($rxRialitPending);
                     $message_id = sendmessage($from_id, $rxRialitView['text'], $rxRialitView['keyboard'], 'HTML');
                     \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, $rxRialitOrder);
                     return;
@@ -121,12 +122,13 @@ final class Rialit
                 if ($rxRialitStored === null || !\Faoxima\Payments\Gateways\Rialit\PaymentOrders::linkAvailable($rxRialitStored)) {
                     if ($rxRialitStored !== null) {
                         $rxRialitView = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitBotPaymentView($rxRialitStored);
+                        \Faoxima\Telegram\Media\EventMedia::finalizingStatus($rxRialitStored);
                         $message_id = sendmessage($from_id, $rxRialitView['text'], $rxRialitView['keyboard'], 'HTML');
                         \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, $randomString);
                     }
                     return;
                 }
-                $rxRialitUrl = \Faoxima\Payments\Gateways\Rialit\Client::paymentUrl((string) $payment['token']);
+                $rxRialitUrl =\Faoxima\Payments\Gateways\Rialit\Client::paymentUrl((string) $payment['token']);
                 $paymentkeyboard = json_encode([
                     'inline_keyboard' => [
                         [

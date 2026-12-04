@@ -121,6 +121,7 @@ final class RotateSubscription
                     'parse_mode' => "HTML",
                 ]);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

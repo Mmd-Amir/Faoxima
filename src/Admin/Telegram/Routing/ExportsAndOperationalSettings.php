@@ -3,7 +3,7 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $adminExecution, $adminrulecheck, $backadmin, $backuser, $callback_query_id, $connect, $datain, $from_id, $keyboardexportdata, $setting, $setting_panel, $text, $textbotlang, $user.
+ * Handler stage. Inherited by value: $adminExecution, $adminrulecheck, $backadmin, $backuser, $callback_query_id, $connect, $datain, $from_id, $keyboardexportdata, $message_id, $setting, $setting_panel, $text, $textbotlang, $user.
  * Inherited or exported by reference: $adminAction, $adminRouteMatched, $dataget, $filename, $id_invoice, $invoice, $result, $row, $value.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -25,6 +25,7 @@ final class ExportsAndOperationalSettings
         &$id_invoice,
         &$invoice,
         $keyboardexportdata,
+        $message_id,
         &$result,
         &$row,
         $setting,
@@ -67,6 +68,10 @@ final class ExportsAndOperationalSettings
             $adminAction = 11;
         } elseif ($text == "خروجی گرفتن پرداخت ها" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 12;
+        } elseif ((string) $datain === "upanel_settings" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 14;
+        } elseif (preg_match('/^upanel_v-(\d{1,10})$/', (string) $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 15;
         } elseif (preg_match('/rejectremoceserviceadmin-(\w+)/', $datain, $dataget)) {
             $adminAction = 13;
         }
@@ -89,6 +94,7 @@ final class ExportsAndOperationalSettings
             id_invoice: $id_invoice,
             invoice: $invoice,
             keyboardexportdata: $keyboardexportdata ?? null,
+            message_id: $message_id ?? null,
             result: $result,
             row: $row,
             rx_cron_apply: $rx_cron_apply ?? null,

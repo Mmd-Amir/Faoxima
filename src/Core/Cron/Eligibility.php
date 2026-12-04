@@ -30,6 +30,7 @@ final class Eligibility
     private const FEATURE_JOBS = [
         'public_log_drain' => 'روشن بودن «فعال‌سازی گزارش عمومی خرید» در بخش کانال اعتماد پنل وب',
         'queued_renewal' => 'وجود حداقل یک پنل با روش تمدید «رزرو اشتراک» یا رزرو در جریانِ حل‌نشده',
+        'uptime_panel' => 'روشن بودن «آپتایم پنل» در بخش کرون‌ها و زمان‌بندی',
     ];
 
     private const FIXED_SCHEDULES = [
@@ -121,7 +122,26 @@ final class Eligibility
 
         $result['public_log_drain'] = self::publicReportsEnabled($pdo);
         $result['queued_renewal'] = self::reservationsEligible($pdo, $panels);
+        $result['uptime_panel'] = self::cronSwitchEnabled($pdo, 'uptime_panel');
         return $result;
+    }
+
+    private static function cronSwitchEnabled(PDO $pdo, string $key): ?bool
+    {
+        try {
+            $stmt = $pdo->query('SELECT cron_status FROM setting LIMIT 1');
+            if ($stmt === false) {
+                return null;
+            }
+            $raw = $stmt->fetchColumn();
+            if ($raw === false) {
+                return null;
+            }
+            $decoded = json_decode((string) $raw, true);
+            return is_array($decoded) && !empty($decoded[$key]);
+        } catch (Throwable $e) {
+            return null;
+        }
     }
 
     private static function gatewaySettings(PDO $pdo): ?array

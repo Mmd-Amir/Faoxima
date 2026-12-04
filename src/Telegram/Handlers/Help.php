@@ -55,6 +55,7 @@ final class Help
                     }
                 }
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'help_category':
             $helplist = \Faoxima\Core\Database\Db::select("help", "*", "category", $dataget[1], "fetchAll");

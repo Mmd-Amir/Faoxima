@@ -72,6 +72,7 @@ final class PaymentCallbacks
                     'cache_time' => 5,
                 ));
                 \Faoxima\Payments\Gateways\GatewayRuntime::DirectPayment($Payment_report['id_order']);
+                \Faoxima\Telegram\Feedback\Reactions::accepted(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
                 $_uid = $Payment_report['id_user'];
                 $_stmt = $connect->prepare("SELECT * FROM user WHERE id = ? LIMIT 1");
                 $_stmt->bind_param("s", $_uid); $_stmt->execute();
@@ -142,8 +143,12 @@ final class PaymentCallbacks
             }
         }
         if (preg_match('/^sbv(resume|cancel)_(\w+)$/', (string) $datain, $_sbvm) && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_active_payment')) {
+            \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
             if ($_sbvm[1] === 'cancel') {
                 $_sbv_res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_cancel_active($from_id, $_sbvm[2]);
+                if (empty($_sbv_res['ok'])) {
+                    \Faoxima\Telegram\Feedback\Reactions::rejected();
+                }
                 telegram('answerCallbackQuery', [
                     'callback_query_id' => $callback_query_id,
                     'text' => $_sbv_res['message'],

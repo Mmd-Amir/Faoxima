@@ -91,6 +91,7 @@ final class ExternalRenewal
             if (is_array($nameloc) && method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmPanelNationalEnabled') && \Faoxima\Services\Fulfillment\Inventory::nmPanelNationalEnabled($marzban_list_get) && method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmStockExtendProductKeyboard')) {
                 $stockKeyboard = \Faoxima\Services\Fulfillment\StockPresentation::nmStockExtendProductKeyboard($nameloc, $user, $marzban_list_get);
                 if (!$stockKeyboard) {
+                    \Faoxima\Telegram\Feedback\Reactions::rejected();
                     Editmessagetext($from_id, $message_id, "❌ برای این سرویس موجودی انبار قابل تمدید وجود ندارد.", json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['stateus']['backlist'] ?? '🏠 بازگشت به لیست سرویس ها', 'callback_data' => 'backorder']]]], JSON_UNESCAPED_UNICODE), 'HTML');
                     return;
                 }
@@ -286,6 +287,7 @@ final class ExternalRenewal
                     'user_info' => $stockNew['content'],
                     'source_panel_code' => $marzban_list_get['code_panel'],
                 ]);
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $from_id);
                 \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stockNew, $invoiceNew, '✅ تمدید سرویس از انبار شبکه‌ملی با موفقیت انجام شد');
                 sendmessage($from_id, $datatextbot['dyn_errors_stock_extend_success'] ?? "✅ تمدید انباری انجام شد و موجودی انبار یک عدد کم شد.", $keyboard, 'HTML');
                 return;
@@ -393,6 +395,9 @@ final class ExternalRenewal
                 $textextend = \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_success', ['service' => $usernamePanelExtends, 'product' => $prodcut['name_product'], 'price' => $prodcut['price_product']]);
                 $textextend = \Faoxima\Services\Renewal\RenewalText::rxRenewalDecorateSuccess($textextend, $extend, (string) $usernamePanelExtends, (string) ($marzban_list_get['name_panel'] ?? ''));
             }
+            if (!$rxFinalizePending && empty($extend['queued'])) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $from_id, $rxFinalizeRef);
+            }
             sendmessage($from_id, $textextend, $keyboard, 'HTML');
             if ($marzban_list_get['type'] == "Manualsale") {
                 $manualSubLink = is_array($extend) ? \Faoxima\Services\Delivery\ServiceDelivery::rxResolveConnectionLink($marzban_list_get, $extend['subscription_url'] ?? "", $extend['file_ext'] ?? null) : "";
@@ -408,6 +413,7 @@ final class ExternalRenewal
                     'parse_mode' => "HTML"
                 ]);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

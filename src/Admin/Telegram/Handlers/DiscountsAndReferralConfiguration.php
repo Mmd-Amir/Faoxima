@@ -271,6 +271,7 @@ final class DiscountsAndReferralConfiguration
             }
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Balance']['AddBalanceUser'], $keyboardadmin, 'HTML');
             $textadd = "💎 کاربر عزیز مبلغ $balanceusers تومان به موجودی کیف پول تان اضافه گردید.";
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $Payment_report['id_user'], $Payment_report['id_order']);
             sendmessage($Payment_report['id_user'], $textadd, null, 'HTML');
             if (method_exists(\Faoxima\Telegram\Support\Texts::class, 'faoxima_public_purchase_log_event')) {
                 \Faoxima\Telegram\Support\Texts::faoxima_public_purchase_log_event('wallet_deposit', [

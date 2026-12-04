@@ -39,7 +39,37 @@ final class PanelHttp
         return min($timeoutSeconds, max(6, (int) round($timeoutSeconds * 0.4)));
     }
 
+    private static $monitorDeadline = null;
+
+    public static function faoxima_panel_monitor_begin($seconds)
+    {
+        self::$monitorDeadline = microtime(true) + max(1.0, (float) $seconds);
+        return self::$monitorDeadline;
+    }
+
+    public static function faoxima_panel_monitor_end()
+    {
+        self::$monitorDeadline = null;
+    }
+
+    public static function faoxima_panel_monitor_remaining()
+    {
+        return self::$monitorDeadline === null ? null : self::$monitorDeadline - microtime(true);
+    }
+
     public static function faoxima_panel_timeout_info($refresh = false)
+    {
+        $info = self::faoxima_panel_timeout_base($refresh);
+        $remaining = self::faoxima_panel_monitor_remaining();
+        if ($remaining === null) {
+            return $info;
+        }
+        $info['timeout'] = min((int) $info['timeout'], max(1, (int) ceil($remaining)));
+        $info['connect_timeout'] = min((int) $info['connect_timeout'], $info['timeout']);
+        return $info;
+    }
+
+    private static function faoxima_panel_timeout_base($refresh = false)
     {
         static $cached = null;
         $default = 20;

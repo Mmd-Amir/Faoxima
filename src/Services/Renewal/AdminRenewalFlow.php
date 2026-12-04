@@ -540,6 +540,7 @@ final class AdminRenewalFlow
                     $text .= "\n\n" . \Faoxima\Services\Renewal\RenewalText::rxRenewalResultText($before, $after);
                 }
                 try {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $ctx['uid'], $opId, $ctx['bottype'] ?? null);
                     $outcome = self::rxArNotifyClassify(sendmessage($ctx['uid'], $text, null, 'HTML', $ctx['bottype'] ?? null));
                 } catch (Throwable $e) {
                     $outcome = ['kind' => 'ambiguous', 'reason' => 'exception:' . $e->getMessage(), 'retry_after' => 0];

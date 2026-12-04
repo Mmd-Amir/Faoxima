@@ -78,6 +78,9 @@ final class AutoFileQueue
                     error_log('rxAutoFileDelivery invoice=' . $job['id_invoice'] . ' stage=worker category=' . $status);
                     try {
                         $notice = $status === 'unknown' ? 'service_files_pending_retry' : 'service_files_incomplete_contact_support';
+                        if ($status === 'failed') {
+                            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $job['id_user'], $job['id_invoice']);
+                        }
                         sendmessage($job['id_user'], MessageTemplates::get($notice), null, 'HTML');
                     } catch (Throwable $e) {
                         error_log('rxAutoFileDelivery invoice=' . $job['id_invoice'] . ' stage=notice category=' . get_class($e));

@@ -36,6 +36,7 @@ final class PhoneVerification
             \Faoxima\Core\Database\Db::update("user", "verify", "1", "id", $from_id);
         }
         \Faoxima\Telegram\Navigation\Steps::step('home', $from_id, $pdo);
+        \Faoxima\Telegram\Feedback\Reactions::contactAccepted();
         return true;
     }
 }

@@ -437,6 +437,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                     \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], (string) $orderId,
                     $balanceChargedAtomically ? $priceToCharge : 0, $discountCode, 'بازگشت وجه به دلیل خطای انبار'
                 );
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $this->user['id'], $orderId);
                 if ($refund === 'failed') {
                     \Faoxima\Api\Runtime\Logger::critical('Purchase stock refund needs review', ['order_id' => $orderId]);
                     \Faoxima\Api\Runtime\Response::fail(503, 'بازگشت وجه تکمیل نشد؛ لطفاً با شناسه پیگیری با پشتیبانی در ارتباط باشید.', ['operation_id' => (string) $orderId]);
@@ -507,9 +508,11 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                     'is_stock'          => true,
                 ],
             ];
-            \Faoxima\Services\Fulfillment\WalletPurchaseEffects::send(
+            if (\Faoxima\Services\Fulfillment\WalletPurchaseEffects::send(
                 \Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], $orderId, 'delivery', static fn () => true
-            );
+            )) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::SERVICE_DELIVERED, $this->user['id'], $orderId);
+            }
             if (method_exists(\Faoxima\Api\Runtime\MiniApp::class, '__miniapp_emit')) {
                 \Faoxima\Api\Runtime\MiniApp::__miniapp_emit(200, $payload);
             } else {
@@ -582,6 +585,10 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             ]);
             $this->reportToChannel($errorText, $errorReport);
 
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $this->user['id'], $orderId);
+            if ($refund === 'refunded' && $balanceChargedAtomically) {
+                \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $this->user['id'], $orderId);
+            }
             $this->respondWithWalletPurchase($orderId, $managePanel, false);
             return;
         }
@@ -716,7 +723,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                         $this->user['id'],
                         $backgroundImage,
                         false,
-                        $deliveryResult
+                        $deliveryResult,
+                        successMedia: true
                     );
                 }
                 return !empty($deliveryResult['ok']) || $cardSent;
@@ -967,6 +975,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
         $__kbPurchaseRows[] = [['text' => '📚 مشاهده آموزش استفاده ', 'callback_data' => 'helpbtn']];
 
         $keyboard = json_encode(['inline_keyboard' => $__kbPurchaseRows], JSON_UNESCAPED_UNICODE);
+        $caption = \Faoxima\Telegram\Media\EventMedia::leadDelivery($this->user['id'], $orderId, $caption);
 
         try {
             rxSendMediaWithCaption('sendphoto', [

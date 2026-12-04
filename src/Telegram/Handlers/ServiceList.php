@@ -51,6 +51,7 @@ final class ServiceList
         case 'lookup_prompt':
             sendmessage($from_id, $textbotlang['users']['stateus']['SendUsername'], $backuser, 'html');
             \Faoxima\Telegram\Navigation\Steps::step('getusernameinfo', $from_id);
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         case 'lookup_name':
             if (!isset($update['message']) && empty($text)) { return; }
@@ -324,6 +325,7 @@ final class ServiceList
         } else {
             $message = $texts['dyn_errors_service_not_found'] ?? "❌ سرویس مورد نظر پیدا نشد.";
             $keyboard = json_encode(['inline_keyboard' => [[$back], [$backToMain]]]);
+            \Faoxima\Telegram\Feedback\Reactions::rejected();
             Editmessagetext($fromId, $messageId, $message, $keyboard);
             return;
         }
@@ -340,6 +342,7 @@ final class ServiceList
                 sendmessage($fromId, $message, $keyboard, 'html');
             }
         }
+        \Faoxima\Telegram\Feedback\Reactions::accepted();
         return true;
     }
 }

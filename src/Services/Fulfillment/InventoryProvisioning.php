@@ -69,6 +69,7 @@ final class InventoryProvisioning
                 }
             }
         }
+        \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::RENEWAL, $chatId);
         if (method_exists(\Faoxima\Services\Delivery\ServiceDelivery::class, 'sendMessageService')) \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($panel, $configs, $subLink, $dataoutput['username'], null, $caption, $invoice['id_invoice'], $chatId); else sendmessage($chatId, $caption, $keyboard ?? null, 'HTML');
 
         \Faoxima\Services\Fulfillment\StockPresentation::nmStockNotifyExtend($chatId, $userRow, $invoice, $product, $panel, 'panel', $dataoutput['username'] ?? '', $price);
@@ -138,7 +139,7 @@ final class InventoryProvisioning
         return $stock;
         }
 
-    public static function nmStockCompleteBuyFromInventory($runtimePdo, $userId, array $userRow, array $panel, array $product, $invoiceId, $usernameAc = '', $chargeBalance = true, $mode = 'national_buy')
+    public static function nmStockCompleteBuyFromInventory($runtimePdo, $userId, array $userRow, array $panel, array $product, $invoiceId, $usernameAc = '', $chargeBalance = true, $mode = 'national_buy', bool $successMedia = false)
     {
         $stock = \Faoxima\Services\Fulfillment\Inventory::nmStockReserveForProduct($runtimePdo, $panel, $product, $userId, $invoiceId, $mode);
         if (!$stock) return false;
@@ -162,7 +163,7 @@ final class InventoryProvisioning
             try { \Faoxima\Core\Database\Db::update('invoice', 'source_panel_code', $panel['code_panel'] ?? '', 'id_invoice', $invoiceId); } catch (Throwable $e) {}
         } catch (Throwable $e) { error_log('nmStockCompleteBuyFromInventory update failed: ' . $e->getMessage()); }
         $invoice = ['id_user'=>$userId, 'id_invoice'=>$invoiceId, 'username'=>$usernameAc, 'Service_location'=>$panel['name_panel'] ?? '', 'name_product'=>$product['name_product'] ?? '', 'Volume'=>$product['Volume_constraint'] ?? 0, 'Service_time'=>$product['Service_time'] ?? 0];
-        \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $invoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار پشتیبان تحویل شد');
+        \Faoxima\Services\Fulfillment\StockPresentation::nmStockDeliverConfig($stock, $invoice, '✅ وضعیت نت ملی فعال است؛ اشتراک از انبار پشتیبان تحویل شد', $successMedia);
 
         if (method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmStockNotifyExtend')) {
             $notifyMode = (strpos((string)$mode, 'emergency') !== false) ? 'emergency' : 'stock';

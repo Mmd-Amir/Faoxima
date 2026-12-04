@@ -225,6 +225,7 @@ final class CardPaymentConversation
                         elseif ($data['type'] == "video") { sendvideo($from_id, $data['videoid'], $data['text']); }
                     }
                 }
+                \Faoxima\Telegram\Media\EventMedia::cardInstructions($from_id, $orderId);
                 $cartMsgResult = \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'cart', $textcart, $sendresidcart, 'html');
                 \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($cartMsgResult, $orderId);
                 return;
@@ -369,6 +370,7 @@ final class CardPaymentConversation
                     elseif ($data['type'] == "video") { sendvideo($from_id, $data['videoid'], $data['text']); }
                 }
             }
+            \Faoxima\Telegram\Media\EventMedia::cardInstructions($from_id, $orderId);
             $cartMsgResult = \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'cart', $textcart, $sendresidcart, 'html');
             \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($cartMsgResult, $orderId);
             break;

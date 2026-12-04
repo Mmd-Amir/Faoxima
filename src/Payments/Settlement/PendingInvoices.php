@@ -357,6 +357,28 @@ final class PendingInvoices
         }
     }
 
+    public static function renderAfterMedia($chatId, $messageId, $text, $keyboard, $orderId, bool $mediaSent)
+    {
+        if ($mediaSent && (string) $orderId !== '') {
+            $response = sendmessage($chatId, $text, $keyboard, 'HTML');
+            if (is_array($response) && !empty($response['ok']) && !empty($response['result']['message_id'])) {
+                try {
+                    if (self::updatePaymentMessageId($response, $orderId) && (int) $messageId > 0) {
+                        $deleted = deletemessage($chatId, $messageId);
+                        if (\Faoxima\Telegram\Rich\Dispatcher::rx_richUi_deleteWasConfirmed($deleted)) {
+                            \Faoxima\Telegram\Rich\Dispatcher::rx_richUi_noteReplacement($chatId, (int) $messageId, (int) $response['result']['message_id']);
+                        }
+                    }
+                } catch (\Throwable $error) {
+                    error_log('Failed to replace payment status message: ' . $error->getMessage());
+                }
+                return $response;
+            }
+        }
+
+        return Editmessagetext($chatId, $messageId, $text, $keyboard, 'HTML');
+    }
+
     public static function updatePaymentMessageId($response, $orderId)
     {
         if (!is_array($response)) {

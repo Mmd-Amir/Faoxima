@@ -113,6 +113,7 @@ final class TransferService
             $stmt->bind_param("ssssss", $from_id, $nameloc['username'], $value, $type, $dateacc, $price);
             $stmt->execute();
             $stmt->close();
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

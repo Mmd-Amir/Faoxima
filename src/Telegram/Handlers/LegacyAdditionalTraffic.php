@@ -227,6 +227,7 @@ final class LegacyAdditionalTraffic
                     ]
                 ]
             ]);
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::EXTRA_TRAFFIC, $from_id, $order['operation_id']);
             sendmessage($from_id, $textbotlang['users']['extend']['thanks'], $back, 'HTML');
             $volumes = $fxExternalQty ?? $volume / $extrapricevalue;
             $volumes = number_format($volumes, 0);
@@ -246,6 +247,7 @@ final class LegacyAdditionalTraffic
                     'price'   => number_format((float)$volume),
                 ], $setting);
             }
+            \Faoxima\Telegram\Feedback\Reactions::accepted();
             break;
         }
 

@@ -109,6 +109,7 @@ $caption";
             }
             $time = date('Y/m/d H:i:s');
             [$bodytext, $userKb, $toUser] = \Faoxima\Admin\Telegram\Support\CoreFunctionsHelpers::rxAdminTelegramTicketReply($T, $text, $caption, $photo, $video, $photoid ?? null, $videoid ?? null);
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::SUPPORT_REPLY, $ttk['iduser']);
             $sendRes = sendmessage($ttk['iduser'], $toUser, $userKb, 'HTML');
             if (empty($sendRes['ok'])) {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ ارسال پاسخ به کاربر ناموفق بود (ممکن است کاربر ربات را بلاک کرده باشد یا خطای تلگرام رخ داده باشد).\nتیکت همچنان در صف پاسخگویی باقی ماند.", null, 'HTML');

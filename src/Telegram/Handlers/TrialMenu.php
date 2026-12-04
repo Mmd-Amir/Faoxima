@@ -69,6 +69,7 @@ final class TrialMenu
                 if ($rxTestBanner === null) {
                     sendmessage($from_id, $datatextbot['textselectlocation'], $rxTestEntryKeyboard, 'html');
                 }
+                \Faoxima\Telegram\Feedback\Reactions::accepted();
             }
             break;
         }

@@ -40,6 +40,7 @@ final class RechargeCryptoInvoices
             if (method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_active_wallets') && empty(\Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallets())) {
                 $rccNoWalletMsg = "⚠️ در حال حاضر هیچ درگاه پرداخت کریپتویی فعال نیست. لطفاً با پشتیبانی تماس بگیرید.";
                 if ($message_id) {
+                    \Faoxima\Telegram\Feedback\Reactions::rejected();
                     Editmessagetext($from_id, $message_id, $rccNoWalletMsg, null);
                 } else {
                     sendmessage($from_id, $rccNoWalletMsg, null, 'HTML');

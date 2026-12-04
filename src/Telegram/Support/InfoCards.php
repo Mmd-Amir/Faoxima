@@ -146,6 +146,7 @@ final class InfoCards
                 'state' => $state,
                 'reason' => !($mediaDelivery['caption_valid'] ?? true) ? 'caption_unsafe' : ('telegram_' . $state),
                 'message_id' => is_array($result) ? (int) ($result['result']['message_id'] ?? 0) : 0,
+                'media_result' => $result,
             ] + $mediaDelivery;
             @unlink($urlimage);
             return $state === 'confirmed';

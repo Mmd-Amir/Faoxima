@@ -92,7 +92,21 @@ final class WalletRecovery
             return $check->fetchColumn() === 'done';
         }
         WalletPurchaseEffects::send($pdo, $user, $invoice, (string) $row['username'],
-            static fn () => $notify($row, $output)
+            static function () use ($pdo, $user, $invoice, $row, $output, $notify) {
+                if ($row['username'] === 'refund') {
+                    \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::DELIVERY_FAILED, $user, $invoice, $row['bottype'] ?? null);
+                    try {
+                        $amount = $pdo->prepare("SELECT price FROM service_other WHERE id_user = ? AND value = ? AND type = 'wallet_purchase' LIMIT 1");
+                        $amount->execute([$user, $invoice]);
+                        if ((float) $amount->fetchColumn() > 0) {
+                            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::REFUND, $user, $invoice, $row['bottype'] ?? null);
+                        }
+                    } catch (Throwable $error) {
+                        error_log('Wallet recovery refund media ' . $invoice . ': ' . $error->getMessage());
+                    }
+                }
+                return $notify($row, $output);
+            }
         );
         return true;
     }

@@ -138,6 +138,7 @@ final class RenewalList
                 Editmessagetext($from_id, $message_id, $message, $keyboardJson);
             }
         }
+        \Faoxima\Telegram\Feedback\Reactions::accepted();
 
         return true;
     }
@@ -145,6 +146,7 @@ final class RenewalList
     private static function notFound($fromId, $messageId, $datatextbot, array $back, array $backToMain): void
     {
         $text = $datatextbot['dyn_errors_service_not_found'] ?? "❌ سرویس مورد نظر پیدا نشد.";
+        \Faoxima\Telegram\Feedback\Reactions::rejected();
         Editmessagetext($fromId, $messageId, $text, json_encode(['inline_keyboard' => [$back, [$backToMain]]]));
     }
 }
