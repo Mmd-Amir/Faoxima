@@ -373,12 +373,10 @@ final class ReceiptOrders
             }
             $state = (string) $row['state'];
             $isActive = false;
-            if ($state === 'matched' || $state === 'review') {
+            if (self::isUnderReview($state, $status)) {
                 $isActive = true;
             } elseif ($status === 'Unpaid') {
                 $isActive = $now < (int) $row['expires_at'];
-            } elseif (in_array($status, ['pending', 'waiting', 'processing', 'reconciling'], true)) {
-                $isActive = true;
             }
             if (!$isActive) {
                 continue;
@@ -390,6 +388,14 @@ final class ReceiptOrders
             return $row;
         }
         return null;
+    }
+
+    public static function isUnderReview(string $state, string $status): bool
+    {
+        if (!in_array($state, ['open', 'matched', 'review'], true) || in_array($status, ['paid', 'reject', 'expire', 'cancelled'], true)) {
+            return false;
+        }
+        return $state !== 'open' || in_array($status, ['pending', 'waiting', 'processing', 'reconciling'], true);
     }
 
     public static function pendingSummary(array $active): array

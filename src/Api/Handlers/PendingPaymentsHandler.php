@@ -35,6 +35,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                              AND payment_Status = 'cancelled' AND tonpay_remote_status = 'pending'))
                     AND (Payment_Method <> 'rialit' OR COALESCE(rialit_abandoned_at, 0) = 0)
                     AND (Payment_Method <> 'tetraminator' OR COALESCE(tetraminator_abandoned_at, 0) = 0)
+                    AND NOT (payment_Status = 'expire' AND Payment_Method IN ('cart to cart','carttocart_pv'))
                      AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','cart to cart','carttocart_pv','iranpay2','tonpay','rialit','tetraminator','cubepay','blupal','variza','abangateway','atlaspay')
                     AND (source = 'miniapp'" . $sbvSourceSql . " OR (Payment_Method = 'tonpay' AND tonpay_gateway_mode = 'custom') OR (Payment_Method = 'atlaspay' AND atlaspay_gateway_mode = 'custom') OR Payment_Method = 'rialit' OR Payment_Method = 'tetraminator')
                   ORDER BY id DESC
@@ -223,7 +224,11 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     && strtolower(trim((string) ($r['tetraminator_status'] ?? ''))) !== 'paid';
                 $tetraminatorAwaitingResult = !$tetraminatorLinkAvailable;
             }
-            if ($status !== 'expire' && $expiresAt < $now && $methodLc !== 'rialit' && $methodLc !== 'tetraminator') {
+            if (isset($sbvMap[(string) $r['id_order']]) && in_array($methodLc, \Faoxima\Payments\Receipts\Cancellation::cardPaymentMethods(), true)) {
+                if ($expiresAt <= $now && !\Faoxima\Payments\Receipts\ReceiptOrders::isUnderReview((string) ($sbvMap[(string) $r['id_order']]['state'] ?? ''), $status)) {
+                    continue;
+                }
+            } elseif ($status !== 'expire' && $expiresAt < $now && $methodLc !== 'rialit' && $methodLc !== 'tetraminator') {
                 continue;
             }
 
