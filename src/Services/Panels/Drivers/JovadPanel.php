@@ -207,9 +207,7 @@ final class JovadPanel
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
         }
-        if (function_exists('faoxima_apply_curl_proxy')) {
-            faoxima_apply_curl_proxy($ch, 'panel');
-        }
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         if ($body !== null) {
             curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
         }
@@ -2640,6 +2638,7 @@ final class JovadPanel
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36');
+    \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
     $body = curl_exec($ch);
     $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $effectiveUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
@@ -2928,6 +2927,7 @@ final class JovadPanel
             }
             return strlen($header);
         });
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         $success = curl_exec($ch);
         $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $dispositionName = self::jovadpanelFilenameFromDisposition($dispositionHeader);

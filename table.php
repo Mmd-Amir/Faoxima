@@ -4257,6 +4257,12 @@ try {
 }
 
 try {
+    \Faoxima\Services\Panels\Proxy\ProxyProfileStore::ensureTables($pdo);
+} catch (Throwable $e) {
+    error_log('[table.php panel_proxy] ' . $e->getMessage());
+}
+
+try {
     $pdo->exec("UPDATE user SET step = 'home' WHERE step IN ('getusage_coefficient','getnamenode','getipnodeset')");
     if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
         \Faoxima\Core\Database\SelectCache::clearSelectCache('user');

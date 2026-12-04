@@ -277,7 +277,7 @@ final class Marzban
 
     $output = self::marzbanSendAuthorized($marzban_list_get['code_panel'], $Check_token['access_token'], function ($token) use ($url, $header_value) {
         $ch = curl_init();
-        if (function_exists('faoxima_apply_curl_proxy')) faoxima_apply_curl_proxy($ch, 'panel');
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_HTTPGET, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -324,7 +324,7 @@ final class Marzban
 
     $output = self::marzbanSendAuthorized($marzban_list_get['code_panel'], $Check_token['access_token'] ?? null, function ($token) use ($url, $header_value) {
         $ch = curl_init();
-        if (function_exists('faoxima_apply_curl_proxy')) faoxima_apply_curl_proxy($ch, 'panel');
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_HTTPGET, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -545,7 +545,7 @@ final class Marzban
 
     $output = self::marzbanSendAuthorized($marzban_list_get['code_panel'], $Check_token['access_token'] ?? null, function ($token) use ($url, $header_value) {
         $ch = curl_init();
-        if (function_exists('faoxima_apply_curl_proxy')) faoxima_apply_curl_proxy($ch, 'panel');
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_HTTPGET, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -627,7 +627,7 @@ final class Marzban
     $url =  $marzban_list_get['url_panel'].'/api/hosts';
     $result = self::marzbanSendAuthorized($marzban_list_get['code_panel'], $Check_token['access_token'] ?? null, function ($token) use ($url) {
         $ch = curl_init();
-        if (function_exists('faoxima_apply_curl_proxy')) faoxima_apply_curl_proxy($ch, 'panel');
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');

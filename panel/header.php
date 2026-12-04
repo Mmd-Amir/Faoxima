@@ -523,6 +523,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                     <li><a href="miscsettings.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('sliders', 'svg-icon'); ?></span><span>تنظیمات متفرقه</span></a></li>
                     <li><a href="trust_channel.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('shield', 'svg-icon'); ?></span><span>تنظیم کانال اعتماد</span></a></li>
                     <li><a href="banner.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('image', 'svg-icon'); ?></span><span>تنظیم بنر</span></a></li>
+                    <li><a href="panel_proxy.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('server', 'svg-icon'); ?></span><span>تنظیمات پروکسی</span></a></li>
                 </ul>
             </div>
         </div>

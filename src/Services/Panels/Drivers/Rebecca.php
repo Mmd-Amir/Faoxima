@@ -671,6 +671,7 @@ final class Rebecca
         CURLOPT_CONNECTTIMEOUT => (int) $timeoutInfo['connect_timeout'],
         CURLOPT_SSL_VERIFYPEER => true,
     ]);
+    \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, $url);
     $success = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $error = curl_error($ch);

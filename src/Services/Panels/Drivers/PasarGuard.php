@@ -542,9 +542,7 @@ final class PasarGuard
         if (defined('CURLOPT_REDIR_PROTOCOLS') && defined('CURLPROTO_HTTP') && defined('CURLPROTO_HTTPS')) {
             @curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         }
-        if (function_exists('faoxima_apply_curl_proxy')) {
-            faoxima_apply_curl_proxy($ch, 'panel');
-        }
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $url);
         $startedAt = microtime(true);
         $body = curl_exec($ch);
         $durationMs = (int) round((microtime(true) - $startedAt) * 1000);

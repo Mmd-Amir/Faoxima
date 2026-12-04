@@ -93,9 +93,7 @@ class CurlRequest {
             curl_setopt($ch, $tlsOption, $tlsValue);
         }
 
-        if (function_exists('faoxima_apply_curl_proxy')) {
-            faoxima_apply_curl_proxy($ch, 'panel');
-        }
+        \Faoxima\Services\Panels\Proxy\PanelProxyRoute::apply($ch, (string) $this->url);
 
         $finalHeaders = $this->prepareHeaders();
         if (!empty($finalHeaders)) {
