@@ -165,9 +165,7 @@ final class Card
                     $replacements = ['{price}' => $valueprice, '{card_number}' => $card_number, '{name_card}' => $PaySettingname];
                     $textcart = strtr($datatextbot['text_cart'], $replacements);
                 }
-                if ($_sbv_bot !== null) {
-                    $textcart .= $_sbv_bot['block'];
-                }
+                $textcart = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_text($textcart, $_sbv_bot);
                 $invoice = "{$user['Processing_value_tow']}|{$user['Processing_value_one']}";
                 $dateacc = date('Y/m/d H:i:s');
                 $payment_Status = "Unpaid";
@@ -284,7 +282,9 @@ final class Card
                     if ($setting['statuscopycart'] == "1" && isset($_cmode) && $_cmode == 'direct' && !empty($_card2['cardnumber'])) {
                         $_kb_rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ["text" => $_card2['cardnumber']], '_rxck' => 'card_num_2']];
                     }
-                    $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_receipt_label, 'callback_data' => "sendresidcart-" . $randomString], 'pay_sendreceipt', $_prcpt_s)];
+                    if ($_sbv_bot === null || $_sbv_bot['receipt_enabled']) {
+                        $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_receipt_label, 'callback_data' => "sendresidcart-" . $randomString], 'pay_sendreceipt', $_prcpt_s)];
+                    }
                     $_sbv_cancel_row = ($_sbv_bot !== null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_cancel_row')) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_cancel_row((string) $randomString) : null;
                     if ($_sbv_cancel_row !== null) {
                         $_kb_rows[] = $_sbv_cancel_row;
@@ -301,8 +301,10 @@ final class Card
                 }
                 $gethelp = \Faoxima\Core\Database\Db::select("PaySetting", "ValuePay", "NamePay", "helpcart", "select")['ValuePay'];
                 if ($gethelp != 2) {
-                    $data = json_decode($gethelp, true);
-                    \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxSendPaymentGuide($from_id, $data, true);
+                    $data = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_guide(json_decode($gethelp, true), $_sbv_bot);
+                    if ($data !== null) {
+                        \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxSendPaymentGuide($from_id, $data, true);
+                    }
                 }
                 \Faoxima\Telegram\Media\EventMedia::cardInstructions($from_id, $randomString);
                 $message_id = \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'cart', $textcart, $sendresidcart, "html");

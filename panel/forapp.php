@@ -185,6 +185,7 @@ unset($adminWebPage);
                         $fxOcanCredit = $fxOcanDecide && $fxOisWallet && $fxOrderView['received_rial'] !== null;
                         $fxOcanCancel = $fxOexpired && (int) ($fxOcsp['deposit_id'] ?? 0) === 0 && in_array($fxOpayStatus, ['Unpaid', 'waiting', 'expire'], true);
                         $fxOphoto = (string) ($fxOrep['card_photo_file_id'] ?? '') !== '';
+                        $fxOphotoLabel = (int) ($fxOrep['report_message_id'] ?? 0) > 0 || trim((string) ($fxOrep['private_receipt_targets'] ?? '')) !== '' ? 'تصویر رسید ارسال‌شده' : 'تصویر کارت بانکی کاربر';
                         $fxOdepositLink = $fxOdep !== null ? '<a class="text-link" href="forapp.php?tab=deposits&deposit=' . (int) $fxOdep['id'] . '" style="direction:ltr;">#' . (int) $fxOdep['id'] . '</a>' : '—';
                         ?>
                         <div class="forapp-detail-grid">
@@ -225,8 +226,8 @@ unset($adminWebPage);
 
                         <?php if ($fxOphoto): ?>
                             <div class="forapp-detail-section">
-                                <h3 class="forapp-detail-section__title"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('receipt', 'svg-icon svg-sm'); ?> تصویر رسید ارسال‌شده</h3>
-                                <a href="forapp.php?media=<?php echo urlencode((string) ($fxOrep['id_order'] ?? '')); ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('eye', 'svg-icon svg-sm'); ?> مشاهده تصویر رسید</a>
+                                <h3 class="forapp-detail-section__title"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('receipt', 'svg-icon svg-sm'); ?> <?php echo $fxOphotoLabel; ?></h3>
+                                <a href="forapp.php?media=<?php echo urlencode((string) ($fxOrep['id_order'] ?? '')); ?>" target="_blank" rel="noopener" class="btn btn-outline btn-sm"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('eye', 'svg-icon svg-sm'); ?> مشاهده تصویر</a>
                             </div>
                         <?php endif; ?>
 

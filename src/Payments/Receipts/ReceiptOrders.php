@@ -198,6 +198,7 @@ final class ReceiptOrders
             return ['ok' => false, 'reason' => 'exhausted'];
         }
         $lifetime = \Faoxima\Payments\Receipts\Settings::lifetimeMinutes($runtimePdo) * 60;
+        $receiptDelay = \Faoxima\Payments\Receipts\Settings::receiptDelayMinutes($runtimePdo) * 60;
         $fee = (int) $alloc['fee'];
         $row = [
             'id_order' => $orderId,
@@ -208,9 +209,9 @@ final class ReceiptOrders
             'payable_toman' => $principal + $fee,
             'payable_rial' => (int) $alloc['payable_rial'],
             'lifetime_sec' => $lifetime,
-            'receipt_delay_sec' => RX_SBV_RECEIPT_DELAY,
+            'receipt_delay_sec' => $receiptDelay,
             'created_at' => $now,
-            'receipt_after' => $now + RX_SBV_RECEIPT_DELAY,
+            'receipt_after' => $now + $receiptDelay,
             'expires_at' => $now + $lifetime,
             'state' => 'open',
             'updated_at' => $now,
@@ -476,7 +477,8 @@ final class ReceiptOrders
         $expires = (int) $csp['expires_at'];
         $state = (string) $csp['state'];
         $live = in_array($state, ['open', 'matched'], true);
-        $receiptOpen = $state === 'open' && $now >= $receiptAfter && $now < $expires;
+        $receiptEnabled = \Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo);
+        $receiptOpen = $receiptEnabled && $state === 'open' && $now >= $receiptAfter && $now < $expires;
         if ($state === 'matched' || $state === 'review') {
             $verifyStatus = 'detected';
         } elseif (in_array($state, ['approved', 'credited'], true)) {
@@ -499,6 +501,7 @@ final class ReceiptOrders
             'server_now' => $now,
             'remaining_sec' => max(0, $expires - $now),
             'receipt_wait_sec' => max(0, $receiptAfter - $now),
+            'receipt_enabled' => $receiptEnabled,
             'receipt_available' => $receiptOpen,
             'state' => $state,
             'verify_status' => $verifyStatus,
@@ -543,6 +546,11 @@ final class ReceiptOrders
         );
     }
 
+    public static function receiptSubmissionDisabled($runtimePdo, string $orderId): bool
+    {
+        return self::isVerifyOrder($runtimePdo, $orderId) && !\Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo);
+    }
+
     public static function receiptGate($runtimePdo, string $orderId): array
     {
         $csp = self::get($runtimePdo, $orderId);
@@ -562,6 +570,9 @@ final class ReceiptOrders
         }
         if ($now >= (int) $csp['expires_at']) {
             return ['ok' => false, 'verify' => true, 'code' => 'expired', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_expired')];
+        }
+        if (!\Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo)) {
+            return ['ok' => false, 'verify' => true, 'code' => 'receipt_disabled', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_disabled')];
         }
         if ($now < (int) $csp['receipt_after']) {
             $wait = (int) $csp['receipt_after'] - $now;

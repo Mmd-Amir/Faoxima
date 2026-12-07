@@ -57,6 +57,30 @@ final class ReceiptRuntime
         return \Faoxima\Payments\Receipts\Settings::setLifetimeMinutes($pdo, $minutes);
     }
 
+    public static function rx_sbv_receipt_enabled(): bool
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::receiptEnabled($pdo);
+    }
+
+    public static function rx_sbv_set_receipt_enabled(bool $enabled): bool
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::setReceiptEnabled($pdo, $enabled);
+    }
+
+    public static function rx_sbv_receipt_delay_minutes(): int
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::receiptDelayMinutes($pdo);
+    }
+
+    public static function rx_sbv_set_receipt_delay_minutes(int $minutes): bool
+    {
+        global $pdo;
+        return \Faoxima\Payments\Receipts\Settings::setReceiptDelayMinutes($pdo, $minutes);
+    }
+
     public static function rx_sbv_suggestion_range_toman(): int
     {
         global $pdo;
@@ -196,6 +220,9 @@ final class ReceiptRuntime
     public static function rx_sbv_payment_block(array $view): string
     {
         $template = self::rx_sbv_plain_breakdown(\Faoxima\Telegram\Support\MessageTemplates::template('payment_forapp_auto_verification'));
+        if (empty($view['receipt_enabled'])) {
+            $template = self::rx_sbv_without_receipt_lines($template);
+        }
         $values = [
             'principal' => self::rx_sbv_money($view['principal_toman']),
             'fee' => self::rx_sbv_money($view['fee_toman']),
@@ -248,9 +275,59 @@ final class ReceiptRuntime
             'valueprice' => self::rx_sbv_money($view['payable_toman']),
             'price_copy' => (string) $view['payable_rial'],
             'block' => self::rx_sbv_payment_block($view),
+            'receipt_enabled' => !empty($view['receipt_enabled']),
             'receipt_label' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_btn_send_receipt', ['receipt_after' => $view['receipt_after_clock']]),
             'copy_label' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_btn_copy_amount'),
         ];
+    }
+
+    public static function rx_sbv_without_receipt_lines(string $text): string
+    {
+        $mention = '~(?<!\p{L})(?:رسید(?:ها|ی|تان|ت)?|فیش(?:ها|ی)?)(?!\p{L})|پرداخت کردم|\{receipt_after\}~u';
+        $lines = preg_split('~\R~u', $text);
+        if (!is_array($lines)) {
+            return $text;
+        }
+        $kept = [];
+        foreach ($lines as $line) {
+            if (preg_match($mention, $line) !== 1) {
+                $kept[] = $line;
+                continue;
+            }
+            preg_match_all('~</?[a-zA-Z][^>]*>~', $line, $tags);
+            $markup = implode('', $tags[0]);
+            if ($markup !== '') {
+                $kept[] = $markup;
+            }
+        }
+        $result = implode("\n", $kept);
+        do {
+            $result = (string) preg_replace('~<([a-zA-Z][\w-]*)\b[^>]*>\s*</\1>~', '', $result, -1, $removed);
+        } while ($removed > 0);
+        return $result;
+    }
+
+    public static function rx_sbv_bot_card_text(string $cardText, ?array $botView): string
+    {
+        if ($botView === null) {
+            return $cardText;
+        }
+        if (empty($botView['receipt_enabled'])) {
+            $cardText = self::rx_sbv_without_receipt_lines($cardText);
+        }
+        return $cardText . $botView['block'];
+    }
+
+    public static function rx_sbv_bot_card_guide($guide, ?array $botView)
+    {
+        if ($botView === null || !empty($botView['receipt_enabled']) || !is_array($guide)) {
+            return $guide;
+        }
+        $guide['text'] = self::rx_sbv_without_receipt_lines((string) ($guide['text'] ?? ''));
+        if (($guide['type'] ?? '') === 'text' && trim($guide['text']) === '') {
+            return null;
+        }
+        return $guide;
     }
 
     public static function rx_sbv_cashback(array $report): int
@@ -1053,7 +1130,7 @@ final class ReceiptRuntime
         } else {
             $text = strtr((string) ($texts['text_cart'] ?? "💳 مبلغ {price} تومان را به کارت {card_number} به نام {name_card} واریز کنید."), ['{price}' => $view['valueprice'], '{card_number}' => $card['cardnumber'], '{name_card}' => $card['namecard']]);
         }
-        $text .= $view['block'];
+        $text = self::rx_sbv_bot_card_text($text, $view);
         $copyAllowed = (string) ($cfg['statuscopycart'] ?? '') === '1';
         $copyRow = [];
         if ($copyAllowed) {
@@ -1064,7 +1141,9 @@ final class ReceiptRuntime
         if ($copyAllowed && is_array($card2) && !empty($card2['cardnumber'])) {
             $rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ['text' => (string) $card2['cardnumber']], '_rxck' => 'card_num_2']];
         }
-        $rows[] = [['text' => $view['receipt_label'], 'callback_data' => 'sendresidcart-' . $orderId]];
+        if ($view['receipt_enabled']) {
+            $rows[] = [['text' => $view['receipt_label'], 'callback_data' => 'sendresidcart-' . $orderId]];
+        }
         $cancelRow = self::rx_sbv_cancel_row($orderId);
         if ($cancelRow !== null) {
             $rows[] = $cancelRow;

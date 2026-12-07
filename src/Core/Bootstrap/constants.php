@@ -103,6 +103,12 @@ if (!defined('RX_SBV_FEE_MAX')) {
 if (!defined('RX_SBV_RECEIPT_DELAY')) {
     define('RX_SBV_RECEIPT_DELAY', 600);
 }
+if (!defined('RX_SBV_RECEIPT_DELAY_MIN_MINUTES')) {
+    define('RX_SBV_RECEIPT_DELAY_MIN_MINUTES', 1);
+}
+if (!defined('RX_SBV_RECEIPT_DELAY_MAX_MINUTES')) {
+    define('RX_SBV_RECEIPT_DELAY_MAX_MINUTES', 30);
+}
 if (!defined('RX_SBV_LIFETIME_MIN_MINUTES')) {
     define('RX_SBV_LIFETIME_MIN_MINUTES', 30);
 }

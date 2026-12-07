@@ -531,13 +531,15 @@ try {
         category TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         Description_os TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         app_title varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-        app_link TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci)
+        app_link TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+        link_buttons TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci)
         ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_unicode_ci");
         $stmt->execute();
     } else {
         \Faoxima\Core\Database\Db::addFieldToTable("help", "category", null, "TEXT");
         \Faoxima\Core\Database\Db::addFieldToTable("help", "app_title", null, "VARCHAR(255)");
         \Faoxima\Core\Database\Db::addFieldToTable("help", "app_link", null, "TEXT");
+        \Faoxima\Core\Database\Db::addFieldToTable("help", "link_buttons", null, "TEXT");
     }
 } catch (Exception $e) {
     error_log('[panels] ' . $e->getMessage());
@@ -2436,6 +2438,8 @@ try {
         ['autoconfirmcart', 'offauto'],
         ['sbv_status', 'off'],
         ['sbv_lifetime_min', '30'],
+        ['sbv_receipt_status', 'on'],
+        ['sbv_receipt_delay_min', '10'],
         ['cashbacknowpayment', '0'],
         ['statusstar', '0'],
         ['statusnowpayment', '0'],

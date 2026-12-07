@@ -1,13 +1,13 @@
-import { home } from './pages/home.js?v=0.0.78';
+import { home } from './pages/home.js?v=0.0.80';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.71';
+import { buy as buyPage } from './pages/buy.js?v=0.0.73';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.71';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.73';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.75';
-import { startVerifyTracker } from './card-verify.js?v=0.0.6';
+import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.77';
+import { startVerifyTracker } from './card-verify.js?v=0.0.8';
 
 
 let _watchModulePromise = null;
@@ -212,7 +212,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.78`);
+    url.searchParams.set('v', `${ver}-0.0.80`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

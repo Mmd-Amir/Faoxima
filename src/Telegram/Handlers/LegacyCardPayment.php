@@ -38,6 +38,11 @@ final class LegacyCardPayment
         switch ($telegramRoute) {
         case 'legacy_card':
             $format_balance = number_format($user['Balance'], 0);
+            if (\Faoxima\Payments\Receipts\ReceiptOrders::receiptSubmissionDisabled($pdo, (string) ($user['Processing_value'] ?? ''))) {
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_gate_disabled'), $keyboard, 'HTML');
+                return;
+            }
             if (!$photo or isset($update['message']['media_group_id'])) {
                 sendmessage($from_id, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_single_photo_only', '❌  فقط مجاز به ارسال یک تصویر هستید'), null, 'HTML');
                 return;

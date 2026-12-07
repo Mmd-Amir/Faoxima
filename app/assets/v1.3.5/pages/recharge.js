@@ -3,7 +3,7 @@ import { call, ApiError } from '../api.js?v=0.0.53';
 import { escapeHtml, fmtPrice, skeletonList, toast, copyToClipboard, wireAmountInput, amountValue, blobToDataUrl, rialCopyValue } from '../utils.js?v=0.0.53';
 import { hapticImpact, hapticNotify, isDesktopPlatform } from '../telegram.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
-import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, wireVerify, showVerifyPending } from '../card-verify.js?v=0.0.6';
+import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending } from '../card-verify.js?v=0.0.8';
 
 function iconForMethod(m) {
     const id = String(m.id || '').toLowerCase();
@@ -677,7 +677,7 @@ function renderCardVerifyStep(d) {
                     ${icon('copy', 'class="ico ico-leading"')}<span>کپی مبلغ به ریال</span>
                 </button>`}
 
-                <div class="card-section mt-md receipt-upload-zone">
+                <div class="card-section mt-md receipt-upload-zone${receiptZoneStateClass(d)}">
                     <p class="section-title">${icon('fileText')} ارسال رسید پرداخت</p>
                     <p class="muted" style="font-size:13px">پس از واریز، عکس رسید را آپلود کنید تا برای ادمین ارسال شود.</p>${isVerifyPayment(d) ? verifyReceiptNoteHtml(d) : ''}
                     <input type="file" id="receipt-file" accept="image/*" style="display:none" />
@@ -711,20 +711,16 @@ function wireCardVerifyStep(view, d) {
 
     let receiptWired = false;
 
-    function checkReveal() {
-        const last4    = $last4Input.value.trim();
-        const hasPhoto = $file.files && $file.files[0];
-        if (/^\d{4}$/.test(last4) && hasPhoto) {
-            $cardDest.classList.remove('hidden');
-            if (!receiptWired) {
-                receiptWired = true;
-                wireCardToCard(view, d, {
-                    card_photo: () => $file.files && $file.files[0],
-                    card_last4: () => $last4Input.value.trim(),
-                });
-            }
+    const checkReveal = cardIdentityStep(view, d, () => {
+        $cardDest.classList.remove('hidden');
+        if (!receiptWired) {
+            receiptWired = true;
+            wireCardToCard(view, d, {
+                card_photo: () => $file.files && $file.files[0],
+                card_last4: () => $last4Input.value.trim(),
+            });
         }
-    }
+    });
 
     if ($drop) $drop.addEventListener('click', () => $file.click());
 
@@ -796,7 +792,7 @@ function renderCardToCard(d) {
                     <span>مبلغ دقیقاً همانطور که نمایش داده شده واریز شود — تأیید خودکار است.</span>
                 </div>` : ''}`}
 
-            <div class="card-section mt-md receipt-upload-zone">
+            <div class="card-section mt-md receipt-upload-zone${receiptZoneStateClass(d)}">
                 <p class="section-title">${icon('fileText')} ارسال رسید پرداخت</p>
                 <p class="muted" style="font-size:13px">پس از واریز، عکس رسید را آپلود کنید تا برای ادمین ارسال شود.</p>${isVerifyPayment(d) ? verifyReceiptNoteHtml(d) : ''}
 

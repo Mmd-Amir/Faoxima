@@ -191,9 +191,7 @@ final class CardPaymentConversation
                     $replacements = ['{price}' => $valueprice, '{card_number}' => $card_number, '{name_card}' => $PaySettingname];
                     $textcart = strtr($datatextbot['text_cart'] ?? "💳 مبلغ {price} تومان ({price}0 ریال) به کارت {card_number} به نام {name_card} واریز کنید.", $replacements);
                 }
-                if ($_sbv_bot !== null) {
-                    $textcart .= $_sbv_bot['block'];
-                }
+                $textcart = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_text($textcart, $_sbv_bot);
                 $_prcpt_s = (isset($_rx_payrcpt_styles) && is_array($_rx_payrcpt_styles)) ? $_rx_payrcpt_styles : [];
                 if ($setting['statuscopycart'] == "1" || $_sbv_bot !== null) {
                     $_kb_rows = [[
@@ -203,7 +201,9 @@ final class CardPaymentConversation
                     if ($setting['statuscopycart'] == "1" && $_cmode == 'direct' && !empty($_card2['cardnumber'])) {
                         $_kb_rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ["text" => $_card2['cardnumber']], '_rxck' => 'card_num_2']];
                     }
-                    $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_bot !== null ? $_sbv_bot['receipt_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_send_receipt'), 'callback_data' => "sendresidcart-{$orderId}"], 'pay_sendreceipt', $_prcpt_s)];
+                    if ($_sbv_bot === null || $_sbv_bot['receipt_enabled']) {
+                        $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_bot !== null ? $_sbv_bot['receipt_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_send_receipt'), 'callback_data' => "sendresidcart-{$orderId}"], 'pay_sendreceipt', $_prcpt_s)];
+                    }
                     $_sbv_cancel_row = ($_sbv_bot !== null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_cancel_row')) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_cancel_row((string) $orderId) : null;
                     if ($_sbv_cancel_row !== null) {
                         $_kb_rows[] = $_sbv_cancel_row;
@@ -218,7 +218,7 @@ final class CardPaymentConversation
                 }
                 $gethelp = \Faoxima\Core\Database\Db::select("PaySetting", "ValuePay", "NamePay", "helpcart", "select")['ValuePay'] ?? null;
                 if ($gethelp && $gethelp != 2) {
-                    $data = json_decode($gethelp, true);
+                    $data = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_guide(json_decode($gethelp, true), $_sbv_bot);
                     if (is_array($data)) {
                         if ($data['type'] == "text") { sendmessage($from_id, $data['text'], null, 'HTML'); }
                         elseif ($data['type'] == "photo") { sendphoto($from_id, $data['photoid'], $data['text']); }
@@ -336,9 +336,7 @@ final class CardPaymentConversation
                 $replacements = ['{price}' => $valueprice, '{card_number}' => $card_number, '{name_card}' => $PaySettingname];
                 $textcart = strtr($datatextbot['text_cart'] ?? "💳 مبلغ {price} تومان ({price}0 ریال) به کارت {card_number} به نام {name_card} واریز کنید.", $replacements);
             }
-            if ($_sbv_bot !== null) {
-                $textcart .= $_sbv_bot['block'];
-            }
+            $textcart = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_text($textcart, $_sbv_bot);
             $_prcpt_s = (isset($_rx_payrcpt_styles) && is_array($_rx_payrcpt_styles)) ? $_rx_payrcpt_styles : [];
             if ($setting['statuscopycart'] == "1" || $_sbv_bot !== null) {
                 $_kb_rows = [[
@@ -348,7 +346,9 @@ final class CardPaymentConversation
                 if ($setting['statuscopycart'] == "1" && $_cmode == 'direct' && !empty($_card2['cardnumber'])) {
                     $_kb_rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ["text" => $_card2['cardnumber']], '_rxck' => 'card_num_2']];
                 }
-                $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_bot !== null ? $_sbv_bot['receipt_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_send_receipt'), 'callback_data' => "sendresidcart-{$orderId}"], 'pay_sendreceipt', $_prcpt_s)];
+                if ($_sbv_bot === null || $_sbv_bot['receipt_enabled']) {
+                    $_kb_rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $_sbv_bot !== null ? $_sbv_bot['receipt_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_send_receipt'), 'callback_data' => "sendresidcart-{$orderId}"], 'pay_sendreceipt', $_prcpt_s)];
+                }
                 $_sbv_cancel_row = ($_sbv_bot !== null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_cancel_row')) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_cancel_row((string) $orderId) : null;
                 if ($_sbv_cancel_row !== null) {
                     $_kb_rows[] = $_sbv_cancel_row;
@@ -363,7 +363,7 @@ final class CardPaymentConversation
             }
             $gethelp = \Faoxima\Core\Database\Db::select("PaySetting", "ValuePay", "NamePay", "helpcart", "select")['ValuePay'] ?? null;
             if ($gethelp && $gethelp != 2) {
-                $data = json_decode($gethelp, true);
+                $data = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_card_guide(json_decode($gethelp, true), $_sbv_bot);
                 if (is_array($data)) {
                     if ($data['type'] == "text") { sendmessage($from_id, $data['text'], null, 'HTML'); }
                     elseif ($data['type'] == "photo") { sendphoto($from_id, $data['photoid'], $data['text']); }

@@ -6,6 +6,7 @@ use Faoxima\Core\Database\Db;
 use Faoxima\Core\Database\SelectCache;
 use Faoxima\Services\Tutorials\TutorialCatalog;
 use Faoxima\Telegram\Navigation\Steps;
+use Faoxima\Telegram\Presentation\TutorialMessage;
 use Faoxima\Telegram\Support\Replies;
 use PDO;
 use Throwable;
@@ -16,13 +17,16 @@ final class TutorialManager
     private const PREFIX = 'tut:';
     private const PAGE_SIZE = 30;
     private const TTL = 86400;
+    private const BUSY_TTL = 60;
+    private const FLOW_MODES = ['create', 'edit', 'button_add', 'button_edit', 'button_remove', 'button_order'];
+    private const BUSY_STAGES = ['publish', 'saving'];
     private const ENTRIES = [
         '📚 افزودن آموزش' => 'add',
         '❌ حذف آموزش' => 'delete',
         '✏️ ویرایش آموزش' => 'edit',
         '📥 دریافت پیش‌فرض‌ها' => 'import',
     ];
-    private const EDIT_FIELDS = ['t' => 'title', 'd' => 'description', 'm' => 'media', 'c' => 'category', 'l' => 'app_title'];
+    private const EDIT_FIELDS = ['t' => 'title', 'd' => 'description', 'm' => 'media', 'c' => 'category'];
     private const RETIRED_STEPS = [
         'getnameforedite', 'help_edit', 'changenamehelp', 'changecategoryhelp', 'changedeshelp', 'changemedia',
         'changeapptitlehelp', 'changeapplinkhelp', 'add_name_help', 'getcatgoryhelp', 'add_dec',
@@ -31,6 +35,7 @@ final class TutorialManager
     private const RETIRED_BUTTONS = ['ویرایش نام آموزش', 'ویرایش توضیحات', 'ویرایش رسانه', 'ویرایش دسته بندی', 'ویرایش لینک برنامه'];
     private const STALE_NOTICE = '⌛ این دکمه یا مرحله دیگر معتبر نیست. دوباره از فهرست انتخاب کنید.';
     private const MISSING_NOTICE = '❌ آموزش انتخاب‌شده پیدا نشد. لطفاً دوباره یک آموزش انتخاب کنید.';
+    private const MISSING_BUTTON_NOTICE = '❌ این دکمه دیگر وجود ندارد. فهرست فعلی را ببینید.';
 
     public static function handleUpdate($from_id, $datain, $text, $update, &$user, bool $authorized): bool
     {
@@ -100,9 +105,9 @@ final class TutorialManager
                     'description' => '',
                     'media' => '',
                     'media_type' => 'text',
-                    'app_title' => null,
-                    'app_link' => null,
-                    'link_done' => false,
+                    'count' => null,
+                    'buttons' => [],
+                    'label' => null,
                 ],
             ];
             self::begin($from_id, $state, $user);
@@ -122,6 +127,14 @@ final class TutorialManager
 
     private static function callback($from_id, string $callback, &$user): void
     {
+        if ($callback === 'tut:n') {
+            self::answer();
+            return;
+        }
+        if ($callback === 'tut:pv') {
+            self::answer('این دکمه در پیش‌نمایش غیرفعال است.');
+            return;
+        }
         if ($callback === 'tut:m') {
             self::leave($from_id, $user);
             self::showMenu($from_id, self::lang('users', 'selectoption', 'یک گزینه را انتخاب کنید'));
@@ -143,14 +156,45 @@ final class TutorialManager
             return;
         }
         if (preg_match('/^tut:f:([tdmcl]):(\d{1,10})$/D', $callback, $match)) {
+            if ($match[1] === 'l') {
+                self::leave($from_id, $user);
+                self::showButtons($from_id, (int) $match[2]);
+                return;
+            }
             self::beginEdit($from_id, self::EDIT_FIELDS[$match[1]], (int) $match[2], $user);
+            return;
+        }
+        if (preg_match('/^tut:(bm|ba|bo):(\d{1,10})$/D', $callback, $match)) {
+            $id = (int) $match[2];
+            if ($match[1] === 'ba') {
+                self::beginButtonAdd($from_id, $id, $user);
+            } elseif ($match[1] === 'bo') {
+                self::beginButtonOrder($from_id, $id, $user);
+            } else {
+                self::leave($from_id, $user);
+                self::showButtons($from_id, $id);
+            }
+            return;
+        }
+        if (preg_match('/^tut:(bs|bl|bu|bb|bd):(\d{1,10}):([a-f0-9]{8})$/D', $callback, $match)) {
+            $id = (int) $match[2];
+            if ($match[1] === 'bs') {
+                self::leave($from_id, $user);
+                self::showButton($from_id, $id, $match[3]);
+                return;
+            }
+            self::beginButtonChange($from_id, $match[1], $id, $match[3], $user);
             return;
         }
         if (preg_match('/^tut:x:([a-f0-9]{8}):(\d{1,10})$/D', $callback, $match)) {
             self::delete($from_id, $match[1], (int) $match[2], $user);
             return;
         }
-        if (preg_match('/^tut:([sbc]):([a-f0-9]{8})$/D', $callback, $match)) {
+        if (preg_match('/^tut:mv:([a-f0-9]{8}):([a-f0-9]{8}):([ud])$/D', $callback, $match)) {
+            self::moveButton($from_id, $match[1], $match[2], $match[3], $user);
+            return;
+        }
+        if (preg_match('/^tut:(s|b|c|ok|pr):([a-f0-9]{8})$/D', $callback, $match)) {
             self::flowButton($from_id, $match[1], $match[2], $user);
             return;
         }
@@ -158,37 +202,64 @@ final class TutorialManager
         self::showEditList($from_id, 1, self::STALE_NOTICE);
     }
 
-    private static function flowButton($from_id, string $action, string $token, &$user): void
+    private static function currentFlow($from_id, string $token, &$user): ?array
     {
         $loaded = self::loadState($from_id);
         $inFlow = is_array($user) && (string) ($user['step'] ?? '') === self::STEP;
-        $isFlow = $loaded !== null && in_array($loaded['state']['mode'], ['create', 'edit'], true);
-        if (!$inFlow || !$isFlow || !hash_equals((string) $loaded['state']['tok'], $token)) {
-            if ($inFlow && $isFlow) {
-                self::answer(self::STALE_NOTICE);
-                return;
-            }
-            self::leave($from_id, $user);
-            self::showEditList($from_id, 1, self::STALE_NOTICE);
+        $isFlow = $loaded !== null && in_array($loaded['state']['mode'], self::FLOW_MODES, true);
+        if ($inFlow && $isFlow && hash_equals((string) $loaded['state']['tok'], $token)) {
+            return $loaded;
+        }
+        if ($inFlow && $isFlow) {
+            self::answer(self::STALE_NOTICE);
+            return null;
+        }
+        self::leave($from_id, $user);
+        self::showEditList($from_id, 1, self::STALE_NOTICE);
+        return null;
+    }
+
+    private static function flowButton($from_id, string $action, string $token, &$user): void
+    {
+        $loaded = self::currentFlow($from_id, $token, $user);
+        if ($loaded === null) {
             return;
         }
         $state = $loaded['state'];
+        $raw = $loaded['raw'];
+        $stage = $state['mode'] . ':' . $state['await'];
         if ($action === 'c') {
             self::cancel($from_id, $state, $user);
             return;
         }
         if ($action === 'b') {
-            self::back($from_id, $state, $loaded['raw'], $user);
+            self::back($from_id, $state, $raw, $user);
             return;
         }
-        if ($state['mode'] !== 'create' || $state['await'] !== 'app_title') {
-            self::answer(self::STALE_NOTICE);
+        if ($action === 's' && $stage === 'create:count') {
+            $state['draft']['count'] = 0;
+            $state['draft']['buttons'] = [];
+            self::proceed($from_id, $state, $raw);
             return;
         }
-        $state['draft']['app_title'] = null;
-        $state['draft']['app_link'] = null;
-        $state['draft']['link_done'] = true;
-        self::proceed($from_id, $state, $loaded['raw'], $user);
+        if ($action === 'pr' && $stage === 'create:confirm') {
+            self::answer();
+            self::showPreview($from_id, $state);
+            return;
+        }
+        if ($action === 'ok' && $stage === 'create:confirm') {
+            self::publish($from_id, $state, $raw, $user);
+            return;
+        }
+        if ($action === 'ok' && $stage === 'button_remove:confirm') {
+            self::removeButton($from_id, $state, $raw, $user);
+            return;
+        }
+        if ($action === 'ok' && $stage === 'button_order:order') {
+            self::saveButtonOrder($from_id, $state, $raw, $user);
+            return;
+        }
+        self::answer(self::STALE_NOTICE);
     }
 
     private static function input($from_id, string $callback, string $label, array $update, &$user): bool
@@ -196,7 +267,7 @@ final class TutorialManager
         $backMenu = self::lang('Admin', 'backmenu', '▶️ بازگشت به منوی قبل');
         if ($label === $backMenu && ($callback === '' || $callback === 'backmenu')) {
             $loaded = self::loadState($from_id);
-            if ($loaded === null || !in_array($loaded['state']['mode'], ['create', 'edit'], true)) {
+            if ($loaded === null || !in_array($loaded['state']['mode'], self::FLOW_MODES, true)) {
                 self::leave($from_id, $user);
                 self::showMenu($from_id, self::STALE_NOTICE);
                 return true;
@@ -216,15 +287,27 @@ final class TutorialManager
         }
 
         $loaded = self::loadState($from_id);
-        if ($loaded === null || !in_array($loaded['state']['mode'], ['create', 'edit'], true)) {
+        if ($loaded === null || !in_array($loaded['state']['mode'], self::FLOW_MODES, true)) {
             self::leave($from_id, $user);
             self::showMenu($from_id, self::STALE_NOTICE);
             return true;
         }
-        if ($loaded['state']['mode'] === 'create') {
-            self::createInput($from_id, $loaded['state'], $loaded['raw'], $message, $user);
+        $state = $loaded['state'];
+        if (in_array($state['await'], self::BUSY_STAGES, true)) {
+            if ((int) $state['ts'] < time() - self::BUSY_TTL) {
+                self::leave($from_id, $user);
+                self::showEditList($from_id, 1, self::STALE_NOTICE);
+            }
+            return true;
+        }
+        if ($state['mode'] === 'create') {
+            self::createInput($from_id, $state, $loaded['raw'], $message, $user);
+        } elseif ($state['mode'] === 'edit') {
+            self::editInput($from_id, $state, $loaded['raw'], $message, $user);
+        } elseif ($state['mode'] === 'button_add' || $state['mode'] === 'button_edit') {
+            self::buttonInput($from_id, $state, $loaded['raw'], $message, $user);
         } else {
-            self::editInput($from_id, $loaded['state'], $loaded['raw'], $message, $user);
+            self::render($from_id, $state, 'برای ادامه از دکمه‌های زیر استفاده کنید.');
         }
         return true;
     }
@@ -232,6 +315,7 @@ final class TutorialManager
     private static function createInput($from_id, array $state, string $raw, array $message, &$user): void
     {
         $value = self::messageText($message);
+        $error = null;
         switch ($state['await']) {
             case 'title':
                 $error = TutorialCatalog::titleError(self::pdo(), $value);
@@ -256,29 +340,43 @@ final class TutorialManager
                     $state['draft']['media_type'] = $media['type'] ?? 'text';
                 }
                 break;
-            case 'app_title':
-                $error = TutorialCatalog::appTitleError($value);
+            case 'count':
+                $error = TutorialCatalog::buttonCountError($value);
                 if ($error === null) {
-                    $state['draft']['app_title'] = $value;
+                    $state['draft']['count'] = (int) $value;
+                    $state['draft']['buttons'] = array_slice($state['draft']['buttons'], 0, (int) $value);
                 }
                 break;
-            case 'app_link':
-                $error = self::linkError($value);
+            case 'label':
+                $error = TutorialCatalog::buttonLabelError($value);
                 if ($error === null) {
-                    $state['draft']['app_link'] = $value;
-                    $state['draft']['link_done'] = true;
+                    $state['draft']['label'] = $value;
                 }
                 break;
+            case 'url':
+                $error = TutorialCatalog::buttonUrlError($value);
+                if ($error === null) {
+                    $state['draft']['buttons'][] = [
+                        'id' => TutorialCatalog::newButtonId(),
+                        'label' => (string) $state['draft']['label'],
+                        'url' => $value,
+                    ];
+                    $state['draft']['label'] = null;
+                }
+                break;
+            case 'confirm':
+                self::showPreview($from_id, $state, 'برای انتشار یا تغییر از دکمه‌های زیر استفاده کنید.');
+                return;
             default:
                 self::leave($from_id, $user);
                 self::showMenu($from_id, self::STALE_NOTICE);
                 return;
         }
         if ($error !== null) {
-            self::prompt($from_id, $state, $error);
+            self::render($from_id, $state, $error);
             return;
         }
-        self::proceed($from_id, $state, $raw, $user);
+        self::proceed($from_id, $state, $raw);
     }
 
     private static function editInput($from_id, array $state, string $raw, array $message, &$user): void
@@ -290,8 +388,6 @@ final class TutorialManager
             return;
         }
         $value = self::messageText($message);
-        $changes = [];
-        $success = '';
         switch ($state['await']) {
             case 'title':
                 $error = TutorialCatalog::titleError(self::pdo(), $value, $id);
@@ -314,29 +410,13 @@ final class TutorialManager
                 $changes = ['Media_os' => $media['id'] ?? '', 'type_Media_os' => $media['type'] ?? 'text'];
                 $success = '✅ رسانهٔ آموزش به‌روزرسانی شد.';
                 break;
-            case 'app_title':
-                $error = TutorialCatalog::appTitleError($value);
-                if ($error !== null) {
-                    break;
-                }
-                $state['draft']['app_title'] = $value;
-                $state['await'] = 'app_link';
-                if (self::advance($from_id, $state, $raw)) {
-                    self::prompt($from_id, $state);
-                }
-                return;
-            case 'app_link':
-                $error = self::linkError($value);
-                $changes = ['app_title' => (string) ($state['draft']['app_title'] ?? ''), 'app_link' => $value];
-                $success = '✅ لینک برنامه با موفقیت بروزرسانی گردید.';
-                break;
             default:
                 self::leave($from_id, $user);
                 self::showEditMenu($from_id, $id, self::STALE_NOTICE);
                 return;
         }
         if ($error !== null) {
-            self::prompt($from_id, $state, $error);
+            self::render($from_id, $state, $error);
             return;
         }
         if (!self::isAdministrator($from_id)) {
@@ -354,12 +434,159 @@ final class TutorialManager
             self::showEditList($from_id, 1, self::MISSING_NOTICE);
             return;
         }
-        self::prompt($from_id, $state, $status === 'duplicate'
+        self::render($from_id, $state, $status === 'duplicate'
             ? TutorialCatalog::duplicateTitleMessage()
             : '❌ ذخیرهٔ تغییرات آموزش ممکن نشد. لطفاً دوباره تلاش کنید.');
     }
 
-    private static function nextStage(array $draft): ?string
+    private static function buttonInput($from_id, array $state, string $raw, array $message, &$user): void
+    {
+        $id = (int) $state['id'];
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::leave($from_id, $user);
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        $adding = $state['mode'] === 'button_add';
+        if (!$adding && self::findButton($tutorial, (string) $state['draft']['button']) === null) {
+            self::leave($from_id, $user);
+            self::showButtons($from_id, $id, self::MISSING_BUTTON_NOTICE);
+            return;
+        }
+        $value = self::messageText($message);
+        if ($state['await'] === 'label') {
+            $error = TutorialCatalog::buttonLabelError($value);
+            if ($error !== null) {
+                self::render($from_id, $state, $error);
+                return;
+            }
+            if ($adding || !empty($state['draft']['both'])) {
+                $state['draft']['label'] = $value;
+                $state['await'] = 'url';
+                if (self::advance($from_id, $state, $raw)) {
+                    self::render($from_id, $state);
+                }
+                return;
+            }
+            self::saveButton($from_id, $state, $raw, ['label' => $value], $user);
+            return;
+        }
+        if ($state['await'] === 'url') {
+            $error = TutorialCatalog::buttonUrlError($value);
+            if ($error !== null) {
+                self::render($from_id, $state, $error);
+                return;
+            }
+            $changes = ['url' => $value];
+            if ($state['draft']['label'] !== null) {
+                $changes['label'] = (string) $state['draft']['label'];
+            }
+            self::saveButton($from_id, $state, $raw, $changes, $user);
+            return;
+        }
+        self::leave($from_id, $user);
+        self::showButtons($from_id, $id, self::STALE_NOTICE);
+    }
+
+    private static function saveButton($from_id, array $state, string $raw, array $changes, &$user): void
+    {
+        $stage = $state['await'];
+        $state['await'] = 'saving';
+        if (!self::advance($from_id, $state, $raw)) {
+            return;
+        }
+        if (!self::isAdministrator($from_id)) {
+            self::deny($from_id, $user);
+            return;
+        }
+        $id = (int) $state['id'];
+        $buttonId = (string) $state['draft']['button'];
+        $adding = $state['mode'] === 'button_add';
+        $status = $adding
+            ? TutorialCatalog::addButton(self::pdo(), $id, ['id' => $buttonId] + $changes)
+            : TutorialCatalog::updateButton(self::pdo(), $id, $buttonId, $changes);
+        if ($status === 'failed') {
+            $state['await'] = $stage;
+            self::saveState($from_id, $state);
+            self::render($from_id, $state, '❌ ذخیرهٔ دکمه ممکن نشد. لطفاً دوباره تلاش کنید.');
+            return;
+        }
+        self::finishButtonChange($from_id, $id, $status, $adding ? '✅ دکمه اضافه شد.' : '✅ دکمه بروزرسانی شد.', $user);
+    }
+
+    private static function removeButton($from_id, array $state, string $raw, &$user): void
+    {
+        $state['await'] = 'saving';
+        if (!self::advance($from_id, $state, $raw)) {
+            return;
+        }
+        if (!self::isAdministrator($from_id)) {
+            self::deny($from_id, $user);
+            return;
+        }
+        $id = (int) $state['id'];
+        $status = TutorialCatalog::removeButton(self::pdo(), $id, (string) $state['draft']['button']);
+        self::finishButtonChange($from_id, $id, $status, '✅ دکمه حذف شد.', $user);
+    }
+
+    private static function saveButtonOrder($from_id, array $state, string $raw, &$user): void
+    {
+        $state['await'] = 'saving';
+        if (!self::advance($from_id, $state, $raw)) {
+            return;
+        }
+        if (!self::isAdministrator($from_id)) {
+            self::deny($from_id, $user);
+            return;
+        }
+        $id = (int) $state['id'];
+        $status = TutorialCatalog::reorderButtons(self::pdo(), $id, $state['draft']['order'], $state['draft']['base']);
+        self::finishButtonChange($from_id, $id, $status, '✅ ترتیب دکمه‌ها ذخیره شد.', $user);
+    }
+
+    private static function finishButtonChange($from_id, int $id, string $status, string $success, &$user): void
+    {
+        self::leave($from_id, $user);
+        if ($status === 'missing') {
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        $notices = [
+            'ok' => $success,
+            'missing_button' => self::MISSING_BUTTON_NOTICE,
+            'full' => '❌ حداکثر ' . TutorialCatalog::MAX_BUTTONS . ' دکمه برای هر آموزش مجاز است.',
+            'changed' => '❌ فهرست دکمه‌ها در این فاصله تغییر کرده است. دوباره مرتب کنید.',
+        ];
+        self::showButtons($from_id, $id, $notices[$status] ?? '❌ ذخیرهٔ تغییرات دکمه‌ها ممکن نشد. لطفاً دوباره تلاش کنید.');
+    }
+
+    private static function moveButton($from_id, string $token, string $buttonId, string $direction, &$user): void
+    {
+        $loaded = self::currentFlow($from_id, $token, $user);
+        if ($loaded === null) {
+            return;
+        }
+        $state = $loaded['state'];
+        if ($state['mode'] !== 'button_order' || $state['await'] !== 'order') {
+            self::answer(self::STALE_NOTICE);
+            return;
+        }
+        $order = array_values($state['draft']['order']);
+        $position = array_search($buttonId, $order, true);
+        $target = $position === false ? false : $position + ($direction === 'u' ? -1 : 1);
+        if ($target === false || !isset($order[$target])) {
+            self::answer('این دکمه در همین جهت جابه‌جا نمی‌شود.');
+            return;
+        }
+        [$order[$position], $order[$target]] = [$order[$target], $order[$position]];
+        $state['draft']['order'] = $order;
+        if (self::advance($from_id, $state, $loaded['raw'])) {
+            self::render($from_id, $state);
+        }
+    }
+
+    private static function nextStage(array $draft): string
     {
         if ($draft['title'] === null) {
             return 'title';
@@ -370,28 +597,35 @@ final class TutorialManager
         if (empty($draft['content'])) {
             return 'content';
         }
-        if (empty($draft['link_done'])) {
-            return $draft['app_title'] === null ? 'app_title' : 'app_link';
+        if ($draft['count'] === null) {
+            return 'count';
         }
-        return null;
+        if (count($draft['buttons']) < (int) $draft['count']) {
+            return $draft['label'] === null ? 'label' : 'url';
+        }
+        return 'confirm';
     }
 
-    private static function proceed($from_id, array $state, string $raw, &$user): void
+    private static function proceed($from_id, array $state, string $raw): void
     {
-        $next = self::nextStage($state['draft']);
-        $state['await'] = $next ?? 'publish';
+        $state['await'] = self::nextStage($state['draft']);
         if (!self::advance($from_id, $state, $raw)) {
             return;
         }
-        if ($next !== null) {
-            self::prompt($from_id, $state);
+        if ($state['await'] === 'confirm') {
+            self::answer();
+            self::showPreview($from_id, $state);
             return;
         }
-        self::publish($from_id, $state, $user);
+        self::render($from_id, $state);
     }
 
-    private static function publish($from_id, array $state, &$user): void
+    private static function publish($from_id, array $state, string $raw, &$user): void
     {
+        $state['await'] = 'publish';
+        if (!self::advance($from_id, $state, $raw)) {
+            return;
+        }
         if (!self::isAdministrator($from_id)) {
             self::deny($from_id, $user);
             return;
@@ -403,44 +637,71 @@ final class TutorialManager
             'type_Media_os' => (string) $draft['media_type'],
             'category' => (string) ($draft['category'] ?? ''),
             'Description_os' => (string) $draft['description'],
-            'app_title' => $draft['app_link'] === null ? null : (string) $draft['app_title'],
-            'app_link' => $draft['app_link'] === null ? null : (string) $draft['app_link'],
+            'buttons' => $draft['buttons'],
         ]);
         if ($result['status'] === 'ok') {
             self::leave($from_id, $user);
-            self::reply(
-                $from_id,
-                self::help('SaveHelp', '✅ آموزش با موفقیت ذخیره شد'),
-                $GLOBALS['keyboardadmin'] ?? null
-            );
+            self::reply($from_id, self::help('SaveHelp', '✅ آموزش با موفقیت ذخیره شد'), $GLOBALS['keyboardadmin'] ?? null);
             return;
         }
         if ($result['status'] === 'duplicate') {
             $state['draft']['title'] = null;
             $state['await'] = 'title';
-            $error = TutorialCatalog::duplicateTitleMessage();
-        } else {
-            $state['draft']['app_link'] = null;
-            $state['draft']['link_done'] = false;
-            $state['await'] = $state['draft']['app_title'] === null ? 'app_title' : 'app_link';
-            $error = '❌ ذخیرهٔ آموزش ممکن نشد. لطفاً دوباره تلاش کنید.';
+            self::saveState($from_id, $state);
+            self::render($from_id, $state, TutorialCatalog::duplicateTitleMessage());
+            return;
         }
+        $state['await'] = 'confirm';
         self::saveState($from_id, $state);
-        self::prompt($from_id, $state, $error);
+        self::answer();
+        self::showPreview($from_id, $state, '❌ ذخیرهٔ آموزش ممکن نشد. لطفاً دوباره تلاش کنید.');
+    }
+
+    private static function showPreview($from_id, array $state, string $notice = ''): void
+    {
+        $draft = $state['draft'];
+        $sent = TutorialMessage::send($from_id, [
+            'Media_os' => (string) $draft['media'],
+            'type_Media_os' => (string) $draft['media_type'],
+            'Description_os' => (string) $draft['description'],
+            'link_buttons' => TutorialCatalog::encodeButtons($draft['buttons']),
+        ], $GLOBALS['textbotlang'], 'tut:pv');
+
+        $summary = 'نام: <b>' . self::escape((string) $draft['title']) . "</b>\n";
+        if ((string) ($draft['category'] ?? '') !== '') {
+            $summary .= 'دسته: ' . self::escape((string) $draft['category']) . "\n";
+        }
+        $summary .= 'دکمه‌های لینک: ' . count($draft['buttons']);
+        $text = $sent
+            ? "👁 پیش‌نمایش بالا همان چیزی است که کاربر می‌بیند.\n\n" . $summary . "\n\nبرای انتشار تأیید کنید."
+            : "❌ ارسال پیش‌نمایش ناموفق بود. متن (تگ‌های HTML)، رسانه و لینک‌ها را بررسی کنید.\n\n" . $summary;
+        if ($notice !== '') {
+            $text = $notice . "\n\n" . $text;
+        }
+        $token = (string) $state['tok'];
+        $rows = [[$sent
+            ? self::button('✅ تأیید و انتشار', 'tut:ok:' . $token)
+            : self::button('🔄 پیش‌نمایش دوباره', 'tut:pr:' . $token)]];
+        $rows[] = self::navigationRow($token);
+        sendmessage($from_id, $text, self::keyboard($rows), 'HTML');
     }
 
     private static function back($from_id, array $state, string $raw, &$user): void
     {
         $await = (string) $state['await'];
-        if ($state['mode'] === 'edit') {
-            if ($await !== 'app_link') {
+        if (in_array($await, self::BUSY_STAGES, true)) {
+            return;
+        }
+        if ($state['mode'] !== 'create') {
+            $twoStep = $state['mode'] === 'button_add' || !empty($state['draft']['both']);
+            if ($await !== 'url' || !$twoStep) {
                 self::cancel($from_id, $state, $user);
                 return;
             }
-            $state['draft']['app_title'] = null;
-            $state['await'] = 'app_title';
+            $state['draft']['label'] = null;
+            $state['await'] = 'label';
             if (self::advance($from_id, $state, $raw)) {
-                self::prompt($from_id, $state);
+                self::render($from_id, $state);
             }
             return;
         }
@@ -455,27 +716,41 @@ final class TutorialManager
                     $state['draft']['title'] = null;
                 }
                 break;
-            case 'app_title':
+            case 'count':
                 $state['draft']['content'] = false;
+                $state['draft']['count'] = null;
                 break;
-            case 'app_link':
-                $state['draft']['app_title'] = null;
+            case 'url':
+                $state['draft']['label'] = null;
+                break;
+            case 'label':
+            case 'confirm':
+                $previous = array_pop($state['draft']['buttons']);
+                if ($previous === null) {
+                    $state['draft']['count'] = null;
+                } else {
+                    $state['draft']['label'] = (string) $previous['label'];
+                }
                 break;
             default:
                 self::cancel($from_id, $state, $user);
                 return;
         }
-        self::proceed($from_id, $state, $raw, $user);
+        self::proceed($from_id, $state, $raw);
     }
 
     private static function cancel($from_id, array $state, &$user): void
     {
         self::leave($from_id, $user);
+        if ($state['mode'] === 'create') {
+            self::showMenu($from_id, '❌ عملیات لغو شد و آموزشی ثبت نشد.');
+            return;
+        }
         if ($state['mode'] === 'edit') {
             self::showEditMenu($from_id, (int) $state['id'], '❌ ویرایش لغو شد و تغییری ذخیره نشد.');
             return;
         }
-        self::showMenu($from_id, '❌ عملیات لغو شد و آموزشی ثبت نشد.');
+        self::showButtons($from_id, (int) $state['id'], '❌ عملیات لغو شد و تغییری ذخیره نشد.');
     }
 
     private static function beginEdit($from_id, string $field, int $id, &$user): void
@@ -485,7 +760,67 @@ final class TutorialManager
             self::showEditList($from_id, 1, self::MISSING_NOTICE);
             return;
         }
-        $state = ['mode' => 'edit', 'id' => $id, 'await' => $field, 'draft' => ['app_title' => null]];
+        $state = ['mode' => 'edit', 'id' => $id, 'await' => $field, 'draft' => []];
+        self::begin($from_id, $state, $user);
+    }
+
+    private static function beginButtonAdd($from_id, int $id, &$user): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::leave($from_id, $user);
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        if (count(TutorialCatalog::buttons($tutorial)) >= TutorialCatalog::MAX_BUTTONS) {
+            self::finishButtonChange($from_id, $id, 'full', '', $user);
+            return;
+        }
+        $state = [
+            'mode' => 'button_add',
+            'id' => $id,
+            'await' => 'label',
+            'draft' => ['button' => TutorialCatalog::newButtonId(), 'label' => null],
+        ];
+        self::begin($from_id, $state, $user);
+    }
+
+    private static function beginButtonChange($from_id, string $action, int $id, string $buttonId, &$user): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::leave($from_id, $user);
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        if (self::findButton($tutorial, $buttonId) === null) {
+            self::finishButtonChange($from_id, $id, 'missing_button', '', $user);
+            return;
+        }
+        $state = [
+            'mode' => $action === 'bd' ? 'button_remove' : 'button_edit',
+            'id' => $id,
+            'await' => $action === 'bd' ? 'confirm' : ($action === 'bu' ? 'url' : 'label'),
+            'draft' => ['button' => $buttonId, 'label' => null, 'both' => $action === 'bb'],
+        ];
+        self::begin($from_id, $state, $user);
+    }
+
+    private static function beginButtonOrder($from_id, int $id, &$user): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::leave($from_id, $user);
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        $ids = array_column(TutorialCatalog::buttons($tutorial), 'id');
+        if (count($ids) < 2) {
+            self::leave($from_id, $user);
+            self::showButtons($from_id, $id, 'برای تغییر ترتیب حداقل دو دکمه لازم است.');
+            return;
+        }
+        $state = ['mode' => 'button_order', 'id' => $id, 'await' => 'order', 'draft' => ['base' => $ids, 'order' => $ids]];
         self::begin($from_id, $state, $user);
     }
 
@@ -494,50 +829,167 @@ final class TutorialManager
         $state['tok'] = self::token();
         self::saveState($from_id, $state);
         self::setStep($from_id, self::STEP, $user);
-        self::prompt($from_id, $state);
+        self::render($from_id, $state);
     }
 
-    private static function prompt($from_id, array $state, string $error = ''): void
+    private static function render($from_id, array $state, string $error = ''): void
     {
-        $creating = $state['mode'] === 'create';
-        switch ($state['await']) {
-            case 'title':
-                $text = $creating
-                    ? self::help('GetAddNameHelp', 'برای اضافه کردن آموزش یک نام ارسال کنید')
-                    : 'نام جدید آموزش را ارسال کنید';
-                break;
-            case 'category':
-                $text = $creating ? '📌 نام دسته بندی برای آموزش را ارسال نمایید' : 'دسته بندی جدید خود را ارسال کنید';
-                break;
-            case 'content':
-                $text = self::help('GetAddDecHelp', 'توضیحات آموزش را ارسال کنید')
-                    . "\n\nℹ️ آموزش تا پایان همه مراحل برای کاربران نمایش داده نمی‌شود.";
-                break;
-            case 'description':
-                $text = 'توضیحات جدید را ارسال کنید';
-                break;
-            case 'media':
-                $text = 'تصویر، ویدیو یا فایل جدید را ارسال کنید';
-                break;
-            case 'app_title':
-                $text = $creating
-                    ? '📌 در صورت تمایل متن دکمه لینک دانلود برنامه را برای این آموزش ارسال کنید، یا رد شدن را انتخاب کنید.'
-                    : '📌 متن دکمه لینک دانلود برنامه را ارسال کنید';
-                break;
-            default:
-                $text = '📌 لینک دانلود اپ را ارسال نمایید';
-                break;
+        if ($state['mode'] === 'button_remove') {
+            self::renderRemoval($from_id, $state, $error);
+            return;
         }
+        if ($state['mode'] === 'button_order') {
+            self::renderOrder($from_id, $state, $error);
+            return;
+        }
+        if ($state['await'] === 'confirm') {
+            self::showPreview($from_id, $state, $error);
+            return;
+        }
+        $text = self::promptText($state);
         if ($error !== '') {
             $text = $error . "\n\n" . $text;
         }
         $token = (string) $state['tok'];
         $rows = [];
-        if ($creating && $state['await'] === 'app_title') {
-            $rows[] = [self::button('⏭ رد شدن (بدون لینک برنامه)', 'tut:s:' . $token)];
+        if ($state['mode'] === 'create' && $state['await'] === 'count') {
+            $rows[] = [self::button('⏭ بدون دکمه لینک (0)', 'tut:s:' . $token)];
         }
-        $rows[] = [self::button('🔙 مرحله قبل', 'tut:b:' . $token), self::button('❌ انصراف', 'tut:c:' . $token)];
+        $rows[] = self::navigationRow($token);
         self::reply($from_id, $text, self::keyboard($rows));
+    }
+
+    private static function promptText(array $state): string
+    {
+        $mode = $state['mode'];
+        $draft = $state['draft'];
+        switch ($state['await']) {
+            case 'title':
+                return $mode === 'create'
+                    ? self::help('GetAddNameHelp', 'برای اضافه کردن آموزش یک نام ارسال کنید')
+                    : 'نام جدید آموزش را ارسال کنید';
+            case 'category':
+                return $mode === 'create' ? '📌 نام دسته بندی برای آموزش را ارسال نمایید' : 'دسته بندی جدید خود را ارسال کنید';
+            case 'content':
+                return self::help('GetAddDecHelp', 'توضیحات آموزش را ارسال کنید')
+                    . "\n\nℹ️ آموزش تا تأیید نهایی برای کاربران نمایش داده نمی‌شود.";
+            case 'description':
+                return 'توضیحات جدید را ارسال کنید';
+            case 'media':
+                return 'تصویر، ویدیو یا فایل جدید را ارسال کنید';
+            case 'count':
+                return '📌 چند دکمه لینک اضافه شود؟ عددی بین 0 تا ' . TutorialCatalog::MAX_BUTTONS . ' ارسال کنید.';
+        }
+        $isUrl = $state['await'] === 'url';
+        if ($mode === 'create') {
+            $progress = 'دکمه ' . (count($draft['buttons']) + 1) . ' از ' . (int) $draft['count'];
+            return $isUrl
+                ? '📌 ' . $progress . ": لینک را ارسال کنید\nمتن دکمه: " . self::escape((string) $draft['label'])
+                : '📌 ' . $progress . ': متن دکمه را ارسال کنید';
+        }
+        if ($mode === 'button_add') {
+            return $isUrl ? '📌 لینک دکمه جدید را ارسال کنید' : '📌 متن دکمه جدید را ارسال کنید';
+        }
+        return $isUrl ? '📌 لینک جدید دکمه را ارسال کنید' : '📌 متن جدید دکمه را ارسال کنید';
+    }
+
+    private static function renderRemoval($from_id, array $state, string $error): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), (int) $state['id']);
+        $button = $tutorial === null ? null : self::findButton($tutorial, (string) $state['draft']['button']);
+        if ($button === null) {
+            self::reply($from_id, self::MISSING_BUTTON_NOTICE, self::keyboard([[self::button('🔙 لیست دکمه‌ها', 'tut:bm:' . (int) $state['id'])]]));
+            return;
+        }
+        $text = "آیا این دکمه حذف شود؟\n\n<b>" . self::escape(TutorialCatalog::buttonLabel($button)) . "</b>\n" . self::escape($button['url']);
+        $token = (string) $state['tok'];
+        self::reply($from_id, $error === '' ? $text : $error . "\n\n" . $text, self::keyboard([
+            [self::button('✅ بله، حذف شود', 'tut:ok:' . $token)],
+            [self::button('❌ انصراف', 'tut:c:' . $token)],
+        ]));
+    }
+
+    private static function renderOrder($from_id, array $state, string $error): void
+    {
+        $id = (int) $state['id'];
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        $byId = $tutorial === null ? [] : array_column(TutorialCatalog::buttons($tutorial), null, 'id');
+        $order = $state['draft']['order'];
+        if (count($byId) !== count($order) || array_diff($order, array_keys($byId)) !== []) {
+            self::reply($from_id, '❌ فهرست دکمه‌ها تغییر کرده است.', self::keyboard([[self::button('🔙 لیست دکمه‌ها', 'tut:bm:' . $id)]]));
+            return;
+        }
+        $token = (string) $state['tok'];
+        $rows = [];
+        foreach ($order as $position => $buttonId) {
+            $rows[] = [
+                self::button(($position + 1) . '. ' . self::shorten(TutorialCatalog::buttonLabel($byId[$buttonId]), 24), 'tut:n'),
+                self::button('⬆️', 'tut:mv:' . $token . ':' . $buttonId . ':u'),
+                self::button('⬇️', 'tut:mv:' . $token . ':' . $buttonId . ':d'),
+            ];
+        }
+        $rows[] = [self::button('✅ ذخیره ترتیب', 'tut:ok:' . $token), self::button('❌ انصراف', 'tut:c:' . $token)];
+        $text = '↕️ ترتیب دکمه‌ها را تنظیم کنید و سپس ذخیره را بزنید.';
+        self::reply($from_id, $error === '' ? $text : $error . "\n\n" . $text, self::keyboard($rows));
+    }
+
+    private static function showButtons($from_id, int $id, string $notice = ''): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        $buttons = TutorialCatalog::buttons($tutorial);
+        $text = '🔗 <b>دکمه‌های لینک: ' . self::escape(self::label($tutorial)) . "</b>\n"
+            . 'تعداد: ' . count($buttons) . ' از ' . TutorialCatalog::MAX_BUTTONS;
+        $rows = [];
+        foreach ($buttons as $position => $button) {
+            $number = ($position + 1) . '. ';
+            $text .= "\n\n" . $number . self::escape(self::shorten(TutorialCatalog::buttonLabel($button), 60))
+                . "\n" . self::escape(self::shorten($button['url'], 100));
+            $rows[] = [self::button($number . self::shorten(TutorialCatalog::buttonLabel($button), 40), 'tut:bs:' . $id . ':' . $button['id'])];
+        }
+        if (count($buttons) < TutorialCatalog::MAX_BUTTONS) {
+            $rows[] = [self::button('➕ افزودن دکمه', 'tut:ba:' . $id)];
+        }
+        if (count($buttons) > 1) {
+            $rows[] = [self::button('↕️ تغییر ترتیب', 'tut:bo:' . $id)];
+        }
+        $rows[] = [self::button('🔙 بازگشت به آموزش', 'tut:e:' . $id)];
+        self::reply($from_id, $notice === '' ? $text : $notice . "\n\n" . $text, self::keyboard($rows));
+    }
+
+    private static function showButton($from_id, int $id, string $buttonId): void
+    {
+        $tutorial = TutorialCatalog::find(self::pdo(), $id);
+        if ($tutorial === null) {
+            self::showEditList($from_id, 1, self::MISSING_NOTICE);
+            return;
+        }
+        $button = self::findButton($tutorial, $buttonId);
+        if ($button === null) {
+            self::showButtons($from_id, $id, self::MISSING_BUTTON_NOTICE);
+            return;
+        }
+        $target = $id . ':' . $buttonId;
+        $text = '🔗 <b>' . self::escape(TutorialCatalog::buttonLabel($button)) . "</b>\n" . self::escape($button['url']);
+        self::reply($from_id, $text, self::keyboard([
+            [self::button('✏️ ویرایش متن', 'tut:bl:' . $target), self::button('🔗 ویرایش لینک', 'tut:bu:' . $target)],
+            [self::button('✏️ ویرایش متن و لینک', 'tut:bb:' . $target)],
+            [self::button('❌ حذف دکمه', 'tut:bd:' . $target)],
+            [self::button('🔙 لیست دکمه‌ها', 'tut:bm:' . $id)],
+        ]));
+    }
+
+    private static function findButton(array $tutorial, string $buttonId): ?array
+    {
+        foreach (TutorialCatalog::buttons($tutorial) as $button) {
+            if ($button['id'] === $buttonId) {
+                return $button;
+            }
+        }
+        return null;
     }
 
     private static function showEditList($from_id, int $page, string $notice = ''): void
@@ -585,12 +1037,13 @@ final class TutorialManager
             self::showEditList($from_id, 1, self::MISSING_NOTICE);
             return;
         }
-        $text = '📚 <b>' . htmlspecialchars(self::label($tutorial), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+        $text = '📚 <b>' . self::escape(self::label($tutorial)) . "</b>\n"
+            . 'دکمه‌های لینک: ' . count(TutorialCatalog::buttons($tutorial)) . "\n"
             . self::lang('users', 'selectoption', 'یک گزینه را انتخاب کنید');
         $rows = [
             [self::button('ویرایش نام آموزش', 'tut:f:t:' . $id), self::button('ویرایش توضیحات', 'tut:f:d:' . $id)],
             [self::button('ویرایش رسانه', 'tut:f:m:' . $id), self::button('ویرایش دسته بندی', 'tut:f:c:' . $id)],
-            [self::button('ویرایش لینک برنامه', 'tut:f:l:' . $id)],
+            [self::button('🔗 مدیریت دکمه‌های لینک', 'tut:bm:' . $id)],
             [self::button('🔙 لیست آموزش‌ها', 'tut:le:1'), self::button('منوی آموزش', 'tut:m')],
         ];
         self::reply($from_id, $notice === '' ? $text : $notice . "\n\n" . $text, self::keyboard($rows));
@@ -624,7 +1077,7 @@ final class TutorialManager
             return;
         }
         self::leave($from_id, $user);
-        $name =$tutorial === null ? '' : "\n" . htmlspecialchars(self::label($tutorial), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $name = $tutorial === null ? '' : "\n" . self::escape(self::label($tutorial));
         self::showMenu($from_id, self::help('RemoveHelp', '✅ آموزش حذف گردید.') . $name);
     }
 
@@ -700,18 +1153,20 @@ final class TutorialManager
         return null;
     }
 
-    private static function linkError(string $link): ?string
-    {
-        if (filter_var($link, FILTER_VALIDATE_URL)) {
-            return null;
-        }
-        return (string) ($GLOBALS['textbotlang']['Admin']['managepanel']['Invalid-domain'] ?? '❌ آدرس نامعتبر است.');
-    }
-
     private static function label(array $tutorial): string
     {
         $name = trim((string) ($tutorial['name_os'] ?? ''));
         return $name === '' ? 'آموزش #' . (int) $tutorial['id'] : $name;
+    }
+
+    private static function shorten(string $text, int $length): string
+    {
+        return mb_strlen($text, 'UTF-8') <= $length ? $text : mb_substr($text, 0, $length - 1, 'UTF-8') . '…';
+    }
+
+    private static function escape(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     private static function loadState($from_id): ?array
@@ -722,7 +1177,8 @@ final class TutorialManager
         $state = is_array($decoded) ? ($decoded['tutorial'] ?? null) : null;
         if (!is_array($state)
             || !isset($state['tok'], $state['mode'], $state['id'], $state['await'], $state['draft'])
-            || (int) ($state['ts'] ?? 0) < time() - self::TTL) {
+            || (int) ($state['ts'] ?? 0) < time() - self::TTL
+            || ($state['mode'] === 'create' && !isset($state['draft']['buttons']))) {
             return null;
         }
         return ['state' => $state, 'raw' => $raw];
@@ -802,18 +1258,23 @@ final class TutorialManager
         Replies::nm_adminInstantReply($from_id, $text, $keyboard, 'HTML');
     }
 
-    private static function answer(string $alert): void
+    private static function answer(?string $alert = null): void
     {
         $callbackId = $GLOBALS['callback_query_id'] ?? '';
         if (empty($callbackId)) {
             return;
         }
-        telegram('answerCallbackQuery', [
-            'callback_query_id' => $callbackId,
-            'text' => $alert,
-            'show_alert' => true,
-            'cache_time' => 0,
-        ]);
+        $payload = ['callback_query_id' => $callbackId, 'cache_time' => 0];
+        if ($alert !== null) {
+            $payload['text'] = $alert;
+            $payload['show_alert'] = true;
+        }
+        telegram('answerCallbackQuery', $payload);
+    }
+
+    private static function navigationRow(string $token): array
+    {
+        return [self::button('🔙 مرحله قبل', 'tut:b:' . $token), self::button('❌ انصراف', 'tut:c:' . $token)];
     }
 
     private static function button(string $text, string $callback): array

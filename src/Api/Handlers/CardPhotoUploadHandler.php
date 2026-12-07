@@ -142,7 +142,7 @@ final class CardPhotoUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
             'display_mode'  => $dMode ?? 'random',
             'amount'        => (int)($payment['price'] ?? 0),
             'amount_rial'   => (int)($payment['price'] ?? 0) * 10,
-            'message'       => '✅ عکس کارت ثبت شد. حالا مبلغ را واریز کنید و رسید را آپلود نمایید.',
+            'message'       => '✅ عکس کارت ثبت شد. حالا مبلغ را واریز کنید.',
         ]);
     }
 
@@ -150,7 +150,7 @@ final class CardPhotoUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
     {
         $tg = telegram('sendPhoto', [
             'chat_id' => (string) $userId,
-            'caption' => '🪪 عکس کارت ارسال‌شده از مینی‌اپ (ذخیره file_id)',
+            'caption' => '🪪 عکس کارت بانکی شما برای این پرداخت ثبت شد.',
             'parse_mode' => 'HTML',
             'photo' => new CURLFile($localPath, $mime, 'card.jpg'),
             '_rx_curl_timeout' => 30,

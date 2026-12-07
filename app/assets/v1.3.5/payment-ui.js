@@ -3,7 +3,7 @@ import { escapeHtml, copyToClipboard, toast, blobToDataUrl, rialCopyValue } from
 import { hapticImpact, hapticNotify, isDesktopPlatform } from './telegram.js?v=0.0.52';
 import { icon } from './icons.js?v=0.0.52';
 import { getToken } from './state.js';
-import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, wireVerify, showVerifyPending } from './card-verify.js?v=0.0.6';
+import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending } from './card-verify.js?v=0.0.8';
 
 export function iconForMethod(m) {
     const id = String(m.id || '').toLowerCase();
@@ -142,7 +142,7 @@ export function renderCardToCard(d) {
                     <span>مبلغ دقیقاً همانطور که نمایش داده شده واریز شود — تأیید خودکار است.</span>
                 </div>` : ''}`}
 
-            <div class="card-section mt-md receipt-upload-zone">
+            <div class="card-section mt-md receipt-upload-zone${receiptZoneStateClass(d)}">
                 <p class="section-title">${icon('fileText')} ارسال رسید پرداخت</p>
                 <p class="muted" style="font-size:13px">پس از واریز، عکس رسید را آپلود کنید تا برای ادمین ارسال شود.</p>${isVerifyPayment(d) ? verifyReceiptNoteHtml(d) : ''}
 
@@ -731,7 +731,7 @@ function renderCardVerifyStep(d) {
                 ${bankDestinationHtml(formatted || '—', d.name_card, cardNumber)}
                 ${isVerifyPayment(d) ? verifyAmountHtml(d) : `<div class="kv mt-sm"><span class="kv-label">مبلغ دقیق</span><span class="kv-value mono accent" style="font-size:18px;font-weight:700">${fmtNum(amount)} تومان</span></div>
                 <button type="button" class="btn btn-ghost btn-block mt-sm copy-btn-amount" data-copy="${rialCopyValue(d)}">${icon('copy', 'class="ico ico-leading"')}<span>کپی مبلغ به ریال</span></button>`}
-                <div class="card-section mt-md receipt-upload-zone">
+                <div class="card-section mt-md receipt-upload-zone${receiptZoneStateClass(d)}">
                     <p class="section-title">${icon('fileText')} ارسال رسید پرداخت</p>
                     <p class="muted" style="font-size:13px">پس از واریز، عکس رسید را آپلود کنید تا برای ادمین ارسال شود.</p>${isVerifyPayment(d) ? verifyReceiptNoteHtml(d) : ''}
                     <input type="file" id="receipt-file" accept="image/*" style="display:none" />
@@ -760,21 +760,17 @@ function wireCardVerifyStep(view, d, opts) {
     });
     let receiptWired = false;
 
-    function checkReveal() {
-        const last4 = $last4Input.value.trim();
-        const hasPhoto = $file.files && $file.files[0];
-        if (/^\d{4}$/.test(last4) && hasPhoto) {
-            $cardDest.classList.remove('hidden');
-            if (!receiptWired) {
-                receiptWired = true;
-                wireCardToCard(view, d, {
-                    ...opts,
-                    card_photo: () => $file.files && $file.files[0],
-                    card_last4: () => $last4Input.value.trim(),
-                });
-            }
+    const checkReveal = cardIdentityStep(view, d, () => {
+        $cardDest.classList.remove('hidden');
+        if (!receiptWired) {
+            receiptWired = true;
+            wireCardToCard(view, d, {
+                ...opts,
+                card_photo: () => $file.files && $file.files[0],
+                card_last4: () => $last4Input.value.trim(),
+            });
         }
-    }
+    });
 
     if ($drop) $drop.addEventListener('click', () => $file.click());
     $file.addEventListener('change', async () => {

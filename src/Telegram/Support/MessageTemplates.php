@@ -733,6 +733,7 @@ final class MessageTemplates
         $d['payment_forapp_gate_verifying'] = self::def('msg_pay_forapp', 'رسید: واریز در حال تأیید است', "🔎 واریز شما شناسایی شده و در حال تأیید است؛ نیازی به ارسال رسید نیست.");
         $d['payment_forapp_gate_closed'] = self::def('msg_pay_forapp', 'رسید: پرداخت فعال نیست', "❌ این پرداخت دیگر فعال نیست و امکان ارسال رسید برای آن وجود ندارد.");
         $d['payment_forapp_gate_expired'] = self::def('msg_pay_forapp', 'رسید: مهلت پرداخت تمام شده', "⏳ مهلت این پرداخت به پایان رسیده است و امکان ارسال رسید وجود ندارد.");
+        $d['payment_forapp_gate_disabled'] = self::def('msg_pay_forapp', 'رسید: ارسال رسید غیرفعال است', "🤖 ارسال رسید برای این روش پرداخت غیرفعال است؛ واریز شما به‌صورت خودکار بررسی می‌شود.");
         $d['payment_forapp_gate_too_early'] = self::def('msg_pay_forapp', 'رسید: هنوز زمان ارسال نرسیده', "⏳ تأیید خودکار واریز در حال انجام است. ارسال رسید از ساعت {receipt_after} (حدود {minutes} دقیقه دیگر) امکان‌پذیر است.", [
             'receipt_after' => 'ساعت امکان ارسال رسید',
             'minutes' => 'دقیقه‌های باقی‌مانده تا امکان ارسال رسید',

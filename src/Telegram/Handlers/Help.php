@@ -85,69 +85,7 @@ final class Help
             if ($helpdata === null || !\Faoxima\Services\Tutorials\TutorialCatalog::isPublished($helpdata)) {
                 sendmessage($from_id, $textbotlang['users']['help']['unavailable'] ?? '❌ این آموزش دیگر در دسترس نیست. از دکمه زیر فهرست فعلی آموزش‌ها را ببینید.', $backinfoss, 'HTML');
             } else {
-                $helpAppLinkRow = [];
-                if (!empty($helpdata['app_link'])) {
-                    $helpAppLinkRow[] = [
-                        ['text' => $helpdata['app_title'] ?: 'دانلود برنامه', 'url' => $helpdata['app_link']],
-                    ];
-                }
-                if (strlen($helpdata['Media_os']) != 0) {
-                    if ($helpdata['type_Media_os'] == "video") {
-                        $backinfoss = json_encode([
-                            'inline_keyboard' => array_merge($helpAppLinkRow, [
-                                [
-                                    ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "helpbtn", '_rxcolor' => 'navigation:help_back'],
-                                ]
-                            ])
-                        ]);
-                        rxSendMediaWithCaption('sendvideo', [
-                            'chat_id' => $from_id,
-                            'video' => $helpdata['Media_os'],
-                            'caption' => $helpdata['Description_os'],
-                            'reply_markup' => $backinfoss,
-                            'parse_mode' => "HTML"
-                        ]);
-                    } elseif ($helpdata['type_Media_os'] == "document") {
-                        $backinfoss = json_encode([
-                            'inline_keyboard' => array_merge($helpAppLinkRow, [
-                                [
-                                    ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "helpbtn", '_rxcolor' => 'navigation:help_back'],
-                                ]
-                            ])
-                        ]);
-                        rxSendMediaWithCaption('sendDocument', [
-                            'chat_id' => $from_id,
-                            'document' => $helpdata['Media_os'],
-                            'caption' => $helpdata['Description_os'],
-                            'reply_markup' => $backinfoss,
-                            'parse_mode' => "HTML"
-                        ]);
-                    } elseif ($helpdata['type_Media_os'] == "photo") {
-                        $backinfoss = json_encode([
-                            'inline_keyboard' => array_merge($helpAppLinkRow, [
-                                [
-                                    ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "helpbtn", '_rxcolor' => 'navigation:help_back'],
-                                ]
-                            ])
-                        ]);
-                        rxSendMediaWithCaption('sendphoto', [
-                            'chat_id' => $from_id,
-                            'photo' => $helpdata['Media_os'],
-                            'caption' => $helpdata['Description_os'],
-                            'reply_markup' => $backinfoss,
-                            'parse_mode' => "HTML"
-                        ]);
-                    }
-                } else {
-                    $backinfoss = json_encode([
-                        'inline_keyboard' => array_merge($helpAppLinkRow, [
-                            [
-                                ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "helpbtns", '_rxcolor' => 'navigation:help_back'],
-                            ]
-                        ])
-                    ]);
-                    sendmessage($from_id, $helpdata['Description_os'], $backinfoss, 'HTML');
-                }
+                \Faoxima\Telegram\Presentation\TutorialMessage::send($from_id, $helpdata, $textbotlang);
             }
             break;
         }

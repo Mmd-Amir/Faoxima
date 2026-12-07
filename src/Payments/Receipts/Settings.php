@@ -241,7 +241,44 @@ final class Settings
         if ($minutes < RX_SBV_LIFETIME_MIN_MINUTES || $minutes > RX_SBV_LIFETIME_MAX_MINUTES) {
             return false;
         }
+        if (!self::receiptDelayFitsLifetime(self::receiptDelayMinutes($runtimePdo), $minutes)) {
+            return false;
+        }
         return self::settingSet($runtimePdo, 'sbv_lifetime_min', (string) $minutes);
+    }
+
+    public static function receiptEnabled($runtimePdo): bool
+    {
+        return self::settingGet($runtimePdo, 'sbv_receipt_status', 'on') !== 'off';
+    }
+
+    public static function setReceiptEnabled($runtimePdo, bool $enabled): bool
+    {
+        return self::settingSet($runtimePdo, 'sbv_receipt_status', $enabled ? 'on' : 'off');
+    }
+
+    public static function receiptDelayMinutes($runtimePdo): int
+    {
+        $default = intdiv(RX_SBV_RECEIPT_DELAY, 60);
+        $raw = self::settingGet($runtimePdo, 'sbv_receipt_delay_min', (string) $default);
+        $min = ctype_digit((string) $raw) ? (int) $raw : $default;
+        return max(RX_SBV_RECEIPT_DELAY_MIN_MINUTES, min(RX_SBV_RECEIPT_DELAY_MAX_MINUTES, $min));
+    }
+
+    public static function receiptDelayFitsLifetime(int $delayMinutes, int $lifetimeMinutes): bool
+    {
+        return $delayMinutes < $lifetimeMinutes;
+    }
+
+    public static function setReceiptDelayMinutes($runtimePdo, int $minutes): bool
+    {
+        if ($minutes < RX_SBV_RECEIPT_DELAY_MIN_MINUTES || $minutes > RX_SBV_RECEIPT_DELAY_MAX_MINUTES) {
+            return false;
+        }
+        if (!self::receiptDelayFitsLifetime($minutes, self::lifetimeMinutes($runtimePdo))) {
+            return false;
+        }
+        return self::settingSet($runtimePdo, 'sbv_receipt_delay_min', (string) $minutes);
     }
 
     public static function suggestionRangeToman($runtimePdo): int

@@ -3,6 +3,7 @@ import { escapeHtml, copyToClipboard, toast } from './utils.js?v=0.0.53';
 import { hapticImpact, hapticNotify, showConfirm } from './telegram.js?v=0.0.52';
 import { icon } from './icons.js?v=0.0.52';
 import { call, callForm } from './api.js?v=0.0.53';
+import { getToken } from './state.js';
 
 const POLL_MS = 8000;
 const SETTLE_LIMIT_MS = 10 * 60 * 1000;
@@ -94,6 +95,60 @@ export function isVerifyPayment(d) {
     return !!(d && d.verify && typeof d.verify === 'object' && Number(d.verify.payable_rial) > 0);
 }
 
+async function saveCardIdentity(orderId, file, last4) {
+    const apiUrl = (window.__APP_CONFIG__ || {}).apiUrl || '';
+    const fd = new FormData();
+    fd.append('order_id', orderId);
+    fd.append('photo', file);
+    fd.append('card_last4', last4);
+    const res = await fetch(`${apiUrl}/miniapp.php?actions=card_photo`, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + (getToken() || '') },
+        body: fd,
+    });
+    let envelope = null;
+    try { envelope = await res.json(); } catch (_) {}
+    if (!res.ok || !envelope || !envelope.status) {
+        const error = new Error((envelope && envelope.msg) || `ثبت اطلاعات کارت ناموفق بود (${res.status})`);
+        error.status = res.status;
+        throw error;
+    }
+}
+
+export function cardIdentityStep(view, d, reveal) {
+    const $file = view.querySelector('#card-photo-file');
+    const $drop = view.querySelector('#card-photo-drop');
+    const $last4 = view.querySelector('#card-last4-input');
+    let savedKey = '';
+    let saving = false;
+    const check = async () => {
+        const last4 = $last4.value.trim();
+        const file = $file.files && $file.files[0];
+        if (!/^\d{4}$/.test(last4) || !file) return;
+        if (!isVerifyPayment(d)) { reveal(); return; }
+        const key = [last4, file.name, file.size, file.lastModified].join('|');
+        if (key === savedKey) { reveal(); return; }
+        if (saving) return;
+        saving = true;
+        try {
+            await saveCardIdentity(String(d.order_id || ''), file, last4);
+            savedKey = key;
+        } catch (err) {
+            saving = false;
+            if (!$file.isConnected) return;
+            if (err.status === 404) { reveal(); return; }
+            hapticNotify('error');
+            toast(err.message || 'ثبت اطلاعات کارت ناموفق بود', 'error', 5000);
+            $file.value = '';
+            if ($drop) $drop.innerHTML = '<p style="margin:0;font-size:13px;font-weight:600">عکس کارت ثبت نشد. برای تلاش دوباره، آن را دوباره انتخاب کنید.</p>';
+            return;
+        }
+        saving = false;
+        if ($file.isConnected) await check();
+    };
+    return check;
+}
+
 function fmt(n) {
     return Number(n || 0).toLocaleString('en-US');
 }
@@ -119,6 +174,10 @@ export function verifyAmountHtml(d) {
             <p class="sbv-fee-note">شامل ${fmt(v.fee_toman)} تومان کارمزد شناساییِ غیرقابل‌برگشت</p>
             <div class="sbv-bottom"><span data-sbv-status>در انتظار واریز · بررسی خودکار فعال</span>${canCancel ? `<button type="button" class="sbv-cancel-pay" data-order="${escapeHtml(d.order_id || '')}">لغو پرداخت</button>` : ''}</div>
         </section>`;
+}
+
+export function receiptZoneStateClass(d) {
+    return isVerifyPayment(d) && d.verify.receipt_enabled === false ? ' hidden' : '';
 }
 
 export function verifyReceiptNoteHtml(d) {
@@ -293,6 +352,7 @@ function createTracker(view, orderId, opts, ui) {
             const res = await call('payment_status', { params: { order_id: orderId } });
             const obj = res?.obj || {};
             if (obj.verify && Number(obj.verify.expires_at) > 0) deadlineSec = Number(obj.verify.expires_at);
+            if (ui && ui.onPoll) ui.onPoll(obj);
             const ev = evaluateVerifyStatus(obj, flowHint);
             if ((ev.kind === 'waiting' || ev.kind === 'receipt') && deadlineSec > 0 && Math.floor(Date.now() / 1000) > deadlineSec + AFTER_DEADLINE_SEC) {
                 stop();
@@ -393,6 +453,11 @@ export function wireVerify(view, d, opts = {}) {
         successLabel: opts.successLabel,
         expiresAt: Number(v.expires_at),
     }, {
+        onPoll: (obj) => {
+            if (obj.verify && typeof obj.verify.receipt_enabled === 'boolean') {
+                receiptZone?.classList.toggle('hidden', !obj.verify.receipt_enabled);
+            }
+        },
         onWaiting: (kind) => {
             if ($status) {
                 $status.textContent = kind === 'receipt'

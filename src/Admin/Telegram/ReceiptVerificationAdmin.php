@@ -112,7 +112,8 @@ final class ReceiptVerificationAdmin
                 . "🔁 هدر تکرار:\n<code>Idempotency-Key: {{id}}</code>\n\n";
         }
         $text .= "⏳ مهلت هر پرداخت: " . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_lifetime_minutes() . " دقیقه (حداقل " . RX_SBV_LIFETIME_MIN_MINUTES . ")\n"
-            . "📤 ارسال رسید: " . intdiv(RX_SBV_RECEIPT_DELAY, 60) . " دقیقه پس از ایجاد پرداخت\n"
+            . "📤 ارسال رسید: " . (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_enabled() ? "✅ فعال" : "❌ غیرفعال") . "\n"
+            . "⏱ تأخیر ارسال رسید: " . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_delay_minutes() . " دقیقه پس از ایجاد پرداخت\n"
             . "🏷 کارمزد شناسایی: " . RX_SBV_FEE_MIN . " تا " . RX_SBV_FEE_MAX . " تومان (جزو شارژ/سفارش نیست)\n"
             . "🔍 محدوده پیشنهاد پرداخت: ±" . number_format(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_suggestion_range_toman()) . " تومان\n"
             . "🧭 حالت تطبیق واریز: " . (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_mode() === 'auto' ? "🤖 تأیید خودکار در محدوده" : "👁 بررسی ادمین") . "\n"
@@ -131,6 +132,9 @@ final class ReceiptVerificationAdmin
             $rows[] = [['text' => '♻️ ساخت کلید جدید', 'callback_data' => 'sbv_rg']];
         }
         $rows[] = [['text' => '⏳ مهلت پرداخت', 'callback_data' => 'sbv_lf']];
+        $receiptOn = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_enabled();
+        $rows[] = [['text' => '📤 ارسال رسید: ' . ($receiptOn ? '✅ فعال' : '❌ غیرفعال'), 'callback_data' => $receiptOn ? 'sbv_rcpt_off' : 'sbv_rcpt_on']];
+        $rows[] = [['text' => '⏱ تأخیر ارسال رسید', 'callback_data' => 'sbv_rcpt_delay']];
         $rows[] = [['text' => '🎯 محدوده پیشنهادها', 'callback_data' => 'sbv_sgr']];
         $rows[] = [['text' => '📥 واریزهای تطبیق‌نیافته', 'callback_data' => 'sbv_q_0']];
         $rows[] = [['text' => '🔄 بروزرسانی', 'callback_data' => 'sbv_home']];
@@ -1137,13 +1141,46 @@ final class ReceiptVerificationAdmin
                         return true;
                     }
                     $n = self::rx_sbv_digits($msgText);
-                    if (!ctype_digit($n) || !\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_lifetime_minutes((int) $n)) {
+                    if (!ctype_digit($n) || (int) $n < RX_SBV_LIFETIME_MIN_MINUTES || (int) $n > RX_SBV_LIFETIME_MAX_MINUTES) {
                         $say('❌ عدد صحیح بین ' . RX_SBV_LIFETIME_MIN_MINUTES . ' و ' . RX_SBV_LIFETIME_MAX_MINUTES . ' دقیقه وارد کنید.', $cancelKb);
+                        return true;
+                    }
+                    $receiptDelay = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_delay_minutes();
+                    if (!\Faoxima\Payments\Receipts\Settings::receiptDelayFitsLifetime($receiptDelay, (int) $n)) {
+                        $say("❌ مهلت پرداخت باید بیشتر از تأخیر ارسال رسید باشد.\nتأخیر ارسال رسید فعلی " . $receiptDelay . " دقیقه است؛ مهلت را حداقل " . ($receiptDelay + 1) . " دقیقه وارد کنید یا ابتدا تأخیر را کم کنید. مقادیر ذخیره‌شده تغییر نکردند.", $cancelKb);
+                        return true;
+                    }
+                    if (!\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_lifetime_minutes((int) $n)) {
+                        $say('❌ ذخیره تنظیم ناموفق بود. دوباره تلاش کنید.', $cancelKb);
                         return true;
                     }
                     $clearStep();
                     $v = self::rx_sbv_settings_view();
                     $say("✅ مهلت پرداخت‌های جدید ذخیره شد. پرداخت‌های قبلی مهلت ثبت‌شده خود را حفظ می‌کنند.\n\n" . $v['text'], $v['keyboard']);
+                    return true;
+                }
+                if ($step === 'sbv_receipt_delay') {
+                    if (!$isAdmin) {
+                        $clearStep();
+                        return true;
+                    }
+                    $n = self::rx_sbv_digits($msgText);
+                    if (!ctype_digit($n) || (int) $n < RX_SBV_RECEIPT_DELAY_MIN_MINUTES || (int) $n > RX_SBV_RECEIPT_DELAY_MAX_MINUTES) {
+                        $say('❌ عدد صحیح بین ' . RX_SBV_RECEIPT_DELAY_MIN_MINUTES . ' و ' . RX_SBV_RECEIPT_DELAY_MAX_MINUTES . ' دقیقه وارد کنید.', $cancelKb);
+                        return true;
+                    }
+                    $lifetime = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_lifetime_minutes();
+                    if (!\Faoxima\Payments\Receipts\Settings::receiptDelayFitsLifetime((int) $n, $lifetime)) {
+                        $say("❌ تأخیر ارسال رسید باید کمتر از مهلت پرداخت باشد.\nمهلت پرداخت فعلی " . $lifetime . " دقیقه است؛ عددی کمتر از آن وارد کنید یا ابتدا مهلت پرداخت را حداقل " . ((int) $n + 1) . " دقیقه کنید. مقادیر ذخیره‌شده تغییر نکردند.", $cancelKb);
+                        return true;
+                    }
+                    if (!\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_receipt_delay_minutes((int) $n)) {
+                        $say('❌ ذخیره تنظیم ناموفق بود. دوباره تلاش کنید.', $cancelKb);
+                        return true;
+                    }
+                    $clearStep();
+                    $v = self::rx_sbv_settings_view();
+                    $say("✅ تأخیر ارسال رسید برای پرداخت‌های جدید ذخیره شد. پرداخت‌های قبلی زمان ثبت‌شده خود را حفظ می‌کنند.\n\n" . $v['text'], $v['keyboard']);
                     return true;
                 }
                 if ($step === 'sbv_suggestion_range') {
@@ -1356,7 +1393,7 @@ final class ReceiptVerificationAdmin
             }
             return true;
         }
-        if (in_array($datain, ['sbv_home', 'sbv_on', 'sbv_off', 'sbv_rg', 'sbv_rgy', 'sbv_lf', 'sbv_sgr', 'sbv_sgv', 'sbv_sgm_r', 'sbv_sgm_a'], true) && !$isAdmin) {
+        if (in_array($datain, ['sbv_home', 'sbv_on', 'sbv_off', 'sbv_rg', 'sbv_rgy', 'sbv_lf', 'sbv_rcpt_on', 'sbv_rcpt_off', 'sbv_rcpt_delay', 'sbv_sgr', 'sbv_sgv', 'sbv_sgm_r', 'sbv_sgm_a'], true) && !$isAdmin) {
             $answer('این بخش فقط برای مدیر کل در دسترس است.', true);
             return true;
         }
@@ -1403,6 +1440,23 @@ final class ReceiptVerificationAdmin
             $answer();
             $setStep('sbv_life', '');
             $say('⏳ مهلت پرداخت‌های جدید را به دقیقه وارد کنید (حداقل ' . RX_SBV_LIFETIME_MIN_MINUTES . ' و حداکثر ' . RX_SBV_LIFETIME_MAX_MINUTES . ').\nمقدار فعلی: ' . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_lifetime_minutes() . ' دقیقه', $cancelKb);
+            return true;
+        }
+        if ($datain === 'sbv_rcpt_on' || $datain === 'sbv_rcpt_off') {
+            $enable = $datain === 'sbv_rcpt_on';
+            if (!\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_set_receipt_enabled($enable)) {
+                $answer('❌ ذخیره تنظیم ناموفق بود.', true);
+                return true;
+            }
+            $v = self::rx_sbv_settings_view();
+            $v['text'] = ($enable ? "✅ ارسال رسید فعال شد." : "❌ ارسال رسید غیرفعال شد. رسیدهای ارسال‌شده قبلی همچنان بررسی می‌شوند.") . "\n\n" . $v['text'];
+            $show($v);
+            return true;
+        }
+        if ($datain === 'sbv_rcpt_delay') {
+            $answer();
+            $setStep('sbv_receipt_delay', '');
+            $say('⏱ تأخیر ارسال رسید را از زمان ایجاد پرداخت به دقیقه وارد کنید (' . RX_SBV_RECEIPT_DELAY_MIN_MINUTES . ' تا ' . RX_SBV_RECEIPT_DELAY_MAX_MINUTES . " و کمتر از مهلت پرداخت).\nمقدار فعلی: " . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_delay_minutes() . ' دقیقه', $cancelKb);
             return true;
         }
         if ($datain === 'sbv_sgr') {
