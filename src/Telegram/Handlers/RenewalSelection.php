@@ -347,6 +347,11 @@ final class RenewalSelection
             } else {
                 $pricelastextend = number_format($product['price_product']);
             }
+            $autoRenew = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $marzban_list_get, $fxRenewKinds, $product['price_product'], \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($product['price_product'], $user['pricediscount']), $marzban_list_get, $fxRenewKinds), $product['code_product'] === "customvolume" ? null : $product);
+            \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('renew', (string) $nameloc['id_invoice'] . '|' . (string) $product['code_product']), $autoRenew, $marzban_list_get, $fxRenewKinds);
+            if (!empty($autoRenew['applied'])) {
+                $pricelastextend = number_format((float) $autoRenew['final_price']);
+            }
             \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('renew', (string) $nameloc['id_invoice'] . '|' . (string) $product['code_product']), \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($product['price_product'], $user['pricediscount']), $marzban_list_get, $fxRenewKinds), $marzban_list_get, $fxRenewKinds);
             $volumeextend = intval($product['Volume_constraint']) == 0 ? $textbotlang['users']['stateus']['Unlimited'] : $product['Volume_constraint'] . ' گیگ';
             $rxReservationUi = \Faoxima\Services\Renewal\Reservations::rxReservationUiEnabled($marzban_list_get);
@@ -363,7 +368,7 @@ final class RenewalSelection
                     ]
                 ]);
             }
-            $textextend = \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_invoice_preview', ['username' => $nameloc['username'], 'product' => $product['name_product'], 'price' => $pricelastextend, 'days' => $product['Service_time'], 'volume' => $volumeextend, 'note' => $product['note'], 'balance' => \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance'])]) . "\n" . ($rxRenewPreview['text'] !== '' ? "\n" . $rxRenewPreview['text'] . "\n\n" : '') . (empty($rxRenewPreview['blocked']) ? \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_confirm_hint') : '');
+            $textextend = \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_renewal_invoice_preview', ['username' => $nameloc['username'], 'product' => $product['name_product'], 'price' => $pricelastextend, 'days' => $product['Service_time'], 'volume' => $volumeextend, 'note' => $product['note'], 'balance' => \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance'])], $autoRenew) . "\n" . ($rxRenewPreview['text'] !== '' ? "\n" . $rxRenewPreview['text'] . "\n\n" : '') . (empty($rxRenewPreview['blocked']) ? \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_confirm_hint') : '');
             if ($product['code_product'] === 'customvolume') {
                 $textextend .= \Faoxima\Orders\Pricing\CustomDuration::fx_custom_price_text($marzban_list_get, $user['agent'], $product['Volume_constraint'], $product['Service_time'], str_replace(',', '', $pricelastextend));
             }
@@ -415,8 +420,6 @@ final class RenewalSelection
             $__dvt = $__dv['value_type'];
             $__dval = (float)$__dv['value'];
             $__dlabel = $__dv['label'];
-            $rxDiscountAppliedTpl = $datatextbot['dyn_errors_discount_applied'] ?? "🤩 کد تخفیف شما درست بود و تخفیف %s روی فاکتور شما اعمال شد.";
-            sendmessage($from_id, sprintf($rxDiscountAppliedTpl, $__dlabel), $keyboard, 'HTML');
             if ($nameloc['name_product'] == "🛍 حجم دلخواه" || $nameloc['name_product'] == "⚙️ سرویس دلخواه" || \Faoxima\Services\Renewal\Plans::renewalIsCustomCode($userdate['code_product'] ?? '')) {
                 $info_product['code_product'] = "pre";
                 $info_product['name_product'] = $nameloc['name_product'];
@@ -448,6 +451,8 @@ final class RenewalSelection
             if (is_array($info_product) && isset($info_product['price_product'])) {
                 $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxRenewKinds);
             }
+            $autoSubtotal = $info_product['price_product'];
+            $autoProduct = $fxRenewCustom ? null : $info_product;
             if ($__dvt === 'free') {
                 $info_product['price_product'] = 0;
             } elseif ($__dvt === 'amount') {
@@ -468,6 +473,17 @@ final class RenewalSelection
             if ($info_product['price_product'] < 0)
                 $info_product['price_product'] = 0;
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxRenewKinds);
+            $autoRenew = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $marzban_list_get, $fxRenewKinds, $autoSubtotal, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($info_product['price_product'], $user['pricediscount']), $marzban_list_get, $fxRenewKinds), $autoProduct);
+            if (!empty($autoRenew['applied'])) {
+                \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('renew', (string) $nameloc['id_invoice'] . '|' . (string) ($userdate['code_product'] ?? '')), $autoRenew, $marzban_list_get, $fxRenewKinds);
+                \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "", "id", $from_id);
+                $textextend = \Faoxima\Orders\Discounts\ProductDiscount::telegramBeatsCodeNotice($autoRenew) . "\n\n" . \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_renewal_invoice_preview', ['username' => $nameloc['username'], 'product' => $info_product['name_product'], 'price' => number_format((float) $autoRenew['final_price']), 'days' => $info_product['Service_time'], 'volume' => $info_product['Volume_constraint'], 'note' => $info_product['note'] ?? '', 'balance' => \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance'])], $autoRenew) . "\n" . ($rxRenewPreview['text'] !== '' ? "\n" . $rxRenewPreview['text'] . "\n" : '') . (empty($rxRenewPreview['blocked']) ? "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_confirm_hint') : '');
+                sendmessage($from_id, $textextend, empty($rxRenewPreview['blocked']) ? json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['extend']['confirm'], 'callback_data' => "confirmserivce"]]]]) : null, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
+                break;
+            }
+            $rxDiscountAppliedTpl = $datatextbot['dyn_errors_discount_applied'] ?? "🤩 کد تخفیف شما درست بود و تخفیف %s روی فاکتور شما اعمال شد.";
+            sendmessage($from_id, sprintf($rxDiscountAppliedTpl, $__dlabel), $keyboard, 'HTML');
             $rxFmtExtendInfoProductPrice = \Faoxima\Core\Support\Formatting::rxFormatToman($info_product['price_product']);
             $rxFmtExtendUserBalance = \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance']);
             $textextend = \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_invoice_preview_alt', ['username' => $nameloc['username'], 'product' => $info_product['name_product'], 'price' => $rxFmtExtendInfoProductPrice, 'days' => $info_product['Service_time'], 'volume' => $info_product['Volume_constraint'], 'note' => $info_product['note'], 'balance' => $rxFmtExtendUserBalance]) . "\n" . ($rxRenewPreview['text'] !== '' ? "\n" . $rxRenewPreview['text'] . "\n" : '') . (empty($rxRenewPreview['blocked']) ? "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_renewal_confirm_hint') : '');

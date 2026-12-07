@@ -83,7 +83,6 @@ final class PurchaseDiscount
             $__dvt = $__dv['value_type'];
             $__dval = (float)$__dv['value'];
             $__dlabel = $__dv['label'];
-            sendmessage($from_id, sprintf($datatextbot['dyn_errors_discount_applied'] ?? "🤩 کد تخفیف شما درست بود و تخفیف %s روی فاکتور شما اعمال شد.", $__dlabel), null, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('payment', $from_id);
             $parts = explode("_", $user['Processing_value_one']);
             $eextraprice = json_decode($marzban_list_get['pricecustomvolume'], true);
@@ -124,6 +123,8 @@ final class PurchaseDiscount
             if ($parts[0] != "customvolume") {
                 $info_product = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyToProduct($info_product, $marzban_list_get);
             }
+            $autoListProduct = $parts[0] != "customvolume" ? $info_product : null;
+            $autoSubtotal = $info_product['price_product'];
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBuyKinds);
             $info_productmain = $info_product['price_product'];
             if ($__dvt === 'free') {
@@ -142,11 +143,29 @@ final class PurchaseDiscount
             if ($info_product['price_product'] < 0)
                 $info_product['price_product'] = 0;
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBuyKinds);
+            $autoDiscount = ['applied' => false];
+            if (is_numeric($autoSubtotal)) {
+                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($info_product['price_product'], $user['pricediscount']), $marzban_list_get, $fxBuyKinds));
+            }
+            $_rx_nav_s = (isset($_rx_nav_styles) && is_array($_rx_nav_styles)) ? $_rx_nav_styles : [];
+            if (!empty($autoDiscount['applied'])) {
+                \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('buy', (string) $user['Processing_value_one']), $autoDiscount, $marzban_list_get, $fxBuyKinds);
+                \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "none", "id", $from_id);
+                $textin = \Faoxima\Orders\Discounts\ProductDiscount::telegramBeatsCodeNotice($autoDiscount) . "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_discount_invoice_preview', ['username' => $user['Processing_value_tow'], 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price_main' => \Faoxima\Core\Support\Formatting::rxFormatToman($autoDiscount['list_price']), 'price_discounted' => \Faoxima\Core\Support\Formatting::rxFormatToman($autoDiscount['final_price']), 'volume' => $info_product['Volume_constraint'], 'balance' => \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance'])]) . \Faoxima\Orders\Discounts\ProductDiscount::telegramSummary($autoDiscount);
+                $paymentAuto = json_encode([
+                    'inline_keyboard' => [
+                        [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetservice"]],
+                        [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s)]
+                    ]
+                ]);
+                sendmessage($from_id, $textin, $paymentAuto, 'HTML');
+                break;
+            }
+            sendmessage($from_id, sprintf($datatextbot['dyn_errors_discount_applied'] ?? "🤩 کد تخفیف شما درست بود و تخفیف %s روی فاکتور شما اعمال شد.", $__dlabel), null, 'HTML');
             $rxFmtInfoProductmain = \Faoxima\Core\Support\Formatting::rxFormatToman($info_productmain);
             $rxFmtInfoProductPriceDiscounted = \Faoxima\Core\Support\Formatting::rxFormatToman($info_product['price_product']);
             $rxFmtUserBalanceInvoicePreview = \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance']);
             $textin = \Faoxima\Telegram\Support\MessageTemplates::get('service_discount_invoice_preview', ['username' => $user['Processing_value_tow'], 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price_main' => $rxFmtInfoProductmain, 'price_discounted' => $rxFmtInfoProductPriceDiscounted, 'volume' => $info_product['Volume_constraint'], 'balance' => $rxFmtUserBalanceInvoicePreview]);
-            $_rx_nav_s = (isset($_rx_nav_styles) && is_array($_rx_nav_styles)) ? $_rx_nav_styles : [];
             $paymentDiscount = json_encode([
                 'inline_keyboard' => [
                     [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetserviceDiscount"]],

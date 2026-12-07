@@ -61,7 +61,7 @@ if (!empty($nameProduct)) {
     <title>مدیریت محصولات | ربات فاکسیما</title>
     <link rel="stylesheet" href="css/theme.css?v=left94">
     <link rel="stylesheet" href="css/order_modal.css?v=ord1">
-    <link rel="stylesheet" href="css/bulk_price.css?v=bp5">
+    <link rel="stylesheet" href="css/bulk_price.css?v=bp6">
 <script src="js/money-input.js?v=fx1" defer></script>
 <script src="js/theme.js?v=dark62" defer>
 
@@ -136,7 +136,7 @@ if (!empty($nameProduct)) {
                                 <td><label class="fx-check-row"><input type="checkbox" name="ids[]" value="<?php echo $list['id']; ?>"></label></td>
                                 <td data-label="شناسه" data-summary="1"><bdi class="product-id">#<?php echo (int)$list['id']; ?></bdi></td>
                                 <td data-label="نام محصول" data-summary="1"><span class="product-name"><?php echo htmlspecialchars($list['name_product'], ENT_QUOTES, 'UTF-8'); ?></span></td>
-                                <td data-label="قیمت" data-summary="1"><span class="product-price"><bdi><?php echo number_format($list['price_product']); ?></bdi><small class="currency-unit">تومان</small></span></td>
+                                <td data-label="قیمت" data-summary="1"><span class="product-price"><bdi><?php echo number_format($list['price_product']); ?></bdi><small class="currency-unit">تومان</small></span><?php $listDiscount = \Faoxima\Orders\Discounts\ProductDiscount::percentOf($list); if ($listDiscount > 0): ?> <span class="badge badge-warning" title="قیمت نهایی با تخفیف درصدی"><bdi><?php echo $listDiscount; ?>٪</bdi> · <bdi><?php echo number_format(\Faoxima\Orders\Discounts\ProductDiscount::discountedPrice($list['price_product'], $listDiscount)); ?></bdi></span><?php endif; ?></td>
                                 <td data-label="حجم (GB)"><span class="product-spec"><?php echo ((int)$list['Volume_constraint'] === 0) ? 'نامحدود' : (int)$list['Volume_constraint'] . ' GB'; ?></span></td>
                                 <td data-label="زمان (روز)"><span class="product-spec"><?php echo (int)$list['Service_time']; ?> روز</span></td>
                                 <td data-label="لوکیشن">
@@ -413,7 +413,7 @@ function faoximaDeleteProduct(id) {
 <script src="js/bulk-select.js?v=fx2"></script>
 <script src="js/compact-badges.js?v=fx1"></script>
 <script src="js/order_modal.js?v=ord2"></script>
-<script src="js/bulk_price.js?v=bp4"></script>
+<script src="js/bulk_price.js?v=bp5"></script>
 <script>
   var faoximaPanelTypeMap = <?php echo json_encode($panelTypeMap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
   function faoximaToggleAll(master, formId) {

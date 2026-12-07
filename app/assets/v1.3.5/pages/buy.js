@@ -332,7 +332,7 @@ export async function buy(view) {
                 target.innerHTML = `
                     <div class="list mt-sm">
                         ${list.map((p) => `
-                            <button class="plan" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" data-traffic="${escapeHtml(p.traffic_gb)}" data-time="${escapeHtml(p.time_days)}" data-price="${escapeHtml(p.price)}" data-iplimit="${escapeHtml(p.ip_limit || 0)}" data-ipguard="${p.ip_limit_guard_active ? '1' : '0'}" data-symlimit="${p.symbolic_limit_enabled ? '1' : '0'}" data-symlimitusers="${escapeHtml(p.symbolic_limit_users || 0)}" data-hwidlimit="${escapeHtml(p.hwid_limit || 0)}" data-hwidsupported="${p.hwid_limit_supported ? '1' : '0'}" data-fxquote="${escapeHtml(p.fx_quote || '')}">
+                            <button class="plan" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}" data-traffic="${escapeHtml(p.traffic_gb)}" data-time="${escapeHtml(p.time_days)}" data-price="${escapeHtml(p.price)}" data-iplimit="${escapeHtml(p.ip_limit || 0)}" data-ipguard="${p.ip_limit_guard_active ? '1' : '0'}" data-symlimit="${p.symbolic_limit_enabled ? '1' : '0'}" data-symlimitusers="${escapeHtml(p.symbolic_limit_users || 0)}" data-hwidlimit="${escapeHtml(p.hwid_limit || 0)}" data-hwidsupported="${p.hwid_limit_supported ? '1' : '0'}" data-fxquote="${escapeHtml(p.fx_quote || '')}" data-regular="${escapeHtml(p.regular_price || 0)}" data-discount="${escapeHtml(p.discount_percent || 0)}">
                                 <div class="plan-info">
                                     <div class="plan-title">${escapeHtml(p.name)}</div>
                                     <div class="plan-meta">
@@ -342,6 +342,7 @@ export async function buy(view) {
                                     </div>
                                 </div>
                                 <div class="plan-price">
+                                    ${Number(p.discount_percent) > 0 ? `<span class="plan-discount"><span class="plan-discount__pct">${escapeHtml(fmtNumber(p.discount_percent))}٪</span><del class="plan-discount__old">${escapeHtml(fmtNumber(p.regular_price))}</del></span>` : ''}
                                     <span class="amt">${escapeHtml(fmtPrice(p.price))}</span>
                                 </div>
                             </button>
@@ -364,6 +365,8 @@ export async function buy(view) {
                             hwid_limit: Number(btn.dataset.hwidlimit),
                             hwid_limit_supported: btn.dataset.hwidsupported === '1',
                             fx_quote: btn.dataset.fxquote || '',
+                            regular_price: Number(btn.dataset.regular),
+                            discount_percent: Number(btn.dataset.discount),
                             custom: false,
                         };
                         delete draft.customService;
@@ -471,6 +474,8 @@ export async function buy(view) {
                         time_days: quote.days,
                         price: Number(quote.price),
                         fx_quote: quote.fx_quote || '',
+                        regular_price: Number(quote.regular_price || 0),
+                        discount_percent: Number(quote.discount_percent || 0),
                         price_per_gb: quote.price_per_gb,
                         duration_pricing: quote.duration_pricing,
                         custom: true,
@@ -490,6 +495,7 @@ export async function buy(view) {
         const usernameRequired = !!draft.panel?.is_username_required;
         const usernameRandom = !!draft.panel?.is_username_random;
         const showNote = !!draft.panel?.is_note;
+        const autoDiscount = Number(p.discount_percent) > 0 && Number(p.regular_price) > Number(p.price);
 
         host.innerHTML = `
             ${backRow('بازگشت')}
@@ -503,6 +509,8 @@ export async function buy(view) {
                 ${fmtSymbolicLimit(p) ? `<div class="kv"><span class="kv-label">${icon('users')} تعداد کاربر مجاز</span><span class="kv-value">${escapeHtml(fmtSymbolicLimit(p))}</span></div>` : (p.ip_limit_guard_active ? `<div class="kv"><span class="kv-label">${icon('users')} تعداد کاربر مجاز</span><span class="kv-value">${escapeHtml(fmtIpLimit(p.ip_limit))}</span></div>` : '')}
                 ${(p.hwid_limit_supported && Number(p.hwid_limit) > 0) ? `<div class="kv"><span class="kv-label">${icon('mobileDevice')} محدودیت دستگاه</span><span class="kv-value">${escapeHtml(String(p.hwid_limit))} دستگاه</span></div>` : ''}
                 ${p.duration_pricing ? `<div class="kv"><span class="kv-label">تعرفه هر گیگابایت</span><span class="kv-value" id="buy-tariff">${fmtNumber(p.price_per_gb)} تومان/GB</span></div>` : ''}
+                <div class="kv" id="buy-auto-base"${autoDiscount ? '' : ' hidden'}><span class="kv-label">${icon('note')} ${p.custom ? 'مبلغ عادی' : 'قیمت پایه'}</span><span class="kv-value"><del class="buy-price-old">${escapeHtml(fmtPrice(p.regular_price))}</del></span></div>
+                <div class="kv" id="buy-auto-pct"${autoDiscount ? '' : ' hidden'}><span class="kv-label">${icon('gift')} تخفیف ویژه</span><span class="kv-value buy-discount-pct">${escapeHtml(fmtNumber(p.discount_percent))}٪</span></div>
                 <div class="kv"><span class="kv-label">${icon('wallet')} مبلغ قابل پرداخت</span><span class="kv-value gold" id="buy-price">${escapeHtml(fmtPrice(p.price))}</span></div>
             </div>
 
@@ -526,6 +534,7 @@ export async function buy(view) {
             <div class="form-row" id="buy-discount-row">
                 <label for="buy-discount">کد تخفیف (اختیاری)</label>
                 <input id="buy-discount" type="text" autocomplete="off" placeholder="در صورت داشتن کد تخفیف وارد کنید" maxlength="60" />
+                ${autoDiscount ? '<small class="muted" style="display:block;margin-top:4px;font-size:11px">تخفیف ویژه به‌صورت خودکار اعمال شده است؛ کد تخفیف فقط در صورتی استفاده می‌شود که قیمت کمتری بدهد.</small>' : ''}
             </div>
 
             <button class="btn btn-primary btn-block mt-md" id="do-purchase">
@@ -540,6 +549,22 @@ export async function buy(view) {
             <div id="inline-pay-host" class="mt-md"></div>
         `;
         wireBackBtn(host);
+
+        function paintAutoDiscount() {
+            const active = Number(p.discount_percent) > 0 && Number(p.regular_price) > Number(p.price);
+            const baseRow = host.querySelector('#buy-auto-base');
+            const pctRow = host.querySelector('#buy-auto-pct');
+            if (baseRow) {
+                baseRow.hidden = !active;
+                const old = baseRow.querySelector('.buy-price-old');
+                if (old) old.textContent = fmtPrice(p.regular_price);
+            }
+            if (pctRow) {
+                pctRow.hidden = !active;
+                const pct = pctRow.querySelector('.buy-discount-pct');
+                if (pct) pct.textContent = `${fmtNumber(p.discount_percent)}٪`;
+            }
+        }
 
         host.querySelector('#gen-random-username')?.addEventListener('click', () => {
             const $input = host.querySelector('#custom-username');
@@ -578,9 +603,14 @@ export async function buy(view) {
                         country_id: draft.panel.id, traffic_gb: String(draft.customService.traffic_gb),
                         time_days: String(draft.customService.time_days), discount_code: discountCode,
                     } });
+                    const previousDiscount = Number(p.discount_percent) || 0;
                     p.price = Number(quoted.obj.price);
                     p.fx_quote = quoted.obj.fx_quote || '';
+                    p.regular_price = Number(quoted.obj.regular_price || 0);
+                    p.discount_percent = Number(quoted.obj.discount_percent || 0);
                     p.price_per_gb = quoted.obj.price_per_gb;
+                    if (previousDiscount !== p.discount_percent) setBuyDraft(draft);
+                    paintAutoDiscount();
                     p.duration_pricing = quoted.obj.duration_pricing;
                     const shownPrice = host.querySelector('#buy-price');
                     if (shownPrice) shownPrice.textContent = fmtPrice(p.price);
@@ -597,7 +627,8 @@ export async function buy(view) {
                 }
             }
 
-            const ok = await showConfirm(`آیا از خرید «${p.name}» با مبلغ ${fmtPrice(p.price)} مطمئن هستید؟${p.duration_pricing ? `\n${p.traffic_gb} GB · ${p.time_days} روز · ${fmtNumber(p.price_per_gb)} تومان/GB` : ''}`);
+            const autoActive = Number(p.discount_percent) > 0 && Number(p.regular_price) > Number(p.price);
+            const ok = await showConfirm(`آیا از خرید «${p.name}» با مبلغ ${fmtPrice(p.price)}${autoActive ? ` (تخفیف ویژه ${fmtNumber(p.discount_percent)}٪)` : ''} مطمئن هستید؟${p.duration_pricing ? `\n${p.traffic_gb} GB · ${p.time_days} روز · ${fmtNumber(p.price_per_gb)} تومان/GB` : ''}`);
             if (!ok) return;
 
             $btn.disabled = true;
@@ -616,6 +647,7 @@ export async function buy(view) {
                 if (customNote)     body.custom_note     = customNote;
                 if (discountCode)   body.discount_code   = discountCode;
                 if (p.fx_quote)     body.fx_quote        = p.fx_quote;
+                if (!p.custom && Number.isFinite(Number(p.price))) body.quoted_price = String(p.price);
 
                 const confirmationInputs = JSON.stringify([body.country_id, body.service_id, body.custom_service,
                     body.custom_username, body.custom_note, body.discount_code]);
@@ -700,6 +732,8 @@ export async function buy(view) {
                     p.fx_quote = data.obj.fx_quote || '';
                     if (data.obj.price_per_gb != null) p.price_per_gb = data.obj.price_per_gb;
                     if (data.obj.duration_pricing != null) p.duration_pricing = data.obj.duration_pricing;
+                    if (data.obj.regular_price != null) p.regular_price = Number(data.obj.regular_price);
+                    if (data.obj.discount_percent != null) p.discount_percent = Number(data.obj.discount_percent);
                     setBuyDraft(draft);
                     toast(`${msg} مبلغ جدید: ${fmtPrice(p.price)}`, 'warn', 7000);
                     renderConfirmStep(host);

@@ -1279,7 +1279,9 @@ try {
         ip_limit varchar(20) NOT NULL DEFAULT '0',
         hwid_limit varchar(20) NOT NULL DEFAULT '0',
         symbolic_limit_enabled varchar(20) NOT NULL DEFAULT '0',
-        symbolic_limit_users varchar(20) NOT NULL DEFAULT '0')
+        symbolic_limit_users varchar(20) NOT NULL DEFAULT '0',
+        discount_percent TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        discount_updated_at INT UNSIGNED NOT NULL DEFAULT 0)
         ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_unicode_ci");
         if (!$result) {
             error_log("[table.php] table product: " . mysqli_error($connect));
@@ -1300,6 +1302,8 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("product", "hwid_limit", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_enabled", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_users", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "discount_percent", null, "TINYINT UNSIGNED NOT NULL DEFAULT 0");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "discount_updated_at", null, "INT UNSIGNED NOT NULL DEFAULT 0");
         $__prodLocCol = $connect->query("SHOW FULL COLUMNS FROM product LIKE 'Location'");
         $__prodLocRow = $__prodLocCol ? $__prodLocCol->fetch_assoc() : null;
         if ($__prodLocRow && strpos((string)($__prodLocRow['Type'] ?? ''), '500') === false) {
@@ -1649,6 +1653,17 @@ try {
 از طریق دکمه زیر وارد کانال شده و عضو شوید
 پس از عضویت دکمه بررسی عضویت را کلیک کنید";
     $text_invoice = "📇 پیش فاکتور شما:
+👤 نام کاربری:  {username}
+🔐 نام سرویس: {name_product}
+📆 مدت اعتبار: {Service_time} روز
+💶 قیمت:  {price} تومان
+👥 حجم اکانت: {Volume} گیگ
+🗒 یادداشت محصول : {note}
+💵 موجودی کیف پول شما : {userBalance}
+
+🏷 قیمت پایه <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪
+💰 سفارش شما آماده پرداخت است";
+    $text_invoice_previous = "📇 پیش فاکتور شما:
 👤 نام کاربری:  {username}
 🔐 نام سرویس: {name_product}
 📆 مدت اعتبار: {Service_time} روز
@@ -2250,6 +2265,11 @@ try {
             // clobbering an admin's customised, non-empty text.
             $connect->query("UPDATE textbot SET text = '$textEsc' WHERE id_text = '$idEsc' AND (text IS NULL OR text = '')");
         }
+        $rxInvoiceNewEsc = $connect->real_escape_string($text_invoice);
+        $rxInvoiceOldEsc = $connect->real_escape_string($text_invoice_previous);
+        $connect->query("UPDATE textbot SET text = '$rxInvoiceNewEsc' WHERE id_text = 'text_pishinvoice' AND text = '$rxInvoiceOldEsc'");
+        \Faoxima\Orders\Discounts\ProductDiscount::upgradeInvoiceTemplate($pdo);
+        \Faoxima\Orders\Discounts\AutoDiscountRules::ensureSchema($pdo);
         $rxRialDefaults = [
             'iranpay1' => ['ریالی سوم', ['💸 درگاه  پرداخت ریالی', '💸 درگاه پرداخت ریالی', '💸 درگاه  پرداخت ریالی سوم', '💸 درگاه پرداخت ریالی سوم']],
             'iranpay2' => ['ترونادو', ['💸 درگاه  پرداخت ریالی دوم', '💸 درگاه پرداخت ریالی دوم', '💸 درگاه  پرداخت ریالی']],
@@ -2328,6 +2348,22 @@ try {
             $textEsc = $connect->real_escape_string($query[1]);
             $connect->query("INSERT IGNORE INTO textbot (id_text, text) VALUES ('$idEsc', '$textEsc')");
             $connect->query("UPDATE textbot SET text = '$textEsc' WHERE id_text = '$idEsc' AND (text IS NULL OR text = '')");
+        }
+        $rxPlanSelectPrevious = [
+            'Service-select' => "🛍️ لطفاً سرویسی که می‌خواهید خریداری کنید را انتخاب کنید!\n📂 دسته‌بندی: {category} | 🖥 پنل: {panel}",
+            'Service-select-no-category' => "🛍️ لطفاً سرویسی که می‌خواهید خریداری کنید را انتخاب کنید!\n🖥 پنل: {panel}",
+            'Service-select-first' => "🛍️ لطفاً سرویسی که می‌خواهید خریداری کنید را انتخاب کنید!\n📂 دسته‌بندی: {category} | 🖥 پنل: {panel}",
+            'Service-select-first-no-category' => "🛍️ لطفاً سرویسی که می‌خواهید خریداری کنید را انتخاب کنید!\n🖥 پنل: {panel}",
+        ];
+        foreach ($rxPlanSelectPrevious as $rxPlanKey => $rxPlanOld) {
+            $rxPlanNew = $jsonTextFa['users']['sell'][$rxPlanKey] ?? null;
+            if (!is_string($rxPlanNew) || $rxPlanNew === $rxPlanOld) {
+                continue;
+            }
+            $rxPlanIdEsc = $connect->real_escape_string('jsontext.users.sell.' . $rxPlanKey);
+            $rxPlanNewEsc = $connect->real_escape_string($rxPlanNew);
+            $rxPlanOldEsc = $connect->real_escape_string($rxPlanOld);
+            $connect->query("UPDATE textbot SET text = '$rxPlanNewEsc' WHERE id_text = '$rxPlanIdEsc' AND text = '$rxPlanOldEsc'");
         }
     }
 } catch (Exception $e) {
@@ -2646,6 +2682,7 @@ try {
         $rx_addcol('invoice', 'discount_code', "VARCHAR(200) NULL");
         $rx_addcol('invoice', 'discount_amount', "VARCHAR(200) NOT NULL DEFAULT '0'");
         $rx_addcol('invoice', 'price_before_discount', "VARCHAR(200) NULL");
+        $rx_addcol('invoice', 'product_discount_percent', "TINYINT UNSIGNED NOT NULL DEFAULT 0");
         $connect->query("UPDATE invoice SET discount_amount = '0' WHERE discount_amount IS NULL OR discount_amount = ''");
         $chkIdx = $connect->query("SHOW INDEX FROM `invoice` WHERE Key_name = 'idx_invoice_discount_code'");
         if ($chkIdx && mysqli_num_rows($chkIdx) == 0) {

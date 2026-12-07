@@ -63,7 +63,10 @@ final class CustomPriceHandler extends \Faoxima\Api\Handlers\BaseHandler
             $price = $isCustomActive ? 0 : false;
         }
 
-        \Faoxima\Api\Runtime\Response::ok([
+        $autoFields = isset($panel['_custom_quote_auto']) && is_array($panel['_custom_quote_auto'])
+            ? \Faoxima\Orders\Discounts\ProductDiscount::apiFields($panel['_custom_quote_auto'])
+            : ['regular_price' => null, 'discount_percent' => 0, 'auto_discount' => false];
+        \Faoxima\Api\Runtime\Response::ok($autoFields + [
             'price'        => $price,
             'duration_pricing' => $config['enabled'],
             'duration_tariffs' => \Faoxima\Orders\Pricing\CustomDuration::fx_duration_public_tariffs($panel, $agent),

@@ -61,13 +61,23 @@ final class BulkPriceController
         }
 
         $operation = $post['operation'] ?? '';
-        if (!is_string($operation) || !in_array($operation, ['increase', 'decrease'], true)) {
+        if (!is_string($operation) || !in_array($operation, ['increase', 'decrease', 'discount', 'discount_remove'], true)) {
             $respond(422, ['ok' => false, 'error' => 'invalid_operation']);
         }
+        $discountOperation = $operation === 'discount' || $operation === 'discount_remove';
 
-        $amount = \Faoxima\Admin\Web\Support\BulkPrice::fx_bp_parse_amount($post['amount'] ?? null);
-        if ($amount === null) {
-            $respond(422, ['ok' => false, 'error' => 'invalid_amount']);
+        if ($operation === 'discount') {
+            $amount = \Faoxima\Orders\Discounts\ProductDiscount::parsePercent($post['amount'] ?? null);
+            if ($amount === null) {
+                $respond(422, ['ok' => false, 'error' => 'invalid_percent']);
+            }
+        } elseif ($operation === 'discount_remove') {
+            $amount = 0;
+        } else {
+            $amount = \Faoxima\Admin\Web\Support\BulkPrice::fx_bp_parse_amount($post['amount'] ?? null);
+            if ($amount === null) {
+                $respond(422, ['ok' => false, 'error' => 'invalid_amount']);
+            }
         }
 
         $requestId = $post['request_id'] ?? '';
@@ -94,7 +104,20 @@ final class BulkPriceController
             if (!ctype_digit($idRaw) || (int)$idRaw <= 0 || !ctype_digit($priceRaw) || strlen($priceRaw) > 12) {
                 $respond(422, ['ok' => false, 'error' => 'invalid_payload']);
             }
+            if ($discountOperation) {
+                $discountRaw = isset($item['discount']) && is_scalar($item['discount']) ? (string)$item['discount'] : '';
+                if (!ctype_digit($discountRaw) || (int)$discountRaw > \Faoxima\Orders\Discounts\ProductDiscount::MAX_PERCENT) {
+                    $respond(422, ['ok' => false, 'error' => 'invalid_payload']);
+                }
+                $expected[(int)$idRaw] = ['price' => (int)$priceRaw, 'discount' => (int)$discountRaw];
+                continue;
+            }
             $expected[(int)$idRaw] = (int)$priceRaw;
+        }
+
+        if ($discountOperation) {
+            $result = \Faoxima\Admin\Web\Support\BulkPrice::fx_bp_apply_discount($pdo, $adminName, $requestId, $operation, $amount, $expected);
+            $respond($result['status'], $result['body']);
         }
 
         $result = \Faoxima\Admin\Web\Support\BulkPrice::fx_bp_apply($pdo, $adminName, $requestId, $operation, $amount, $expected);

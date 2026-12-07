@@ -93,6 +93,11 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (empty($customService)) {
             $product = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyToProduct($product, $panel);
         }
+        $autoListProduct = empty($customService) ? $product : null;
+        $autoSubtotal = $product['price_product'];
+        $autoQuote = $autoListProduct !== null
+            ? \Faoxima\Orders\Discounts\ProductDiscount::resolve($autoListProduct, $panel, \Faoxima\Orders\Discounts\ProductDiscount::regularPrice($autoListProduct, $panel, (int)($this->user['pricediscount'] ?? 0)))
+            : null;
         if (!empty($customService)) {
             try {
                 $panel = \Faoxima\Orders\Pricing\CustomDuration::fx_custom_api_quote_panel($panel, $this->user, $product, 'buy', \Faoxima\Api\Runtime\Input::string($this->data, 'discount_code'));
@@ -101,14 +106,25 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
         if (\Faoxima\Orders\Pricing\CustomDuration::fx_custom_quote_context($panel, $fxKinds) !== null && !\Faoxima\Orders\Pricing\ExchangePricing::fxQuoteTokenValid(\Faoxima\Api\Runtime\Input::string($this->data, 'fx_quote'), $panel, $fxKinds)) {
-            $fxDisplayPrice = empty($customService)
-                ? \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($product['price_product'], (int)($this->user['pricediscount'] ?? 0)), $panel, $fxKinds)
+            $fxDisplayPrice = $autoQuote !== null
+                ? $autoQuote['final_price']
                 : $panel['_custom_quote_total'];
             $changed = \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj($fxDisplayPrice, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKinds));
+            if ($autoQuote !== null) {
+                $changed += \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoQuote);
+            } elseif (isset($panel['_custom_quote_auto']) && is_array($panel['_custom_quote_auto'])) {
+                $changed += \Faoxima\Orders\Discounts\ProductDiscount::apiFields($panel['_custom_quote_auto']);
+            }
             if (!empty($customService)) {
                 $changed['price_per_gb'] = \Faoxima\Orders\Pricing\CustomDuration::fx_custom_resolve($panel, $this->user['agent'] ?? 'f', $product['Volume_constraint'], $product['Service_time'])['price_per_gb'];
                 $changed['duration_pricing'] = \Faoxima\Orders\Pricing\CustomDuration::fx_duration_config($panel, $this->user['agent'] ?? 'f')['enabled'];
             }
+            \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), $changed);
+        }
+        $quotedPrice = \Faoxima\Api\Runtime\Input::string($this->data, 'quoted_price');
+        if ($autoQuote !== null && $quotedPrice !== '' && (!is_numeric($quotedPrice) || (int) round((float) $quotedPrice) !== (int) round((float) $autoQuote['final_price']))) {
+            $changed = \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj($autoQuote['final_price'], \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKinds))
+                + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoQuote);
             \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), $changed);
         }
         $fxListPrice = (float) \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($product['price_product'], $panel, $fxKinds);
@@ -127,6 +143,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
         $discountCode = \Faoxima\Api\Runtime\Input::string($this->data, 'discount_code');
         $discPriceBefore = null;
         $discPriceAfter = null;
+        $discLog = null;
         if ($discountCode !== '') {
             $dv = \Faoxima\Orders\Discounts\DiscountRules::validateSellForCategories(\Faoxima\Api\Runtime\Db::pdo(),
                 $discountCode,
@@ -143,7 +160,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             $product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Discounts\DiscountRules::applyToPrice($dv['row'], $discPriceBefore), $panel, $fxKinds);
             $discPriceAfter = (float)$product['price_product'];
             $discAmount = $discPriceBefore - $discPriceAfter;
-            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), [
+            $discLog = [
                 'id_user' => $this->user['id'],
                 'code' => $discountCode,
                 'kind' => 'sell',
@@ -153,12 +170,29 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'discount_amount' => $discAmount,
                 'price_after' => $discPriceAfter,
                 'section' => 'buy',
-            ]);
+            ];
         }
 
 
         $product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($product['price_product'], $panel, $fxKinds);
-        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKinds, $fxBasePrice, $product['price_product'], $fxListPrice - (float) $product['price_product'], ['product' => (string)($product['code_product'] ?? ''), 'source_channel' => 'miniapp']);
+        $autoQuote = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $panel, $fxKinds, $autoSubtotal, $product['price_product'], $autoListProduct);
+        $autoApplied = !empty($autoQuote['applied']);
+        if ($autoApplied) {
+            $product['price_product'] = $autoQuote['final_price'];
+            $discountCode = '';
+            $discPriceBefore = null;
+            $discLog = null;
+        }
+        if ($discLog !== null) {
+            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), $discLog);
+        }
+        $invoiceDiscountAmount = $autoApplied ? (string) $autoQuote['discount_amount'] : ($discPriceBefore !== null ? (string)$discAmount : '0');
+        $invoicePriceBeforeDiscount = $autoApplied ? (string) $autoQuote['list_price'] : ($discPriceBefore !== null ? (string)$discPriceBefore : null);
+        $fxSnapshotExtra = ['product' => (string)($product['code_product'] ?? ''), 'source_channel' => 'miniapp'];
+        if ($autoApplied) {
+            $fxSnapshotExtra['product_discount'] = \Faoxima\Orders\Discounts\ProductDiscount::snapshot($autoQuote);
+        }
+        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKinds, $fxBasePrice, $product['price_product'], $fxListPrice - (float) $product['price_product'], $fxSnapshotExtra);
 
         if (!empty($customService)) {
             $fxSnapshot = \Faoxima\Orders\Pricing\CustomDuration::fx_custom_snapshot($panel, $this->user['agent'] ?? 'f', $product['Volume_constraint'], $product['Service_time'], $product['price_product'], $fxSnapshot);
@@ -258,8 +292,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                         ':symbolic_limit_enabled' => (string)($product['symbolic_limit_enabled'] ?? '0'),
                         ':symbolic_limit_users'   => (string)(int)($product['symbolic_limit_users'] ?? 0),
                         ':discount_code' => $discountCode !== '' ? $discountCode : null,
-                        ':discount_amount' => $discPriceBefore !== null ? (string)$discAmount : '0',
-                        ':price_before_discount' => $discPriceBefore !== null ? (string)$discPriceBefore : null,
+                        ':discount_amount' => $invoiceDiscountAmount,
+                        ':price_before_discount' => $invoicePriceBeforeDiscount,
                     ]
                 );
             } catch (Throwable $e) {
@@ -270,6 +304,9 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                 \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_purchase_invoice_save_failed', 'خطا در ذخیره فاکتور'));
             }
             \Faoxima\Orders\Pricing\ExchangePricing::fxStoreInvoiceSnapshot($orderId, $fxSnapshot);
+            if ($autoApplied) {
+                \Faoxima\Orders\Discounts\ProductDiscount::recordOnInvoice((string) $orderId, (int) $autoQuote['percent'], $autoQuote['list_price'], $autoQuote['final_price']);
+            }
 
             $opened = $this->openCheckout('getconfigafterpay', 'getconfigafterpay|' . $usernameAc, (string) $usernameAc, (int) round((float) $product['price_product']), ['order_id' => $orderId, 'discount_code' => $discountCode]);
             $amountDue = (int) $opened['checkout']['external_amount'];
@@ -359,8 +396,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
                     ':symbolic_limit_enabled' => (string)($product['symbolic_limit_enabled'] ?? '0'),
                     ':symbolic_limit_users'   => (string)(int)($product['symbolic_limit_users'] ?? 0),
                     ':discount_code' => $discountCode !== '' ? $discountCode : null,
-                    ':discount_amount' => $discPriceBefore !== null ? (string)$discAmount : '0',
-                    ':price_before_discount' => $discPriceBefore !== null ? (string)$discPriceBefore : null,
+                    ':discount_amount' => $invoiceDiscountAmount,
+                    ':price_before_discount' => $invoicePriceBeforeDiscount,
                 ]
             );
         } catch (Throwable $e) {
@@ -370,6 +407,9 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             \Faoxima\Api\Runtime\Logger::exception($e, 'Invoice insert failed', ['user_id' => $this->user['id']]);
             \Faoxima\Api\Runtime\Response::serverError('خطا در ذخیره فاکتور');
+        }
+        if ($autoApplied) {
+            \Faoxima\Orders\Discounts\ProductDiscount::recordOnInvoice((string) $orderId, (int) $autoQuote['percent'], $autoQuote['list_price'], $autoQuote['final_price']);
         }
         $expireTs = $serviceTime > 0 ? strtotime('+' . $serviceTime . ' days') : 0;
 

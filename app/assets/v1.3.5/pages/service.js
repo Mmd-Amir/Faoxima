@@ -1549,12 +1549,15 @@ async function renderRenewPanel($panel, info, username, reload) {
         if (Number(p.volume_gb) > 0) meta.push(`<span>${icon('box','class="ico ico-sm"')} ${escapeHtml(String(p.volume_gb))} گیگابایت</span>`);
         if (Number(p.time_days) > 0) meta.push(`<span>${icon('hourglass','class="ico ico-sm"')} ${escapeHtml(String(p.time_days))} روز</span>`);
         if (p.ip_limit_guard_active) meta.push(`<span>${icon('users','class="ico ico-sm"')} ${escapeHtml(fmtIpLimit(p.ip_limit))}</span>`);
+        const autoOn = Number(p.discount_percent) > 0 && Number(p.regular_price) > Number(p.price);
         const priceTag = showPrice
-            ? `<span class="amt mono">${fmtNum(p.price)} <span class="muted" style="font-weight:400">تومان</span></span>`
+            ? `${autoOn ? `<span class="plan-discount"><span class="plan-discount__pct">${fmtNum(p.discount_percent)}٪</span><del class="plan-discount__old">${fmtNum(p.regular_price)}</del></span>` : ''}<span class="amt mono">${fmtNum(p.price)} <span class="muted" style="font-weight:400">تومان</span></span>`
             : `<span class="amt">${icon('select', 'class="ico ico-lg"')}</span>`;
         return `
             <button class="plan ${cls}" data-code="${escapeHtml(p.code)}"
                     data-price="${escapeHtml(String(p.price))}"
+                    data-regular="${escapeHtml(String(p.regular_price ?? ''))}"
+                    data-pct="${escapeHtml(String(p.discount_percent ?? 0))}"
                     data-name="${escapeHtml(p.name)}"
                     data-volume="${escapeHtml(String(p.volume_gb))}"
                     data-time="${escapeHtml(String(p.time_days))}">
@@ -1598,6 +1601,8 @@ async function renderRenewPanel($panel, info, username, reload) {
                 code: btn.dataset.code,
                 name: btn.dataset.name,
                 price: Number(btn.dataset.price || 0),
+                regular_price: Number(btn.dataset.regular || 0),
+                discount_percent: Number(btn.dataset.pct || 0),
                 volume_gb: Number(btn.dataset.volume || 0),
                 time_days: Number(btn.dataset.time || 0),
             };
@@ -1714,6 +1719,8 @@ function renderRenewCustomForm($panel, opts, username, reload) {
             duration_pricing: c.duration_pricing,
             name: '⚙️ سرویس دلخواه',
             price,
+            regular_price: Number(monetary.regular_price || 0),
+            discount_percent: Number(monetary.discount_percent || 0),
             volume_gb: v,
             time_days: d,
             custom: { volume_gb: v, time_days: d },
@@ -1744,6 +1751,14 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
                 <span class="kv-value mono">${escapeHtml(m.replace(/<[^>]+>/g,'').trim())}</span>
             </div>`).join('')}
             <div id="rc-preview" class="muted mt-sm" style="font-size:12px;white-space:pre-line">در حال دریافت پیش‌نمایش تمدید…</div>
+            <div class="kv" id="rc-auto-base" hidden>
+                <span class="kv-label">${icon('note')} مبلغ عادی</span>
+                <span class="kv-value mono"><del class="buy-price-old"></del></span>
+            </div>
+            <div class="kv" id="rc-auto-pct" hidden>
+                <span class="kv-label">${icon('gift')} تخفیف ویژه</span>
+                <span class="kv-value buy-discount-pct"></span>
+            </div>
             <div class="kv">
                 <span class="kv-label">${icon('coin')} مبلغ</span>
                 <span class="kv-value mono accent" style="font-size:18px;font-weight:700" id="rc-amount">${fmtNum(choice.price)} تومان</span>
@@ -1776,6 +1791,23 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
     const $discApply = $host.querySelector('#rc-discount-apply');
     const $discMsg = $host.querySelector('#rc-discount-msg');
     const $amount = $host.querySelector('#rc-amount');
+    const $autoBase = $host.querySelector('#rc-auto-base');
+    const $autoPct = $host.querySelector('#rc-auto-pct');
+    const autoActive = () => Number(choice.discount_percent) > 0 && Number(choice.regular_price) > Number(choice.price);
+    const paintAuto = (show) => {
+        const on = !!show && autoActive();
+        if ($autoBase) {
+            $autoBase.hidden = !on;
+            const $old = $autoBase.querySelector('del');
+            if ($old) $old.textContent = `${fmtNum(choice.regular_price)} تومان`;
+        }
+        if ($autoPct) {
+            $autoPct.hidden = !on;
+            const $pct = $autoPct.querySelector('.buy-discount-pct');
+            if ($pct) $pct.textContent = `${fmtNum(choice.discount_percent)}٪`;
+        }
+    };
+    paintAuto(true);
 
     if ($discApply && $disc) {
         $discApply.addEventListener('click', async () => {
@@ -1783,16 +1815,32 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
             if (!code) { toast('کد تخفیف را وارد کنید', 'warn'); return; }
             $discApply.disabled = true;
             try {
+                const catalogAuto = choice.code !== '__custom__' && autoActive();
                 const r = choice.code === '__custom__'
                     ? await call('service_renew_preview', { method: 'POST', body: { username, custom: choice.custom, discount_code: code } })
-                    : await call('discount_validate', { method: 'POST', body: { code, context: 'extend', username, base_price: basePrice } });
+                    : await call('discount_validate', { method: 'POST', body: { code, context: 'extend', username, base_price: catalogAuto ? Number(choice.regular_price) : basePrice } });
                 const obj = choice.code === '__custom__' ? { final_price: r?.obj?.pricing?.price, message: 'کد تخفیف اعمال شد' } : (r?.obj || {});
                 if (choice.code === '__custom__') {
-                    choice.fx_quote = r?.obj?.pricing?.fx_quote || '';
-                    choice.price = Number(r?.obj?.pricing?.price || 0);
+                    const pricing = r?.obj?.pricing || {};
+                    choice.fx_quote = pricing.fx_quote || '';
+                    choice.price = Number(pricing.price || 0);
+                    if (pricing.discount_percent !== undefined) {
+                        choice.regular_price = Number(pricing.regular_price || 0);
+                        choice.discount_percent = Number(pricing.discount_percent || 0);
+                    }
+                }
+                if (catalogAuto && (obj.final_price == null || Number(obj.final_price) >= basePrice)) {
+                    appliedDiscount = '';
+                    if ($amount) $amount.textContent = `${fmtNum(basePrice)} تومان`;
+                    paintAuto(true);
+                    $discMsg.style.display = 'block';
+                    $discMsg.textContent = 'تخفیف ویژه برای این تمدید به‌صرفه‌تر است؛ کد تخفیف استفاده نمی‌شود.';
+                    hapticNotify('warning');
+                    return;
                 }
                 appliedDiscount = code;
                 if (obj.final_price != null && $amount) $amount.textContent = `${fmtNum(obj.final_price)} تومان`;
+                paintAuto(choice.code === '__custom__');
                 $discMsg.style.display = 'block';
                 $discMsg.textContent = obj.message || 'کد تخفیف اعمال شد';
                 hapticNotify('success');
@@ -1802,6 +1850,7 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
                 $discMsg.style.display = 'block';
                 $discMsg.textContent = err.message || 'کد تخفیف نامعتبر است';
                 if ($amount) $amount.textContent = `${fmtNum(basePrice)} تومان`;
+                paintAuto(true);
                 hapticNotify('error');
             } finally {
                 $discApply.disabled = false;
@@ -1833,6 +1882,11 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
                 choice.fx_quote = pobj.pricing.fx_quote || '';
                 choice.price_per_gb = pobj.pricing.price_per_gb;
                 choice.duration_pricing = pobj.pricing.mode === 'duration';
+                if (pobj.pricing.discount_percent !== undefined) {
+                    choice.regular_price = Number(pobj.pricing.regular_price || 0);
+                    choice.discount_percent = Number(pobj.pricing.discount_percent || 0);
+                }
+                paintAuto(true);
                 if (!appliedDiscount && $amount) $amount.textContent = `${fmtNum(choice.price)} تومان`;
                 if (choice.duration_pricing && $preview) $preview.textContent += `\n${choice.time_days} روز · ${choice.volume_gb} GB · ${fmtNum(choice.price_per_gb)} تومان/GB`;
             }
@@ -1861,6 +1915,8 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
             }
             if (appliedDiscount) {
                 body.discount_code = appliedDiscount;
+            } else if (choice.code !== '__custom__') {
+                body.quoted_price = basePrice;
             }
             if (choice.fx_quote) {
                 body.fx_quote = choice.fx_quote;
@@ -1910,6 +1966,10 @@ function renderRenewConfirm($panel, opts, choice, username, reload) {
             if (err && err.status === 409 && fxObj && fxObj.code === 'price_changed') {
                 choice.price = Number(fxObj.price || choice.price || 0);
                 choice.fx_quote = fxObj.fx_quote || '';
+                if (fxObj.discount_percent !== undefined) {
+                    choice.regular_price = Number(fxObj.regular_price || 0);
+                    choice.discount_percent = Number(fxObj.discount_percent || 0);
+                }
                 toast(`${err.message || ''} مبلغ جدید: ${fmtNum(choice.price)} تومان`, 'warn', 7000);
                 renderRenewConfirm($panel, opts, choice, username, reload);
                 return;
@@ -2089,6 +2149,14 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
             <input id="extra-amount" type="number" inputmode="numeric" min="${minA}" max="${maxA}"
                    placeholder="بین ${minA} و ${maxA}" />
         </div>
+        <div class="kv mt-sm" id="extra-auto-base" hidden>
+            <span class="kv-label">${icon('note')} مبلغ عادی</span>
+            <span class="kv-value mono"><del class="buy-price-old"></del></span>
+        </div>
+        <div class="kv" id="extra-auto-pct" hidden>
+            <span class="kv-label">${icon('gift')} تخفیف ویژه</span>
+            <span class="kv-value buy-discount-pct"></span>
+        </div>
         <div class="kv mt-sm">
             <span class="kv-label">${icon('coin')} مبلغ کل</span>
             <span class="kv-value mono accent" id="extra-total">۰ تومان</span>
@@ -2111,15 +2179,67 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
 
     const $amount = $host.querySelector('#extra-amount');
     const $total = $host.querySelector('#extra-total');
+    const $autoBase = $host.querySelector('#extra-auto-base');
+    const $autoPct = $host.querySelector('#extra-auto-pct');
     let appliedDiscount = '';
     let discountedTotal = null;
+    let autoQ = null;
+    let quoteSeq = 0;
+    let quoteTimer = null;
+    const paintExtraAuto = () => {
+        const on = !appliedDiscount && !!autoQ && autoQ.auto && autoQ.amount === Number($amount.value || 0) && autoQ.regular > autoQ.total;
+        if ($autoBase) {
+            $autoBase.hidden = !on;
+            const $old = $autoBase.querySelector('del');
+            if ($old && autoQ) $old.textContent = `${fmtNum(autoQ.regular)} تومان`;
+        }
+        if ($autoPct) {
+            $autoPct.hidden = !on;
+            const $pct = $autoPct.querySelector('.buy-discount-pct');
+            if ($pct && autoQ) $pct.textContent = `${fmtNum(autoQ.pct)}٪`;
+        }
+    };
+    const readAutoQuote = (a, o) => ({
+        amount: a,
+        total: Number(o.total_price ?? o.price ?? 0),
+        regular: Number(o.regular_price || 0),
+        pct: Number(o.discount_percent || 0),
+        auto: !!o.auto_discount,
+    });
+    const fetchQuote = async (a) => {
+        const seq = ++quoteSeq;
+        try {
+            const r = await call('service_extra_quote', { params: { username, kind, amount: String(a) } });
+            if (seq !== quoteSeq) return autoQ && autoQ.amount === a ? autoQ : null;
+            const o = r?.obj || {};
+            ppu = Number(o.price_per_unit || ppu);
+            fxStep = Number(o.fx_round_step || 0);
+            fxQuote = o.fx_quote || fxQuote;
+            autoQ = readAutoQuote(a, o);
+            if (!appliedDiscount && Number($amount.value || 0) === a && o.total_price != null) {
+                $total.textContent = `${fmtNum(autoQ.total)} تومان`;
+            }
+            paintExtraAuto();
+            return autoQ;
+        } catch (_) {
+            return null;
+        }
+    };
+    const quoteFor = async (a) => (autoQ && autoQ.amount === a ? autoQ : fetchQuote(a));
     const recompute = () => {
         const a = Number($amount.value || 0);
         appliedDiscount = '';
         discountedTotal = null;
+        autoQ = null;
+        quoteSeq++;
         const $dmsg = $host.querySelector('#extra-discount-msg');
         if ($dmsg) $dmsg.style.display = 'none';
         $total.textContent = `${fmtNum(fxRound(a * ppu))} تومان`;
+        paintExtraAuto();
+        clearTimeout(quoteTimer);
+        if (Number.isInteger(a) && a >= minA && a <= maxA) {
+            quoteTimer = setTimeout(() => { fetchQuote(a); }, 350);
+        }
     };
     $amount.addEventListener('input', recompute);
 
@@ -2135,12 +2255,24 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
             if (!a || a < minA || a > maxA) { toast(`ابتدا مقدار معتبر وارد کنید`, 'warn'); return; }
             $discApply.disabled = true;
             try {
+                const aq = await quoteFor(a);
                 const r = await call('discount_validate', {
                     method: 'POST',
-                    body: { code, context: kind === 'time' ? 'time' : 'volume', username, base_price: fxRound(a * ppu) },
+                    body: { code, context: kind === 'time' ? 'time' : 'volume', username, base_price: aq && aq.auto ? aq.regular : fxRound(a * ppu) },
                 });
                 const obj = r?.obj || {};
+                if (aq && aq.auto && (obj.final_price == null || Number(obj.final_price) >= aq.total)) {
+                    appliedDiscount = '';
+                    discountedTotal = null;
+                    $total.textContent = `${fmtNum(aq.total)} تومان`;
+                    paintExtraAuto();
+                    $discMsg.style.display = 'block';
+                    $discMsg.textContent = 'تخفیف ویژه برای این خرید به‌صرفه‌تر است؛ کد تخفیف استفاده نمی‌شود.';
+                    hapticNotify('warning');
+                    return;
+                }
                 appliedDiscount = code;
+                paintExtraAuto();
                 if (obj.final_price != null) {
                     discountedTotal = Number(obj.final_price);
                     $total.textContent = `${fmtNum(discountedTotal)} تومان`;
@@ -2153,7 +2285,8 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
                 discountedTotal = null;
                 $discMsg.style.display = 'block';
                 $discMsg.textContent = err.message || 'کد تخفیف نامعتبر است';
-                $total.textContent = `${fmtNum(fxRound(a * ppu))} تومان`;
+                $total.textContent = `${fmtNum(autoQ && autoQ.amount === a ? autoQ.total : fxRound(a * ppu))} تومان`;
+                paintExtraAuto();
                 hapticNotify('error');
             } finally {
                 $discApply.disabled = false;
@@ -2170,6 +2303,8 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
             toast(`مقدار باید بین ${minA} و ${maxA} ${unitLabel} باشد`, 'warn', 4000);
             return;
         }
+        clearTimeout(quoteTimer);
+        const shownQuote = appliedDiscount ? null : await quoteFor(a);
         const sure = await showConfirm(`آیا از افزودن ${fmtNum(a)} ${unitLabel} با مبلغ ${$total.textContent} مطمئن هستید؟`);
         if (!sure) return;
         const old = $label.textContent;
@@ -2180,6 +2315,9 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
                 ? { username, kind, amount: a, discount_code: appliedDiscount }
                 : { username, kind, amount: a };
             if (fxQuote) extraBody.fx_quote = fxQuote;
+            if (!appliedDiscount && shownQuote && shownQuote.amount === a && Number.isFinite(shownQuote.total)) {
+                extraBody.quoted_price = shownQuote.total;
+            }
             const inputs = JSON.stringify([a, appliedDiscount || '']);
             if (!confirmationIds.has(inputs)) {
                 const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -2230,6 +2368,9 @@ async function renderExtraPanel($panel, info, username, kind, reload) {
                 } catch (_) {  }
                 appliedDiscount = '';
                 discountedTotal = null;
+                quoteSeq++;
+                autoQ = fxObj.discount_percent !== undefined ? readAutoQuote(a, fxObj) : null;
+                paintExtraAuto();
                 $total.textContent = `${fmtNum(Number(fxObj.price || fxRound(a * ppu)))} تومان`;
                 toast(`${err.message || ''} مبلغ جدید: ${fmtNum(Number(fxObj.price || 0))} تومان`, 'warn', 7000);
                 $btn.disabled = false;

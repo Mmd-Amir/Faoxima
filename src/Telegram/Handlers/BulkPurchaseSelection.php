@@ -118,7 +118,9 @@ final class BulkPurchaseSelection
             $textproduct = \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['sell']['Service-select-no-category'], [
                 'panel' => $marzban_list_get['name_panel'],
             ]);
-            $rxScreen = Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolumeom", $user['agent'], $productCountParams, true));
+            $productKeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolumeom", $user['agent'], $productCountParams, true, true);
+            $textproduct = \Faoxima\Orders\Discounts\ProductDiscount::renderDiscountList($textproduct, \Faoxima\Telegram\Keyboard\CatalogKeyboard::discountedProducts());
+            $rxScreen = Editmessagetext($from_id, $message_id, $textproduct, $productKeyboard);
             \Faoxima\Telegram\Feedback\Reactions::destination($rxScreen);
             break;
         case 'bulk_custom':
@@ -289,13 +291,20 @@ final class BulkPurchaseSelection
             if ($parts[0] != "customvolume") {
                 $info_product = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyToProduct($info_product, $marzban_list_get);
             }
+            $autoListProduct = $parts[0] != "customvolume" ? $info_product : null;
             $info_product['price_product'] = intval($info_product['price_product']) * intval($user['Processing_value_four']);
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBulkKinds);
+            $bulkRegularDisplay = $info_product['price_product'];
+            $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $autoListProduct, max(1, intval($user['Processing_value_four'])));
+            \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('bulk', (string) $loc . '|' . (string) $user['Processing_value_four']), $autoDiscount, $marzban_list_get, $fxBulkKinds);
+            if (!empty($autoDiscount['applied'])) {
+                $info_product['price_product'] = $autoDiscount['final_price'];
+            }
             \Faoxima\Core\Database\Db::update("user", "Processing_value_price", $info_product['price_product'], "id", $from_id);
-            \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('bulk', (string) $loc . '|' . (string) $user['Processing_value_four']), $info_product['price_product'], $marzban_list_get, $fxBulkKinds);
+            \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('bulk', (string) $loc . '|' . (string) $user['Processing_value_four']), $bulkRegularDisplay, $marzban_list_get, $fxBulkKinds);
             $price_product_format = number_format($info_product['price_product']);
             $userbalancepish = number_format($user['Balance']);
-            $textin = \Faoxima\Telegram\Support\MessageTemplates::get('service_bulk_invoice_preview', ['username' => \Faoxima\Services\Panels\Drivers\Guard::guardDisplayUsername($username_ac, $marzban_list_get), 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price' => $price_product_format, 'volume' => $info_product['Volume_constraint'], 'balance' => $userbalancepish, 'count' => $user['Processing_value_four']]);
+            $textin = \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_bulk_invoice_preview', ['username' => \Faoxima\Services\Panels\Drivers\Guard::guardDisplayUsername($username_ac, $marzban_list_get), 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price' => $price_product_format, 'volume' => $info_product['Volume_constraint'], 'balance' => $userbalancepish, 'count' => $user['Processing_value_four']], $autoDiscount);
             if (($parts[0] ?? '') === 'customvolume') {
                 $textin .= \Faoxima\Orders\Pricing\CustomDuration::fx_custom_price_text($marzban_list_get, $user['agent'], $parts[2], $parts[1], $info_product['price_product']);
             }

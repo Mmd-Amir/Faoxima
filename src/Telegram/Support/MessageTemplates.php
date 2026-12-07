@@ -86,6 +86,17 @@ final class MessageTemplates
         return (string) Texts::faoxima_textbot_get($key, $definition['default']);
     }
 
+    public static function getWithDiscount(string $key, array $vars, array $resolution, array $raw = []): string
+    {
+        $definition = self::definitions()[$key] ?? null;
+        if ($definition === null) {
+            return '';
+        }
+        $template = (string) Texts::faoxima_textbot_get($key, $definition['default']);
+        $template = \Faoxima\Orders\Discounts\ProductDiscount::renderTemplate($template, $resolution);
+        return self::fill($definition, $template, $vars, $raw, true);
+    }
+
     private static function resolve(string $key, array $vars, array $raw, bool $escape): string
     {
         $definition = self::definitions()[$key] ?? null;
@@ -93,6 +104,11 @@ final class MessageTemplates
             return '';
         }
         $template = (string) Texts::faoxima_textbot_get($key, $definition['default']);
+        return self::fill($definition, $template, $vars, $raw, $escape);
+    }
+
+    private static function fill(array $definition, string $template, array $vars, array $raw, bool $escape): string
+    {
         $replacements = [];
         foreach (array_keys($definition['vars']) as $name) {
             if (array_key_exists($name, $raw)) {
@@ -607,23 +623,27 @@ final class MessageTemplates
         $d['service_custom_duration_prompt'] = self::def('msg_service_buy', 'درخواست مدت دلخواه', "⌛️ زمان سرویس خود را انتخاب نمایید\n📌 تعرفه هر روز  : {price}  تومان\n⚠️ حداقل زمان {min} روز  و حداکثر {max} روز  می توانید تهیه کنید", ['price' => 'تعرفهٔ هر روز به تومان', 'min' => 'حداقل روز', 'max' => 'حداکثر روز']);
 
         $d['service_extra_traffic_ask'] = self::def('msg_service_renew', 'حجم اضافه: درخواست مقدار', " ⭕️ مقدار حجمی که میخواهید خریداری کنید را ارسال کنید.\n❌ مبلغ را به انگلیسی ارسال نمایید.\n        ⚠️ هر گیگ  حجم اضافه {price} تومان  است.", ['price' => 'قیمت هر گیگ حجم اضافه']);
-        $d['service_extra_traffic_invoice'] = self::def('msg_service_renew', 'حجم اضافه: فاکتور', "📜 فاکتور خرید حجم اضافه برای شما ایجاد شد.\n\n📌 تعرفه هر گیگابایت حجم اضافه : {price} تومان\n🔋 حجم اضافه درخواستی : {amount} گیگابایت\n💰 مبلغ فاکتور شما : {total} تومان\n\n✅ جهت پرداخت و اضافه شدن حجم، روی دکمه زیر کلیک کنید", ['price' => 'تعرفه هر گیگ', 'amount' => 'حجم درخواستی', 'total' => 'مبلغ فاکتور']);
+        $d['service_extra_traffic_invoice'] = self::def('msg_service_renew', 'حجم اضافه: فاکتور', "📜 فاکتور خرید حجم اضافه برای شما ایجاد شد.\n\n📌 تعرفه هر گیگابایت حجم اضافه : {price} تومان\n🔋 حجم اضافه درخواستی : {amount} گیگابایت\n💰 مبلغ فاکتور شما : {total} تومان\n🏷 مبلغ عادی <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪\n\n✅ جهت پرداخت و اضافه شدن حجم، روی دکمه زیر کلیک کنید", ['price' => 'تعرفه هر گیگ', 'amount' => 'حجم درخواستی', 'total' => 'مبلغ قابل پرداخت', 'base_price' => 'مبلغ عادی پیش از تخفیف ویژه (سطر آن فقط با تخفیف ویژه نمایش داده می‌شود)', 'discount_percent' => 'درصد تخفیف ویژه']);
         $d['service_extra_traffic_discount_invoice'] = self::def('msg_service_renew', 'حجم اضافه: فاکتور با کد تخفیف', "🤩 کد تخفیف {label} روی فاکتور شما اعمال شد.\n\n💰 مبلغ قبل از تخفیف : {before} تومان\n💸 مبلغ قابل پرداخت : {after} تومان\n\n✅ جهت پرداخت و اضافه شدن حجم، روی دکمه زیر کلیک کنید", ['label' => 'عنوان کد تخفیف', 'before' => 'مبلغ قبل از تخفیف', 'after' => 'مبلغ قابل پرداخت']);
         $d['service_extra_traffic_success'] = self::def('msg_service_renew', 'حجم اضافه: موفقیت', "✅ افزایش حجم برای سرویس شما با موفقیت صورت گرفت\n\n▫️نام سرویس  : {username}\n▫️حجم اضافه : {amount} گیگ\n\n▫️مبلغ افزایش حجم : {total} تومان", ['username' => 'نام سرویس', 'amount' => 'حجم اضافه', 'total' => 'مبلغ']);
         $d['service_extra_time_ask'] = self::def('msg_service_renew', 'زمان اضافه: درخواست تعداد روز', "📆 تعداد روز اضافه مورد نظر را وارد کنید ( برحسب روز ) :\n\n📌 تعرفه هر روز:  {price}", ['price' => 'تعرفه هر روز']);
-        $d['service_extra_time_invoice'] = self::def('msg_service_renew', 'زمان اضافه: فاکتور', "📜 فاکتور خرید زمان اضافه برای شما ایجاد شد.\n\n📌 تعرفه هر روز زمان اضافه : {price} تومان\n📆 تعداد روز اضافه درخواستی : {days} روز\n💰 مبلغ فاکتور شما : {total} تومان\n\n✅ جهت پرداخت و اضافه شدن زمان، روی دکمه زیر کلیک کنید", ['price' => 'تعرفه هر روز', 'days' => 'تعداد روز', 'total' => 'مبلغ فاکتور']);
+        $d['service_extra_time_invoice'] = self::def('msg_service_renew', 'زمان اضافه: فاکتور', "📜 فاکتور خرید زمان اضافه برای شما ایجاد شد.\n\n📌 تعرفه هر روز زمان اضافه : {price} تومان\n📆 تعداد روز اضافه درخواستی : {days} روز\n💰 مبلغ فاکتور شما : {total} تومان\n🏷 مبلغ عادی <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪\n\n✅ جهت پرداخت و اضافه شدن زمان، روی دکمه زیر کلیک کنید", ['price' => 'تعرفه هر روز', 'days' => 'تعداد روز', 'total' => 'مبلغ قابل پرداخت', 'base_price' => 'مبلغ عادی پیش از تخفیف ویژه (سطر آن فقط با تخفیف ویژه نمایش داده می‌شود)', 'discount_percent' => 'درصد تخفیف ویژه']);
         $d['service_extra_time_discount_invoice'] = self::def('msg_service_renew', 'زمان اضافه: فاکتور با کد تخفیف', "🤩 کد تخفیف {label} روی فاکتور شما اعمال شد.\n\n💰 مبلغ قبل از تخفیف : {before} تومان\n💸 مبلغ قابل پرداخت : {after} تومان\n\n✅ جهت پرداخت و اضافه شدن زمان، روی دکمه زیر کلیک کنید", ['label' => 'عنوان کد تخفیف', 'before' => 'مبلغ قبل از تخفیف', 'after' => 'مبلغ قابل پرداخت']);
         $d['service_extra_time_success'] = self::def('msg_service_renew', 'زمان اضافه: موفقیت', "✅ افزایش زمان برای سرویس شما با موفقیت صورت گرفت\n\n▫️نام سرویس : {username}\n▫️زمان اضافه : {days} روز\n\n▫️مبلغ افزایش زمان : {total} تومان", ['username' => 'نام سرویس', 'days' => 'روز اضافه', 'total' => 'مبلغ']);
 
         $d['service_custom_duration_invalid'] = self::def('msg_service_buy', 'مدت دلخواه نامعتبر', "❌ زمان ارسال شده نامعتبر است . زمان باید بین {min} روز تا {max} روز باشد", ['min' => 'حداقل روز', 'max' => 'حداکثر روز']);
         $renewVars = ['username' => 'نام کاربری سرویس', 'product' => 'نام محصول', 'price' => 'مبلغ تمدید', 'days' => 'مدت تمدید (روز)', 'volume' => 'حجم تمدید', 'note' => 'توضیحات محصول', 'balance' => 'موجودی کیف پول'];
-        $d['service_renewal_invoice_preview'] = self::def('msg_service_renew', 'پیش‌فاکتور تمدید (انتخاب محصول)', "📜 فاکتور تمدید شما برای نام کاربری {username} ایجاد شد.\n\n🛍 نام محصول :{product}\n💸 مبلغ تمدید : {price} تومان\n⏱ مدت زمان تمدید :{days} روز\n🔋 حجم تمدید :{volume}\n✍️ توضیحات : {note}\n💸 موجودی کیف پول : {balance}", $renewVars);
+        $d['service_renewal_invoice_preview'] = self::def('msg_service_renew', 'پیش‌فاکتور تمدید (انتخاب محصول)', "📜 فاکتور تمدید شما برای نام کاربری {username} ایجاد شد.\n\n🛍 نام محصول :{product}\n💸 مبلغ تمدید : {price} تومان\n🏷 مبلغ عادی <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪\n⏱ مدت زمان تمدید :{days} روز\n🔋 حجم تمدید :{volume}\n✍️ توضیحات : {note}\n💸 موجودی کیف پول : {balance}", $renewVars + ['base_price' => 'مبلغ عادی پیش از تخفیف ویژه (سطر آن فقط با تخفیف ویژه نمایش داده می‌شود)', 'discount_percent' => 'درصد تخفیف ویژه']);
         $d['service_renewal_invoice_preview_alt'] = self::def('msg_service_renew', 'پیش‌فاکتور تمدید (تکرار سفارش)', "📜 فاکتور تمدید شما برای نام کاربری {username} ایجاد شد.\n\n🛍 نام محصول :{product}\n💸 مبلغ تمدید :{price}\n⏱ مدت زمان تمدید :{days} روز\n🔋 حجم تمدید :{volume} گیگ\n✍️ توضیحات : {note}\n💸 موجودی کیف پول : {balance}", $renewVars);
         $d['service_renewal_confirm_hint'] = self::def('msg_service_renew', 'راهنمای تأیید تمدید', "✅ برای تایید و تمدید سرویس روی دکمه زیر کلیک کنید");
-        $d['service_bulk_invoice_preview'] = self::def('msg_service_buy', 'پیش‌فاکتور خرید انبوه', "\n📇 پیش فاکتور شما:\n👤 نام کاربری: <code>{username}</code>\n🔐 نام سرویس: {product}\n📆 مدت اعتبار: {days} روز\n💶 قیمت: {price}  تومان\n👥 حجم اکانت: {volume} گیگ\n💵 موجودی کیف پول شما : {balance}\n⭕️تعداد کانفیگ : {count}\n\n💰 سفارش شما آماده پرداخت است.  ", ['username' => 'نام کاربری', 'product' => 'نام سرویس', 'days' => 'مدت اعتبار', 'price' => 'قیمت', 'volume' => 'حجم', 'balance' => 'موجودی کیف پول', 'count' => 'تعداد کانفیگ']);
+        $d['service_bulk_invoice_preview'] = self::def('msg_service_buy', 'پیش‌فاکتور خرید انبوه', "\n📇 پیش فاکتور شما:\n👤 نام کاربری: <code>{username}</code>\n🔐 نام سرویس: {product}\n📆 مدت اعتبار: {days} روز\n💶 قیمت: {price}  تومان\n👥 حجم اکانت: {volume} گیگ\n💵 موجودی کیف پول شما : {balance}\n⭕️تعداد کانفیگ : {count}\n\n🏷 مبلغ عادی <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪\n💰 سفارش شما آماده پرداخت است.  ", ['username' => 'نام کاربری', 'product' => 'نام سرویس', 'days' => 'مدت اعتبار', 'price' => 'قیمت نهایی', 'volume' => 'حجم', 'balance' => 'موجودی کیف پول', 'count' => 'تعداد کانفیگ', 'base_price' => 'مبلغ عادی پیش از تخفیف ویژه (سطر آن فقط با تخفیف ویژه نمایش داده می‌شود)', 'discount_percent' => 'درصد تخفیف ویژه']);
         $d['service_discount_invoice_preview'] = self::def('msg_service_buy', 'پیش‌فاکتور با کد تخفیف', "\n📇 پیش فاکتور شما:\n👤 نام کاربری: <code>{username}</code>\n🔐 نام سرویس: {product}\n📆 مدت اعتبار: {days} روز\n💶 قیمت اصلی : <del>{price_main} تومان</del>\n💶 قیمت با تخفیف: {price_discounted}  تومان\n👥 حجم اکانت: {volume} گیگ\n💵 موجودی کیف پول شما : {balance}\n\n        💰 سفارش شما آماده پرداخت است.  ", ['username' => 'نام کاربری', 'product' => 'نام سرویس', 'days' => 'مدت اعتبار', 'price_main' => 'قیمت اصلی', 'price_discounted' => 'قیمت با تخفیف', 'volume' => 'حجم', 'balance' => 'موجودی کیف پول']);
         $d['service_preview_line_user_count'] = self::def('msg_service_buy', 'پیش‌فاکتور: سطر تعداد کاربر', "👥 تعداد کاربر: {count}", ['count' => 'تعداد کاربر']);
         $d['service_preview_line_device_limit'] = self::def('msg_service_buy', 'پیش‌فاکتور: سطر محدودیت دستگاه', "🔒 محدودیت دستگاه: {count} دستگاه", ['count' => 'تعداد دستگاه']);
+        $d['service_preview_product_discount'] = self::def('msg_service_buy', 'پیش‌فاکتور: تخفیف درصدی محصول', "🏷 قیمت پایه: <del>{base} تومان</del>\n🔥 تخفیف ویژه: {percent}٪\n💰 قیمت نهایی: {final} تومان", ['base' => 'قیمت پایه', 'percent' => 'درصد تخفیف', 'final' => 'قیمت نهایی']);
+        $d['service_plan_discount_heading'] = self::def('msg_service_buy', 'انتخاب پلن: عنوان فهرست پلن‌های تخفیف‌دار', "🔥 پیشنهادهای این صفحه");
+        $d['service_plan_discount_item'] = self::def('msg_service_buy', 'انتخاب پلن: سطر هر پلن تخفیف‌دار', "• {product_name} — {discount_percent}٪ تخفیف", ['product_name' => 'نام پلن', 'discount_percent' => 'درصد تخفیف']);
+        $d['service_product_discount_beats_code'] = self::def('msg_service_buy', 'تخفیف درصدی محصول بهتر از کد تخفیف', "ℹ️ کد تخفیف قیمتی کمتر از تخفیف ویژه {percent}٪ این محصول ایجاد نمی‌کند؛ کد تخفیف استفاده نشد و فقط تخفیف ویژه اعمال می‌شود.", ['percent' => 'درصد تخفیف']);
 
         $d['payment_card_manual_credited_full'] = self::def('msg_pay_card', 'تأیید دستی ادمین: کل مبلغ شارژ شد', "💎 کاربر عزیز، پرداخت کارت‌به‌کارت شما با کد پیگیری <code>{order_id}</code> بررسی شد و کل مبلغ دریافتی یعنی {amount} تومان به کیف پول شما اضافه گردید.\nℹ️ این یک تصمیم دستی ادمین است و کارمزد شناسایی از مبلغ واریز کسر نشده است.", ['order_id' => 'کد پیگیری', 'amount' => 'مبلغ به تومان']);
         $d['service_extra_traffic_failed_refunded'] = self::def('msg_pay_refund', 'حجم اضافه ناموفق؛ وجه بازگشت', "💎  کاربر عزیز بدلیل انجام نشدن خرید حجم اضافه مبلغ {amount} تومان به کیف پول شما اضافه گردید.", ['amount' => 'مبلغ به تومان']);

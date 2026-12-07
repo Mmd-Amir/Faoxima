@@ -4077,6 +4077,13 @@ div.card-body.info-card > div.info-card-body:nth-of-type(2) > div.info-stats:nth
 .buy-shell #prod-host .plan{ flex-wrap:wrap; }
 .buy-shell #prod-host .plan-price{ padding-inline-start:12px; border-inline-start:1px solid var(--border-strong); }
 .buy-shell #prod-host .plan-price .amt{ font-size:16px; font-weight:700; }
+.plan-discount{ display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-bottom:2px; font-size:11px; line-height:1.4; }
+.plan-discount__pct{ padding:1px 6px; border-radius:999px; background:color-mix(in srgb, var(--danger, #e74c3c) 16%, transparent); color:var(--danger, #e74c3c); font-weight:700; }
+.plan-discount__old{ color:var(--text-dim); text-decoration:line-through; }
+.buy-shell #prod-host .plan-price{ display:flex; flex-direction:column; align-items:flex-end; }
+.buy-price-old{ color:var(--text-dim); }
+.buy-discount-pct{ color:var(--danger, #e74c3c); font-weight:700; }
+.kv[hidden]{ display:none; }
 .buy-shell .page-back{ display:inline-flex; align-items:center; gap:7px; min-height:36px; margin:0 0 16px; padding:7px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--text-muted); font-size:11px; }
 .buy-shell .page-back svg{ transform:rotate(180deg); }
 .buy-mode-switch{ display:flex; gap:5px; padding:5px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }

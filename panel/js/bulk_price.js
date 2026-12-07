@@ -3,6 +3,8 @@
 
     var MAX_AMOUNT = 999999999999;
     var MAX_SELECTION = 2000;
+    var MIN_PERCENT = 1;
+    var MAX_PERCENT = 99;
     var FA_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
     function fa(n) {
@@ -18,6 +20,11 @@
         if (cls) el.className = cls;
         if (text !== undefined && text !== null) el.textContent = text;
         return el;
+    }
+
+    function discounted(price, percent) {
+        if (!(price > 0)) return 0;
+        return Math.round((price * (100 - percent)) / 100);
     }
 
     function newRequestId() {
@@ -45,6 +52,7 @@
         box.appendChild(live);
 
         var op = '';
+        var discountMode = 'apply';
         var options = null;
         var criteria = { cat_mode: 'all', category: '', panel: '', q: '' };
         var selected = new Map();
@@ -79,7 +87,19 @@
             setTimeout(function () { live.textContent = msg; }, 30);
         }
 
-        function opWord() { return op === 'increase' ? 'افزایش' : 'کاهش'; }
+        function isDiscount() { return op === 'discount'; }
+
+        function isRemove() { return isDiscount() && discountMode === 'remove'; }
+
+        function opWord() {
+            if (isDiscount()) return isRemove() ? 'حذف تخفیف' : 'تخفیف درصدی';
+            return op === 'increase' ? 'افزایش' : 'کاهش';
+        }
+
+        function apiOperation() {
+            if (isDiscount()) return isRemove() ? 'discount_remove' : 'discount';
+            return op;
+        }
 
         function request(method, params, body) {
             var opts = {
@@ -114,7 +134,14 @@
         }
 
         function parseAmount() {
+            if (isRemove()) return 0;
             var raw = '';
+            if (isDiscount()) {
+                raw = ui.amount ? String(ui.amount.value).trim().replace(/[۰-۹]/g, function (d) { return String(FA_DIGITS.indexOf(d)); }).replace(/[٪%\s]/g, '') : '';
+                if (!/^\d{1,3}$/.test(raw)) return null;
+                var pct = parseInt(raw, 10);
+                return pct >= MIN_PERCENT && pct <= MAX_PERCENT ? pct : null;
+            }
             if (ui.amount) {
                 raw = window.FaoximaMoneyInput ? window.FaoximaMoneyInput.rawValue(ui.amount) : String(ui.amount.value).replace(/\D/g, '');
             }
@@ -124,22 +151,26 @@
             return n >= 1 && n <= MAX_AMOUNT ? n : null;
         }
 
-        function newPriceOf(price, amount) {
-            return op === 'increase' ? price + amount : price - amount;
+        function newPriceOf(p, amount) {
+            if (isDiscount()) return isRemove() ? p.price : discounted(p.price, amount);
+            return op === 'increase' ? p.price + amount : p.price - amount;
         }
 
         function analysis() {
             var amount = parseAmount();
             var negatives = [];
             var overs = [];
+            var zeros = [];
             if (amount !== null) {
                 selected.forEach(function (p) {
-                    var np = newPriceOf(p.price, amount);
-                    if (np < 0) negatives.push(p);
+                    var np = newPriceOf(p, amount);
+                    if (isDiscount()) {
+                        if (!isRemove() && np < 1) zeros.push(p);
+                    } else if (np < 0) negatives.push(p);
                     else if (np > MAX_AMOUNT) overs.push(p);
                 });
             }
-            return { amount: amount, negatives: negatives, overs: overs };
+            return { amount: amount, negatives: negatives, overs: overs, zeros: zeros };
         }
 
         function setAlert(kind, message, products) {
@@ -172,7 +203,7 @@
                 ? 'اعمال ' + opWord() + ' روی ' + fa(count) + ' محصول'
                 : 'اعمال ' + opWord();
 
-            var raw = ui.amount.value.trim();
+            var raw = isRemove() ? '' : ui.amount.value.trim();
             var amountBad = raw !== '' && a.amount === null;
             ui.amountError.hidden = !amountBad;
             ui.amount.setAttribute('aria-invalid', amountBad ? 'true' : 'false');
@@ -181,8 +212,10 @@
                 ui.submit.disabled = true;
                 return;
             }
-            var blocked = a.negatives.length > 0 || a.overs.length > 0;
-            if (a.negatives.length) {
+            var blocked = a.negatives.length > 0 || a.overs.length > 0 || a.zeros.length > 0;
+            if (a.zeros.length) {
+                setAlert('error', 'با این درصد، قیمت نهایی این محصولات صفر می‌شود؛ درصد را کمتر کنید یا آن‌ها را از انتخاب خارج کنید:', a.zeros);
+            } else if (a.negatives.length) {
                 setAlert('error', 'قیمت جدید این محصولات منفی می‌شود؛ مبلغ را کمتر کنید یا آن‌ها را از انتخاب خارج کنید:', a.negatives);
             } else if (a.overs.length) {
                 setAlert('error', 'قیمت جدید این محصولات از حداکثر مقدار مجاز بیشتر می‌شود:', a.overs);
@@ -190,9 +223,17 @@
                 setAlert('', '');
             }
             ui.submit.disabled = count === 0 || a.amount === null || blocked;
-            ui.summary.textContent = a.amount !== null && count > 0
-                ? opWord() + ' ' + fa(money(a.amount)) + ' تومان به قیمت پایه هر محصول انتخابی'
-                : '';
+            if (isDiscount()) {
+                ui.summary.textContent = count > 0 && a.amount !== null
+                    ? (isRemove()
+                        ? 'تخفیف درصدی محصولات انتخابی حذف می‌شود و قیمت فروش به قیمت پایه برمی‌گردد.'
+                        : 'تخفیف خودکار ' + fa(a.amount) + '٪ روی قیمت پایه هر محصول انتخابی ثبت می‌شود؛ قیمت پایه تغییر نمی‌کند.')
+                    : '';
+            } else {
+                ui.summary.textContent = a.amount !== null && count > 0
+                    ? opWord() + ' ' + fa(money(a.amount)) + ' تومان به قیمت پایه هر محصول انتخابی'
+                    : '';
+            }
             renderRowsPreview();
         }
 
@@ -209,20 +250,23 @@
         function paintNew(cell, p, amount) {
             cell.className = 'bp-new';
             cell.textContent = '';
-            var lbl = make('span', 'bp-lbl', 'جدید');
+            var lbl = make('span', 'bp-lbl', isDiscount() ? 'قیمت نهایی' : 'جدید');
             cell.appendChild(lbl);
             if (!p || amount === null) {
                 cell.appendChild(make('span', 'bp-val bp-val--muted', '—'));
                 return;
             }
-            var np = newPriceOf(p.price, amount);
-            var bad = np < 0 || np > MAX_AMOUNT;
+            var np = newPriceOf(p, amount);
+            var bad = isDiscount() ? (!isRemove() && np < 1) : (np < 0 || np > MAX_AMOUNT);
             cell.classList.add(bad ? 'is-bad' : 'is-ok');
+            if (isDiscount() && !isRemove()) {
+                cell.appendChild(make('span', 'bp-pct', fa(amount) + '٪'));
+            }
             cell.appendChild(make('span', 'bp-val', money(np)));
         }
 
         function metaOf(it) {
-            return { id: it.id, name: it.name, price: it.price, panels: it.panels || [], categories: it.categories || [] };
+            return { id: it.id, name: it.name, price: it.price, discount: it.discount || 0, panels: it.panels || [], categories: it.categories || [] };
         }
 
         function toggleItem(it, on) {
@@ -276,11 +320,14 @@
 
             var prices = make('span', 'bp-prices');
             var cur = make('span', 'bp-cur');
-            cur.appendChild(make('span', 'bp-lbl', 'فعلی'));
+            cur.appendChild(make('span', 'bp-lbl', isDiscount() ? 'قیمت پایه' : 'فعلی'));
             if (invalid) {
                 cur.appendChild(make('span', 'badge badge-danger', 'قیمت نامعتبر'));
             } else {
                 cur.appendChild(make('span', 'bp-val', money(it.price)));
+                if (it.discount > 0) {
+                    cur.appendChild(make('span', 'bp-disc', 'تخفیف فعلی ' + fa(it.discount) + '٪'));
+                }
             }
             prices.appendChild(cur);
 
@@ -530,6 +577,10 @@
             ui.back.disabled = on;
             ui.tabResults.disabled = on;
             ui.tabSelected.disabled = on;
+            if (ui.modeApply) {
+                ui.modeApply.disabled = on;
+                ui.modeRemove.disabled = on;
+            }
             if (on) {
                 ui.submit.textContent = 'در حال ثبت…';
                 renderList();
@@ -541,13 +592,13 @@
 
         function signature(a) {
             var ids = Array.from(selected.keys()).sort(function (x, y) { return x - y; });
-            return op + '|' + a.amount + '|' + ids.map(function (id) { return id + ':' + selected.get(id).price; }).join(',');
+            return apiOperation() + '|' + a.amount + '|' + ids.map(function (id) { var s = selected.get(id); return id + ':' + s.price + ':' + (s.discount || 0); }).join(',');
         }
 
         function submit() {
             if (pending) return;
             var a = analysis();
-            if (!selected.size || a.amount === null || a.negatives.length || a.overs.length) {
+            if (!selected.size || a.amount === null || a.negatives.length || a.overs.length || a.zeros.length) {
                 refreshFooter();
                 return;
             }
@@ -557,10 +608,14 @@
                 requestId = newRequestId();
             }
             var payload = [];
-            selected.forEach(function (p) { payload.push({ id: p.id, price: String(p.price) }); });
+            selected.forEach(function (p) {
+                var row = { id: p.id, price: String(p.price) };
+                if (isDiscount()) row.discount = String(p.discount || 0);
+                payload.push(row);
+            });
             var body = 'action=apply'
                 + '&_csrf=' + encodeURIComponent(csrf)
-                + '&operation=' + encodeURIComponent(op)
+                + '&operation=' + encodeURIComponent(apiOperation())
                 + '&amount=' + encodeURIComponent(String(a.amount))
                 + '&request_id=' + encodeURIComponent(requestId)
                 + '&items=' + encodeURIComponent(JSON.stringify(payload));
@@ -603,7 +658,10 @@
                 if (Array.isArray(b.items)) {
                     b.items.forEach(function (it) {
                         var s = selected.get(it.id);
-                        if (s && it.price !== null) s.price = it.price;
+                        if (s && it.price !== null) {
+                            s.price = it.price;
+                            s.discount = it.discount || 0;
+                        }
                     });
                 }
                 var stale = [];
@@ -625,7 +683,7 @@
                 refreshFooter();
                 return;
             }
-            if (b.error === 'negative_price' || b.error === 'over_limit' || b.error === 'invalid_price') {
+            if (b.error === 'negative_price' || b.error === 'over_limit' || b.error === 'invalid_price' || b.error === 'zero_price') {
                 setAlert('error', b.message || 'درخواست نامعتبر است.', Array.isArray(b.products) ? b.products : []);
                 ui.alert.setAttribute('data-sticky', '1');
                 return;
@@ -640,10 +698,18 @@
             bodyEl.textContent = '';
             bodyEl.classList.add('bp-body--done');
             var wrap = make('div', 'bp-done');
-            wrap.appendChild(make('div', 'bp-done__title', opWord() + ' قیمت روی ' + fa(b.updated) + ' محصول با موفقیت اعمال شد.'));
+            var discountResult = b.operation === 'discount' || b.operation === 'discount_remove';
+            wrap.appendChild(make('div', 'bp-done__title', discountResult
+                ? opWord() + ' روی ' + fa(b.updated) + ' محصول با موفقیت ثبت شد.'
+                : opWord() + ' قیمت روی ' + fa(b.updated) + ' محصول با موفقیت اعمال شد.'));
             if (b.replayed) wrap.appendChild(make('div', 'bp-hint', 'این درخواست پیش‌تر ثبت شده بود و دوباره اعمال نشد.'));
             var ul = make('ul', 'bp-done__list');
             (b.items || []).slice(0, 8).forEach(function (c) {
+                if (discountResult) {
+                    var pct = c.new_discount > 0 ? fa(c.new_discount) + '٪' : 'بدون تخفیف';
+                    ul.appendChild(make('li', '', '#' + fa(c.id) + ' ' + c.name + ' (پایه ' + money(c.price) + '، ' + pct + '): ' + money(c.old) + ' ← ' + money(c.new) + ' تومان'));
+                    return;
+                }
                 ul.appendChild(make('li', '', '#' + fa(c.id) + ' ' + c.name + ': ' + money(c.old) + ' ← ' + money(c.new) + ' تومان'));
             });
             if ((b.items || []).length > 8) ul.appendChild(make('li', '', 'و ' + fa(b.items.length - 8) + ' محصول دیگر'));
@@ -653,7 +719,7 @@
             close.addEventListener('click', function () { closeSelf(); });
             wrap.appendChild(close);
             bodyEl.appendChild(wrap);
-            announce('تغییر قیمت با موفقیت اعمال شد.');
+            announce(discountResult ? 'تغییر تخفیف با موفقیت ثبت شد.' : 'تغییر قیمت با موفقیت اعمال شد.');
             close.focus();
         }
 
@@ -664,6 +730,7 @@
 
         function showStepOne() {
             op = '';
+            discountMode = 'apply';
             ui = {};
             loadToken++;
             matchToken++;
@@ -674,10 +741,11 @@
             bodyEl.textContent = '';
             bodyEl.classList.remove('bp-body--done');
             bodyEl.classList.remove('bp-body--work');
-            var hint = make('p', 'bp-hint', 'نوع عملیات را انتخاب کنید. مبلغ به‌صورت ثابت و به تومان روی قیمت فعلی محصولات اعمال می‌شود.');
+            var hint = make('p', 'bp-hint', 'نوع عملیات را انتخاب کنید. افزایش و کاهش، مبلغ ثابت (تومان) را روی قیمت پایه اعمال می‌کنند؛ تخفیف درصدی قیمت پایه را تغییر نمی‌دهد.');
             var grid = make('div', 'bp-ops');
             [['increase', 'افزایش گروهی قیمت محصول', 'مبلغ واردشده به قیمت هر محصول انتخابی اضافه می‌شود.'],
-             ['decrease', 'کاهش گروهی قیمت محصول', 'مبلغ واردشده از قیمت هر محصول انتخابی کم می‌شود.']].forEach(function (o) {
+             ['decrease', 'کاهش گروهی قیمت محصول', 'مبلغ واردشده از قیمت هر محصول انتخابی کم می‌شود.'],
+             ['discount', 'تخفیف درصدی', 'یک درصد تخفیف خودکار روی قیمت پایه هر محصول انتخابی ثبت یا حذف می‌شود.']].forEach(function (o) {
                 var b = make('button', 'bp-op bp-op--' + o[0]);
                 b.type = 'button';
                 b.setAttribute('data-op', o[0]);
@@ -701,12 +769,36 @@
             return { group: g, select: s };
         }
 
+        function refreshDiscountState() {
+            if (!isDiscount() || !ui.amountField) return;
+            ui.modeApply.setAttribute('aria-pressed', isRemove() ? 'false' : 'true');
+            ui.modeRemove.setAttribute('aria-pressed', isRemove() ? 'true' : 'false');
+            ui.modeApply.classList.toggle('is-active', !isRemove());
+            ui.modeRemove.classList.toggle('is-active', isRemove());
+            ui.amountField.hidden = isRemove();
+            ui.badge.textContent = isRemove() ? 'حذف تخفیف' : 'تخفیف درصدی';
+            ui.badge.className = 'badge ' + (isRemove() ? 'badge-gray' : 'badge-warning');
+        }
+
+        function setDiscountMode(mode) {
+            if (pending || discountMode === mode) return;
+            discountMode = mode;
+            requestId = '';
+            requestSig = '';
+            ui.alert.removeAttribute('data-sticky');
+            setAlert('', '');
+            refreshDiscountState();
+            renderList();
+            refreshFooter();
+        }
+
         function startWork(chosen) {
             op = chosen;
+            discountMode = 'apply';
             ui = {};
             bodyEl.textContent = '';
             bodyEl.classList.add('bp-body--work');
-            titleEl.textContent = (op === 'increase' ? 'افزایش گروهی قیمت محصول' : 'کاهش گروهی قیمت محصول');
+            titleEl.textContent = isDiscount() ? 'تخفیف درصدی محصولات' : (op === 'increase' ? 'افزایش گروهی قیمت محصول' : 'کاهش گروهی قیمت محصول');
 
             var top = make('div', 'bp-top');
             ui.back = make('button', 'btn btn-soft-purple btn-sm', 'تغییر نوع عملیات');
@@ -718,12 +810,29 @@
                 if (first) first.focus();
             });
             top.appendChild(ui.back);
-            top.appendChild(make('span', 'badge ' + (op === 'increase' ? 'badge-success' : 'badge-danger'), op === 'increase' ? 'افزایش' : 'کاهش'));
+            ui.badge = make('span', 'badge ' + (isDiscount() ? 'badge-warning' : (op === 'increase' ? 'badge-success' : 'badge-danger')), isDiscount() ? 'تخفیف درصدی' : (op === 'increase' ? 'افزایش' : 'کاهش'));
+            top.appendChild(ui.badge);
+            if (isDiscount()) {
+                var modes = make('div', 'bp-tabs bp-modes');
+                ui.modeApply = make('button', 'bp-tab is-active', 'ثبت تخفیف');
+                ui.modeApply.type = 'button';
+                ui.modeApply.setAttribute('aria-pressed', 'true');
+                ui.modeRemove = make('button', 'bp-tab', 'حذف تخفیف');
+                ui.modeRemove.type = 'button';
+                ui.modeRemove.setAttribute('aria-pressed', 'false');
+                ui.modeApply.addEventListener('click', function () { setDiscountMode('apply'); });
+                ui.modeRemove.addEventListener('click', function () { setDiscountMode('remove'); });
+                modes.appendChild(ui.modeApply);
+                modes.appendChild(ui.modeRemove);
+                top.appendChild(modes);
+            }
             bodyEl.appendChild(top);
 
             var note = make('details', 'bp-note');
-            note.appendChild(make('summary', '', 'توضیح درباره قیمت مشترک محصولات'));
-            note.appendChild(make('p', '', 'هر محصول فقط یک قیمت مشترک دارد. انتخاب پنل فقط محصولات را فیلتر می‌کند و تغییر قیمت محصولِ مشترک در همه پنل‌ها و دسته‌بندی‌هایی که از آن استفاده می‌کنند اعمال می‌شود. این مبلغ روی قیمت پایه (تومان) اعمال می‌شود و در پنل‌های دارای ضریب ارز، قیمت نهایی از روی آن محاسبه می‌شود.'));
+            note.appendChild(make('summary', '', isDiscount() ? 'توضیح درباره تخفیف درصدی' : 'توضیح درباره قیمت مشترک محصولات'));
+            note.appendChild(make('p', '', isDiscount()
+                ? 'درصد تخفیف روی قیمت پایه هر محصول ذخیره می‌شود و قیمت پایه تغییر نمی‌کند. تخفیف بدون کد و فقط برای خرید جدید همین محصولات (ربات و مینی‌اپ) اعمال می‌شود. ثبت دوباره، درصد قبلی را جایگزین می‌کند و با «حذف تخفیف» قیمت فروش به قیمت پایه برمی‌گردد. اگر تخفیف دیگری برای کاربر قیمت کمتری بدهد، فقط همان تخفیف اعمال می‌شود.'
+                : 'هر محصول فقط یک قیمت مشترک دارد. انتخاب پنل فقط محصولات را فیلتر می‌کند و تغییر قیمت محصولِ مشترک در همه پنل‌ها و دسته‌بندی‌هایی که از آن استفاده می‌کنند اعمال می‌شود. این مبلغ روی قیمت پایه (تومان) اعمال می‌شود و در پنل‌های دارای ضریب ارز، قیمت نهایی از روی آن محاسبه می‌شود.'));
             note.open = window.innerWidth > 760 && window.innerHeight > 520;
             bodyEl.appendChild(note);
 
@@ -793,7 +902,7 @@
             ui.listHead = make('div', 'bp-listhead');
             ui.listHead.setAttribute('aria-hidden', 'true');
             ui.listHead.hidden = true;
-            ['', 'شناسه', 'نام محصول', 'پنل / دسته‌بندی', 'قیمت فعلی', 'قیمت جدید'].forEach(function (t) {
+            ['', 'شناسه', 'نام محصول', 'پنل / دسته‌بندی', isDiscount() ? 'قیمت پایه' : 'قیمت فعلی', isDiscount() ? 'قیمت نهایی' : 'قیمت جدید'].forEach(function (t) {
                 ui.listHead.appendChild(make('span', '', t));
             });
             ui.state = make('div', 'bp-state');
@@ -815,16 +924,22 @@
             ui.alert.setAttribute('role', 'alert');
             var row = make('div', 'bp-foot__row');
             var amountField = make('div', 'bp-field bp-amount');
-            var al = make('label', 'form-label', 'مبلغ ' + (op === 'increase' ? 'افزایش' : 'کاهش') + ' (تومان)');
+            ui.amountField = amountField;
+            var al = make('label', 'form-label', isDiscount() ? 'درصد تخفیف (۱ تا ۹۹)' : 'مبلغ ' + (op === 'increase' ? 'افزایش' : 'کاهش') + ' (تومان)');
             al.setAttribute('for', 'bp-amount');
             ui.amount = make('input', 'form-control');
             ui.amount.type = 'text';
             ui.amount.id = 'bp-amount';
-            ui.amount.setAttribute('data-money', '');
-            ui.amount.placeholder = 'مثلاً 50,000';
+            if (isDiscount()) {
+                ui.amount.placeholder = 'مثلاً 20';
+                ui.amount.maxLength = 3;
+            } else {
+                ui.amount.setAttribute('data-money', '');
+                ui.amount.placeholder = 'مثلاً 50,000';
+            }
             ui.amount.setAttribute('inputmode', 'numeric');
             ui.amount.autocomplete = 'off';
-            ui.amountError = make('small', 'bp-field__error', 'مبلغ باید یک عدد صحیح مثبت (به تومان) باشد.');
+            ui.amountError = make('small', 'bp-field__error', isDiscount() ? 'درصد تخفیف باید یک عدد صحیح بین ۱ تا ۹۹ باشد.' : 'مبلغ باید یک عدد صحیح مثبت (به تومان) باشد.');
             ui.amountError.hidden = true;
             amountField.appendChild(al);
             amountField.appendChild(ui.amount);
@@ -839,7 +954,7 @@
             footEl.appendChild(row);
             footEl.appendChild(ui.summary);
 
-            if (window.FaoximaMoneyInput) window.FaoximaMoneyInput.wire(ui.amount);
+            if (window.FaoximaMoneyInput && !isDiscount()) window.FaoximaMoneyInput.wire(ui.amount);
 
             ui.amount.addEventListener('beforeinput', function (ev) {
                 if (ev.data && /[.٫٬\-−+eE\/]/.test(ev.data.replace(/[,٬]/g, ''))) {
@@ -884,6 +999,7 @@
             selected.clear();
             view = 'results';
             page = 1;
+            refreshDiscountState();
             loadList(1);
             refreshFooter();
             ui.category.focus();

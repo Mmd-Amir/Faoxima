@@ -6,9 +6,17 @@ use PDO;
 
 final class CatalogKeyboard
 {
-    public static function products($pdo, $textbotlang, $from_id, $location,$query,$pricediscount,$datakeyboard,$statuscustom = false,$backuser = "backuser", $valuetow = null,$customvolume = "customsellvolume", $agentFilter = null, $params = [], $excludeHiddenPanels = false)
+    private static array $discountedProducts = [];
+
+    public static function discountedProducts(): array
+    {
+        return self::$discountedProducts;
+    }
+
+    public static function products($pdo, $textbotlang, $from_id, $location,$query,$pricediscount,$datakeyboard,$statuscustom = false,$backuser = "backuser", $valuetow = null,$customvolume = "customsellvolume", $agentFilter = null, $params = [], $excludeHiddenPanels = false, $productDiscount = false)
     {
         $product = ['inline_keyboard' => []];
+        self::$discountedProducts = [];
         $statusshowprice = \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'showprice') ? "onshowprice" : "offshowprice";
         $stmt = $pdo->prepare($query);
         $stmt->execute($params);
@@ -61,11 +69,17 @@ final class CatalogKeyboard
 
 
             $result = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyToProduct($result, $fxPanelRow);
+            $autoListRow = $result;
             if(intval($pricediscount) != 0){
                 $resultper = ($result['price_product'] * $pricediscount) / 100;
                 $result['price_product'] = $result['price_product'] -$resultper;
             }
             $result['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($result['price_product'], $fxPanelRow, 'product');
+            $autoDiscount = $productDiscount ? \Faoxima\Orders\Discounts\ProductDiscount::resolve($autoListRow, $fxPanelRow, $result['price_product']) : ['applied' => false];
+            if (!empty($autoDiscount['applied'])) {
+                $result['price_product'] = $autoDiscount['final_price'];
+                self::$discountedProducts[] = ['name' => (string) ($result['name_product'] ?? ''), 'percent' => (int) $autoDiscount['percent']];
+            }
             $callbackToken = trim((string)($result['code_product'] ?? ''));
             $callbackData = "{$datakeyboard}{$callbackToken}{$valuetow}";
             if ($callbackToken === '' || strlen($callbackData) > 64) {

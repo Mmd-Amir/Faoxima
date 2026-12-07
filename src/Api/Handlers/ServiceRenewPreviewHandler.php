@@ -59,6 +59,9 @@ final class ServiceRenewPreviewHandler extends \Faoxima\Api\Handlers\BaseHandler
                 \Faoxima\Api\Runtime\Response::badRequest($e->getMessage());
             }
             $monetary['price'] = $panel['_custom_quote_total'];
+            if (isset($panel['_custom_quote_auto']) && is_array($panel['_custom_quote_auto'])) {
+                $monetary += \Faoxima\Orders\Discounts\ProductDiscount::apiFields($panel['_custom_quote_auto']);
+            }
             $monetary['fx_quote'] = \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $kinds);
         } else {
             $code = \Faoxima\Api\Runtime\Input::string($this->data, 'product_code');

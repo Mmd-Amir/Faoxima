@@ -17,6 +17,9 @@ final class BulkPrice
             'invalid_payload' => 'داده ارسالی نامعتبر است.',
             'invalid_operation' => 'نوع عملیات نامعتبر است.',
             'invalid_amount' => 'مبلغ باید یک عدد صحیح مثبت (به تومان) و در محدوده مجاز باشد.',
+            'invalid_percent' => 'درصد تخفیف باید یک عدد صحیح بین ۱ تا ۹۹ باشد.',
+            'zero_price' => 'با این درصد، قیمت نهایی برخی محصولات صفر می‌شود. درصد را کمتر کنید یا آن‌ها را از انتخاب خارج کنید.',
+            'schema_unavailable' => 'ستون تخفیف محصولات در پایگاه داده ایجاد نشد. ابتدا به‌روزرسانی جداول را اجرا کنید.',
             'invalid_request_id' => 'شناسه درخواست نامعتبر است. دوباره تلاش کنید.',
             'empty_selection' => 'هیچ محصولی انتخاب نشده است.',
             'too_many' => 'تعداد محصولات انتخاب‌شده بیش از حد مجاز است.',
@@ -24,7 +27,7 @@ final class BulkPrice
             'invalid_price' => 'قیمت ذخیره‌شده برخی محصولات معتبر نیست. ابتدا قیمت آن‌ها را از صفحه ویرایش اصلاح کنید.',
             'negative_price' => 'قیمت جدید برخی محصولات منفی می‌شود. عملیات اعمال نشد.',
             'over_limit' => 'قیمت جدید برخی محصولات از حداکثر مقدار مجاز بیشتر می‌شود.',
-            'stale' => 'قیمت برخی محصولات پس از پیش‌نمایش تغییر کرده است. پیش‌نمایش به‌روزرسانی شد؛ دوباره بررسی و ثبت کنید.',
+            'stale' => 'قیمت یا تخفیف برخی محصولات پس از پیش‌نمایش تغییر کرده است. پیش‌نمایش به‌روزرسانی شد؛ دوباره بررسی و ثبت کنید.',
             'request_conflict' => 'این شناسه درخواست پیش‌تر با اطلاعات دیگری استفاده شده است. دوباره تلاش کنید.',
             'engine_unsupported' => 'موتور جدول محصولات از تراکنش پشتیبانی نمی‌کند و تغییر گروهی قیمت امن نیست.',
             'server_error' => 'خطای داخلی سرور. جزئیات در لاگ سرور ثبت شد.',
@@ -102,6 +105,7 @@ final class BulkPrice
             'name' => (string)($row['name_product'] ?? ''),
             'price' => $price,
             'price_raw' => $price === null ? (string)($row['price_product'] ?? '') : null,
+            'discount' => \Faoxima\Orders\Discounts\ProductDiscount::percentOf($row),
             'panels' => self::fx_bp_split_csv($row['Location'] ?? ''),
             'categories' => self::fx_bp_split_csv($row['category'] ?? ''),
         ];
@@ -124,7 +128,8 @@ final class BulkPrice
         $panel = trim((string)($filter['panel'] ?? ''));
         $q = trim(self::fx_bp_normalize_digits((string)($filter['q'] ?? '')));
 
-        $rows = $pdo->query("SELECT id, name_product, price_product, Location, category" . ($panel !== '' ? ", hide_panel" : "") . " FROM product ORDER BY (position = 0) ASC, position ASC, id ASC");
+        $discountColumn = \Faoxima\Orders\Discounts\ProductDiscount::productColumnReady($pdo) ? ", discount_percent" : "";
+        $rows = $pdo->query("SELECT id, name_product, price_product, Location, category" . $discountColumn . ($panel !== '' ? ", hide_panel" : "") . " FROM product ORDER BY (position = 0) ASC, position ASC, id ASC");
 
         $out = [];
         $seen = [];
@@ -306,6 +311,129 @@ final class BulkPrice
         }
 
         return ['status' => 200, 'body' => ['ok' => true, 'updated' => count($changes), 'items' => $changes]];
+    }
+
+    public static function fx_bp_apply_discount(PDO $pdo, string $admin, string $requestId, string $operation, int $percent, array $expected): array
+    {
+        ksort($expected);
+        $ids = array_keys($expected);
+        $hash = hash('sha256', json_encode([$operation, $percent, $expected]));
+
+        if (!self::fx_bp_table_transactional($pdo)) {
+            return ['status' => 500, 'body' => ['ok' => false, 'error' => 'engine_unsupported']];
+        }
+        self::fx_bp_ensure_schema($pdo);
+        if (!\Faoxima\Orders\Discounts\ProductDiscount::ensureSchema($pdo)) {
+            return ['status' => 500, 'body' => ['ok' => false, 'error' => 'schema_unavailable']];
+        }
+
+        try {
+            $pdo->beginTransaction();
+
+            try {
+                $ins = $pdo->prepare("INSERT INTO product_bulk_price_log (request_id, admin_user, payload_hash, operation, amount, changes, created_at) VALUES (?, ?, ?, ?, ?, '', ?)");
+                $ins->execute([$requestId, mb_substr($admin, 0, 190, 'UTF-8'), $hash, $operation, $percent, time()]);
+            } catch (\PDOException $e) {
+                if ((string)$e->getCode() !== '23000') {
+                    throw $e;
+                }
+                $pdo->rollBack();
+                $prev = $pdo->prepare("SELECT payload_hash, changes FROM product_bulk_price_log WHERE request_id = ? LIMIT 1");
+                $prev->execute([$requestId]);
+                $row = $prev->fetch(PDO::FETCH_ASSOC);
+                if (!$row || !hash_equals((string)$row['payload_hash'], $hash)) {
+                    return ['status' => 409, 'body' => ['ok' => false, 'error' => 'request_conflict']];
+                }
+                $items = json_decode((string)$row['changes'], true);
+                return ['status' => 200, 'body' => ['ok' => true, 'replayed' => true, 'operation' => $operation, 'updated' => is_array($items) ? count($items) : 0, 'items' => is_array($items) ? $items : []]];
+            }
+
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $sel = $pdo->prepare("SELECT id, name_product, price_product, discount_percent, Location, category FROM product WHERE id IN ($in) ORDER BY id ASC FOR UPDATE");
+            $sel->execute($ids);
+            $rows = [];
+            foreach ($sel->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $rows[(int)$r['id']] = $r;
+            }
+
+            if (count($rows) !== count($ids)) {
+                $pdo->rollBack();
+                $missing = array_values(array_diff($ids, array_keys($rows)));
+                return ['status' => 409, 'body' => ['ok' => false, 'error' => 'not_found', 'missing' => $missing]];
+            }
+
+            $invalid = [];
+            $stale = [];
+            $zero = [];
+            $changes = [];
+            foreach ($ids as $id) {
+                $r = $rows[$id];
+                $current = self::fx_bp_parse_price($r['price_product'] ?? '');
+                if ($current === null) {
+                    $invalid[] = ['id' => $id, 'name' => (string)$r['name_product'], 'price_raw' => (string)$r['price_product']];
+                    continue;
+                }
+                $currentDiscount = \Faoxima\Orders\Discounts\ProductDiscount::percentOf($r);
+                if ($current !== $expected[$id]['price'] || $currentDiscount !== $expected[$id]['discount']) {
+                    $stale[] = $id;
+                    continue;
+                }
+                $newDiscount = $operation === 'discount' ? $percent : 0;
+                if ($newDiscount > 0 && !\Faoxima\Orders\Discounts\ProductDiscount::payable($current, $newDiscount)) {
+                    $zero[] = ['id' => $id, 'name' => (string)$r['name_product'], 'price' => $current];
+                    continue;
+                }
+                $changes[] = [
+                    'id' => $id,
+                    'name' => (string)$r['name_product'],
+                    'price' => $current,
+                    'old_discount' => $currentDiscount,
+                    'new_discount' => $newDiscount,
+                    'old' => $currentDiscount > 0 ? \Faoxima\Orders\Discounts\ProductDiscount::discountedPrice($current, $currentDiscount) : $current,
+                    'new' => $newDiscount > 0 ? \Faoxima\Orders\Discounts\ProductDiscount::discountedPrice($current, $newDiscount) : $current,
+                ];
+            }
+
+            if ($invalid) {
+                $pdo->rollBack();
+                return ['status' => 422, 'body' => ['ok' => false, 'error' => 'invalid_price', 'products' => $invalid]];
+            }
+            if ($stale) {
+                $pdo->rollBack();
+                $fresh = [];
+                foreach ($rows as $r) {
+                    $fresh[] = self::fx_bp_row_view($r);
+                }
+                return ['status' => 409, 'body' => ['ok' => false, 'error' => 'stale', 'stale_ids' => $stale, 'items' => $fresh]];
+            }
+            if ($zero) {
+                $pdo->rollBack();
+                return ['status' => 422, 'body' => ['ok' => false, 'error' => 'zero_price', 'products' => $zero]];
+            }
+
+            $now = time();
+            $upd = $pdo->prepare("UPDATE product SET discount_percent = ?, discount_updated_at = ? WHERE id = ?");
+            foreach ($changes as $c) {
+                $upd->execute([$c['new_discount'], $now, $c['id']]);
+            }
+
+            $log = $pdo->prepare("UPDATE product_bulk_price_log SET changes = ? WHERE request_id = ?");
+            $log->execute([json_encode($changes, JSON_UNESCAPED_UNICODE), $requestId]);
+
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[bulk_price] discount: ' . get_class($e) . ': ' . $e->getMessage());
+            return ['status' => 500, 'body' => ['ok' => false, 'error' => 'server_error']];
+        }
+
+        if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
+            \Faoxima\Core\Database\SelectCache::clearSelectCache('product');
+        }
+
+        return ['status' => 200, 'body' => ['ok' => true, 'operation' => $operation, 'updated' => count($changes), 'items' => $changes]];
     }
 
     public static function fx_bp_modal_html(string $modalId): string

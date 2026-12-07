@@ -40,6 +40,13 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             $total = $amount * $pricePerUnit;
             $total = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($total, $panel, $fxKind);
         }
+        $autoExtra = ['applied' => false, 'list_price' => 0, 'percent' => 0];
+        if ($total !== null) {
+            $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($kind === 'time' ? 'time' : 'volume', $panel, $fxKind, $total, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($total, (int)($this->user['pricediscount'] ?? 0)), $panel, $fxKind), null, $amount);
+            if (!empty($autoExtra['applied'])) {
+                $total = $autoExtra['final_price'];
+            }
+        }
 
         \Faoxima\Api\Runtime\Response::ok([
             'username'        => (string)$invoice['username'],
@@ -54,7 +61,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             'fx_enabled'      => \Faoxima\Orders\Pricing\ExchangePricing::fxContext($panel, $fxKind) !== null,
             'fx_quote'        => \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKind),
             'fx_round_step'   => \Faoxima\Orders\Pricing\ExchangePricing::fxContext($panel, $fxKind)['round_step'] ?? null,
-        ]);
+        ] + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoExtra));
     }
 
     private function handleConfirm(): void
@@ -77,10 +84,20 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         $price = (float) ($amount * $pricePerUnit);
         $price = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($price, $panel, $fxKind);
+        $autoSection = $kind === 'time' ? 'time' : 'volume';
         if (\Faoxima\Orders\Pricing\ExchangePricing::fxContext($panel, $fxKind) !== null && !\Faoxima\Orders\Pricing\ExchangePricing::fxQuoteTokenValid(\Faoxima\Api\Runtime\Input::string($this->data, 'fx_quote'), $panel, $fxKind)) {
-            \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj((int) $price, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKind)));
+            $autoFx = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($autoSection, $panel, $fxKind, $price, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($price, (int)($this->user['pricediscount'] ?? 0)), $panel, $fxKind), null, $amount);
+            \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj((int) round((float) (!empty($autoFx['applied']) ? $autoFx['final_price'] : $price)), \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKind)) + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoFx));
         }
         $fxListPrice = (float) $price;
+        $quotedPrice = \Faoxima\Api\Runtime\Input::string($this->data, 'quoted_price');
+        if ($quotedPrice !== '' && \Faoxima\Api\Runtime\Input::string($this->data, 'discount_code') === '') {
+            $autoCheck = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($autoSection, $panel, $fxKind, $price, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($price, (int)($this->user['pricediscount'] ?? 0)), $panel, $fxKind), null, $amount);
+            $autoCheckPrice = (int) round((float) (!empty($autoCheck['applied']) ? $autoCheck['final_price'] : $price));
+            if (!is_numeric($quotedPrice) || (int) round((float) $quotedPrice) !== $autoCheckPrice) {
+                \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj($autoCheckPrice, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKind)) + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoCheck));
+            }
+        }
 
 
         $discountCode = \Faoxima\Api\Runtime\Input::string($this->data, 'discount_code');
@@ -105,7 +122,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             $discPriceBefore = $price;
             $price = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Discounts\DiscountRules::applyToPrice($dv['row'], $price), $panel, $fxKind);
-            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), [
+            $extraDiscountLog = [
                 'id_user' => $this->user['id'],
                 'id_invoice' => $invoice['id_invoice'] ?? null,
                 'code' => $discountCode,
@@ -116,7 +133,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'discount_amount' => $discPriceBefore - $price,
                 'price_after' => $price,
                 'section' => $kind === 'time' ? 'time' : 'volume',
-            ]);
+            ];
         }
 
 
@@ -127,8 +144,19 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
         $finalPrice = (int) round($finalPrice);
         $finalPrice = (int) \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($finalPrice, $panel, $fxKind);
+        $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($autoSection, $panel, $fxKind, $fxListPrice, $finalPrice, null, $amount);
+        $autoExtraRecord = [];
+        if (!empty($autoExtra['applied'])) {
+            $finalPrice = (int) round((float) $autoExtra['final_price']);
+            $discountCode = '';
+            unset($discPriceBefore, $extraDiscountLog);
+            $autoExtraRecord = ['auto_discount' => \Faoxima\Orders\Discounts\ProductDiscount::snapshot($autoExtra)];
+        }
+        if (isset($extraDiscountLog)) {
+            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), $extraDiscountLog);
+        }
         $fxBaseUnit = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, $this->fxPriceField($invoice, $kind), (string)($this->user['agent'] ?? 'f'));
-        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKind, $amount * ($fxBaseUnit ?? 0), $finalPrice, $fxListPrice - $finalPrice, ['quantity' => $amount, 'unit_price' => (int) $pricePerUnit, 'source_channel' => 'miniapp']);
+        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKind, $amount * ($fxBaseUnit ?? 0), $finalPrice, $fxListPrice - $finalPrice, ['quantity' => $amount, 'unit_price' => (int) $pricePerUnit, 'source_channel' => 'miniapp'] + $autoExtraRecord);
 
         $requestId = \Faoxima\Api\Runtime\Input::string($this->data, 'operation_id');
         if ($requestId !== '' && !preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $requestId)) {
@@ -169,7 +197,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             $orderId = bin2hex(random_bytes(4));
 
             $extendStateTow = $kind === 'time' ? 'getextratimeuser' : 'getextravolumeuser';
-            $opened = $this->openCheckout($extendStateTow, $extendStateTow . '|' . $invoice['username'] . '%' . $amount, (string) $invoice['username'], (int) $finalPrice, ['extra_kind' => $kind, 'extra_amount' => $amount]);
+            $opened = $this->openCheckout($extendStateTow, $extendStateTow . '|' . $invoice['username'] . '%' . $amount, (string) $invoice['username'], (int) $finalPrice, ['extra_kind' => $kind, 'extra_amount' => $amount] + $autoExtraRecord);
             $amountDue = (int) $opened['checkout']['external_amount'];
             \Faoxima\Core\Database\Db::update('user', 'Processing_value',     $amountDue,                              'id', $this->user['id']);
             \Faoxima\Core\Database\Db::update('user', 'Processing_value_one', $invoice['username'] . '%' . $amount, 'id', $this->user['id']);
@@ -211,7 +239,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
             'before' => empty($beforeSnapshot['exists']) ? null : \Faoxima\Services\Fulfillment\ProviderState::limits($beforeSnapshot),
             'target' => $targetState,
             'wallet_state' => 'charged',
-        ];
+        ] + $autoExtraRecord;
         $pdo = \Faoxima\Api\Runtime\Db::pdo();
         $ledgerNote = $kind === 'time'
             ? \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_serviceextra_ledger_debit_time', 'خرید زمان اضافه')

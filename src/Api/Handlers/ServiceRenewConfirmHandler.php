@@ -130,6 +130,12 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
                 ? \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount((int) round(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount((float) $product['price_product'], (int)($this->user['pricediscount'] ?? 0))), $panel, $fxKinds)
                 : $panel['_custom_quote_total'];
             $changed = \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj($fxDisplayPrice, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKinds));
+            if (empty($custom)) {
+                $autoDisplay = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $panel, $fxKinds, $product['price_product'], $fxDisplayPrice, $product);
+                $changed = \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj(!empty($autoDisplay['applied']) ? $autoDisplay['final_price'] : $fxDisplayPrice, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKinds)) + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoDisplay);
+            } elseif (isset($panel['_custom_quote_auto']) && is_array($panel['_custom_quote_auto'])) {
+                $changed += \Faoxima\Orders\Discounts\ProductDiscount::apiFields($panel['_custom_quote_auto']);
+            }
             if (!empty($custom)) {
                 $changed['price_per_gb'] = \Faoxima\Orders\Pricing\CustomDuration::fx_custom_resolve($panel, $this->user['agent'] ?? 'f', $product['Volume_constraint'], $product['Service_time'])['price_per_gb'];
                 $changed['duration_pricing'] = \Faoxima\Orders\Pricing\CustomDuration::fx_duration_config($panel, $this->user['agent'] ?? 'f')['enabled'];
@@ -137,6 +143,16 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
             \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), $changed);
         }
         $fxListPrice = (float) $product['price_product'];
+        $autoProduct = empty($custom) ? $product : null;
+        $quotedPrice = \Faoxima\Api\Runtime\Input::string($this->data, 'quoted_price');
+        if ($autoProduct !== null && $quotedPrice !== '') {
+            $autoCheckRegular = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount((int) round(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($fxListPrice, (int)($this->user['pricediscount'] ?? 0))), $panel, $fxKinds);
+            $autoCheck = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $panel, $fxKinds, $fxListPrice, $autoCheckRegular, $autoProduct);
+            $autoCheckFinal = !empty($autoCheck['applied']) ? $autoCheck['final_price'] : $autoCheckRegular;
+            if (!is_numeric($quotedPrice) || (int) round((float) $quotedPrice) !== (int) round((float) $autoCheckFinal)) {
+                \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiMessage(), \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedApiObj($autoCheckFinal, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteToken($panel, $fxKinds)) + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoCheck));
+            }
+        }
 
 
         $discountCode = \Faoxima\Api\Runtime\Input::string($this->data, 'discount_code');
@@ -154,7 +170,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             $discPriceBefore = (float)$product['price_product'];
             $product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Discounts\DiscountRules::applyToPrice($dv['row'], $discPriceBefore), $panel, $fxKinds);
-            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), [
+            $renewDiscountLog = [
                 'id_user' => $this->user['id'],
                 'id_invoice' => $invoice['id_invoice'] ?? null,
                 'code' => $discountCode,
@@ -165,7 +181,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'discount_amount' => $discPriceBefore - (float)$product['price_product'],
                 'price_after' => $product['price_product'],
                 'section' => 'extend',
-            ]);
+            ];
         }
 
 
@@ -176,7 +192,18 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
         $finalPrice = (int) round($finalPrice);
         $finalPrice = (int) \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($finalPrice, $panel, $fxKinds);
-        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKinds, $fxBasePrice, $finalPrice, $fxListPrice - $finalPrice, ['product' => (string)($product['code_product'] ?? ''), 'source_channel' => 'miniapp']);
+        $autoRenew = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $panel, $fxKinds, $fxListPrice, $finalPrice, $autoProduct);
+        $autoRenewRecord = [];
+        if (!empty($autoRenew['applied'])) {
+            $finalPrice = (int) round((float) $autoRenew['final_price']);
+            $discountCode = '';
+            unset($discPriceBefore, $renewDiscountLog);
+            $autoRenewRecord = ['auto_discount' => \Faoxima\Orders\Discounts\ProductDiscount::snapshot($autoRenew)];
+        }
+        if (isset($renewDiscountLog)) {
+            \Faoxima\Orders\Discounts\DiscountRules::logOrderDiscount(\Faoxima\Api\Runtime\Db::pdo(), $renewDiscountLog);
+        }
+        $fxSnapshot = \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($panel, $fxKinds, $fxBasePrice, $finalPrice, $fxListPrice - $finalPrice, ['product' => (string)($product['code_product'] ?? ''), 'source_channel' => 'miniapp'] + $autoRenewRecord);
 
 
         if (!empty($custom)) {
@@ -226,7 +253,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'code_product' => $soCode,
                 'id_order'     => $idOrder,
                 'reservation'  => $reservation,
-            ], JSON_UNESCAPED_UNICODE);
+            ] + $autoRenewRecord, JSON_UNESCAPED_UNICODE);
             $soValue = \Faoxima\Orders\Pricing\ExchangePricing::fxValueWithSnapshot($soValue, $fxSnapshot);
 
             try {
@@ -303,7 +330,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
         $pdo = \Faoxima\Api\Runtime\Db::pdo();
         $funding = \Faoxima\Services\Renewal\WalletRenewal::reserve(
             $pdo, $this->user, $invoice, $discountOperationId, $finalPrice, $discountCode,
-            \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_renewconfirm_ledger_debit_note', 'تمدید سرویس')
+            \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_renewconfirm_ledger_debit_note', 'تمدید سرویس'), $autoRenewRecord
         );
         if (empty($funding['ok'])) {
             $reason = (string) ($funding['reason'] ?? '');
@@ -518,7 +545,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'code_product' => \Faoxima\Services\Renewal\Plans::renewalNormalizeProductCode((string)$product['code_product']),
                 'id_order'     => $orderRand,
                 'reservation'  => $reservation,
-            ], JSON_UNESCAPED_UNICODE);
+            ] + $autoRenewRecord, JSON_UNESCAPED_UNICODE);
             $value = \Faoxima\Orders\Pricing\ExchangePricing::fxValueWithSnapshot($value, $fxSnapshot);
 
             $pdo = \Faoxima\Api\Runtime\Db::pdo();

@@ -8,11 +8,11 @@ use PDO;
 
 final class WalletRenewal
 {
-    public static function reserve(PDO $pdo, array $user, array $invoice, string $reference, float $price, string $discount, string $note): array
+    public static function reserve(PDO $pdo, array $user, array $invoice, string $reference, float $price, string $discount, string $note, array $meta = []): array
     {
         $invoiceId = (string) $invoice['id_invoice'];
         $order = ['operation_id' => $reference, 'invoice_id' => $invoiceId, 'ledger_invoice' => $invoiceId,
-            'discount_code' => $discount, 'wallet_state' => 'charged'];
+            'discount_code' => $discount, 'wallet_state' => 'charged'] + $meta;
         $result = WalletExtensions::reserve($pdo, $user, $invoice['username'], $order, 'wallet_renewal',
             $price, $user['agent'] ?? 'f', $note);
         return $result + ['order' => $order, 'price' => $price];

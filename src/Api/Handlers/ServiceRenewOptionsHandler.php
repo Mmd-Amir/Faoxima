@@ -60,6 +60,10 @@ final class ServiceRenewOptionsHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             $price = (int) round($price);
             $price = (int) \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($price, $panel, 'product');
+            $autoRenew = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('extend', $panel, 'product', $product['price_product'], $price, $product);
+            if (!empty($autoRenew['applied'])) {
+                $price = (int) round((float) $autoRenew['final_price']);
+            }
 
             $list[] = [
                 'code'         => (string)$product['code_product'],
@@ -74,7 +78,7 @@ final class ServiceRenewOptionsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'ip_limit_guard_active' => (($panel['ip_limit_guard'] ?? '') === 'onipguard'),
                 'symbolic_limit_enabled' => (\Faoxima\Telegram\Support\Texts::faoxima_symbolic_limit_label($product) !== null),
                 'symbolic_limit_users'   => (int)($product['symbolic_limit_users'] ?? 0),
-            ];
+            ] + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoRenew);
         }
 
 

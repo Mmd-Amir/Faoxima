@@ -175,10 +175,12 @@ final class PurchaseStart
                         $textproduct = \Faoxima\Telegram\Support\Texts::faoxima_render_text($textbotlang['users']['sell']['Service-select-first-no-category'], [
                             'panel' => $marzban_list_get['name_panel'],
                         ]);
+                        $productKeyboard = \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true, true);
+                        $textproduct = \Faoxima\Orders\Discounts\ProductDiscount::renderDiscountList($textproduct, \Faoxima\Telegram\Keyboard\CatalogKeyboard::discountedProducts());
                         if ($datain == "buy") {
-                            $rxScreen = Editmessagetext($from_id, $message_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true));
+                            $rxScreen = Editmessagetext($from_id, $message_id, $textproduct, $productKeyboard);
                         } else {
-                            $rxScreen = sendmessage($from_id, $textproduct, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardProduct($marzban_list_get['name_panel'], $query, $user['pricediscount'], $datakeyboard, $statuscustom, "backuser", null, "customsellvolume", $user['agent'], $queryParams, true), 'HTML');
+                            $rxScreen = sendmessage($from_id, $textproduct, $productKeyboard, 'HTML');
                         }
                     }
                 } else {

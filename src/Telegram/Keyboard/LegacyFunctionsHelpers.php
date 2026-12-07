@@ -4,10 +4,10 @@ namespace Faoxima\Telegram\Keyboard;
 
 final class LegacyFunctionsHelpers
 {
-    public static function KeyboardProduct($location,$query,$pricediscount,$datakeyboard,$statuscustom = false,$backuser = "backuser", $valuetow = null,$customvolume = "customsellvolume", $agentFilter = null, $params = [], $excludeHiddenPanels = false)
+    public static function KeyboardProduct($location,$query,$pricediscount,$datakeyboard,$statuscustom = false,$backuser = "backuser", $valuetow = null,$customvolume = "customsellvolume", $agentFilter = null, $params = [], $excludeHiddenPanels = false, $productDiscount = false)
 {
     global $pdo, $textbotlang, $from_id;
-    return \Faoxima\Telegram\Keyboard\CatalogKeyboard::products($pdo, $textbotlang, $from_id, $location, $query, $pricediscount, $datakeyboard, $statuscustom, $backuser, $valuetow, $customvolume, $agentFilter, $params, $excludeHiddenPanels);
+    return \Faoxima\Telegram\Keyboard\CatalogKeyboard::products($pdo, $textbotlang, $from_id, $location, $query, $pricediscount, $datakeyboard, $statuscustom, $backuser, $valuetow, $customvolume, $agentFilter, $params, $excludeHiddenPanels, $productDiscount);
 }
 
     public static function KeyboardCategory($location,$agent,$backuser = "backuser")

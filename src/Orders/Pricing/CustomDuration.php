@@ -132,6 +132,7 @@ final class CustomDuration
     {
         $kinds = ['custom_volume', 'custom_time'];
         $price = $flow === 'buy' ? (float)$product['price_product'] : (float)\Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($product['price_product'], $panel, $kinds);
+        $autoSubtotal = $price;
         $discount = (int)($user['pricediscount'] ?? 0);
         if ($flow === 'buy') {
             $price = \Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($price, min(100, max(0, $discount)));
@@ -148,7 +149,10 @@ final class CustomDuration
             $price = (int)round(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($price, $discount));
         }
         $panel['_custom_quote_user'] = [(string)$user['id'], (string)($user['agent'] ?? 'f'), $discount];
-        $panel['_custom_quote_total'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($price, $panel, $kinds);
+        $regularTotal = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($price, $panel, $kinds);
+        $auto = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($flow === 'buy' ? 'buy' : 'extend', $panel, $kinds, $autoSubtotal, $regularTotal);
+        $panel['_custom_quote_auto'] = $auto;
+        $panel['_custom_quote_total'] = !empty($auto['applied']) ? $auto['final_price'] : $regularTotal;
         $panel['_custom_quote_selection'] = [$flow, (int)$product['Volume_constraint'], (int)$product['Service_time'], $discountCode];
         return $panel;
     }

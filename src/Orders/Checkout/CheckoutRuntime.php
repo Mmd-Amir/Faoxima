@@ -191,7 +191,7 @@ final class CheckoutRuntime
                 'tow' => (string) ($p['tow'] ?? ''),
                 'four' => (string) ($p['four'] ?? ''),
                 'discount_code' => $p['discount_code'] ?? null,
-            ],
+            ] + (isset($p['auto_discount']) ? ['auto_discount' => $p['auto_discount']] : []),
         ]);
         if ($ck === null) {
             sendmessage($chatId, self::rx_ck_text('dyn_ck_failed', '❌ خطایی در آماده‌سازی پرداخت رخ داد. لطفاً مراحل را دوباره انجام دهید.'), null, 'HTML');

@@ -750,6 +750,7 @@ unset($adminWebPage);
         }
         .rich-preview__bubble a { color: #6ab2f2; pointer-events: none; }
         .rich-preview__hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+        .rich-vars { margin: 0 0 10px; }
         .rich-placeholders {
             margin-top: 8px;
             font-size: 11.5px;
@@ -1015,6 +1016,8 @@ unset($adminWebPage);
                                         <button type="button" class="btn btn-outline btn-sm" onclick="openTextEditor('text_custom_price_summary')">ویرایش متن مبلغ کل و قیمت هر گیگ</button>
                                         <span class="text-key__hint">برای تعیین جای خلاصهٔ قیمت، متغیر زیر را در متن یا جدول قرار دهید:</span>
                                         <span class="text-key__hint" dir="ltr">{custom_price_summary}</span>
+                                        <span class="text-key__hint">برای نمایش تخفیف ویژه، متغیرهای زیر را کنار جملهٔ آمادهٔ پرداخت (در همان خانهٔ جدول) بنویسید؛ در خرید بدون تخفیف ویژه، کل سطری که این متغیرها در آن است حذف می‌شود:</span>
+                                        <span class="text-key__hint" dir="ltr">{base_price}, {discount_percent}</span>
                                     <?php endif; ?>
                                     <?php if (\Faoxima\Telegram\Support\MessageTemplates::has($k)): ?>
                                         <span class="text-key__hint"><?php echo htmlspecialchars(\Faoxima\Telegram\Support\MessageTemplates::label($k), ENT_QUOTES, 'UTF-8'); ?></span>
@@ -1055,7 +1058,7 @@ unset($adminWebPage);
                                         data-rich-tables="<?php echo $richEligibility['tables'] ? '1' : '0'; ?>"
                                         data-rich-kind="<?php echo htmlspecialchars($richEligibility['kind'], ENT_QUOTES, 'UTF-8'); ?>"
                                         data-rich-reason="<?php echo htmlspecialchars($richEligibility['reason'], ENT_QUOTES, 'UTF-8'); ?>"
-                                        data-vars="<?php echo htmlspecialchars(json_encode(\Faoxima\Telegram\Support\MessageTemplates::variables($k), JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-vars="<?php echo htmlspecialchars(json_encode(\Faoxima\Admin\Web\Pages\TextbotRequestHelpers::faoxima_text_variables($k), JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT), ENT_QUOTES, 'UTF-8'); ?>"
                                         rows="1" readonly autocomplete="off" onfocus="openTextEditor(this.dataset.key)" onclick="openTextEditor(this.dataset.key)">
 <?php echo htmlspecialchars($v, ENT_QUOTES, 'UTF-8'); ?></textarea>
                                 <input type="hidden" id="rich-<?php echo htmlspecialchars($k, ENT_QUOTES); ?>" data-rich-key="<?php echo htmlspecialchars($k, ENT_QUOTES); ?>" data-orig="<?php echo htmlspecialchars($richJson, ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($richJson, ENT_QUOTES, 'UTF-8'); ?>">
@@ -1285,6 +1288,7 @@ unset($adminWebPage);
         </div>
         <div class="rich-layout">
             <div class="rich-editor-pane">
+                <div class="edit-vars rich-vars" id="richVars" hidden></div>
                 <div class="rich-blocks" id="richBlocks"></div>
                 <div class="rich-addbar">
                     <button type="button" class="fmt-btn rich-add-text" data-rich-block="p">＋ افزودن متن</button>
@@ -1415,6 +1419,36 @@ function renderEditVars(src) {
             area.focus();
             area.selectionStart = area.selectionEnd = start + token.length;
             area.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        host.appendChild(chip);
+    });
+}
+
+function renderRichVars(key) {
+    var host = document.getElementById('richVars');
+    if (!host) return;
+    var src = document.getElementById('ta-' + key);
+    var vars = {};
+    try { vars = JSON.parse((src && src.getAttribute('data-vars')) || '{}') || {}; } catch (e) { vars = {}; }
+    var names = Object.keys(vars);
+    host.textContent = '';
+    host.hidden = names.length === 0;
+    if (!names.length) return;
+    var title = document.createElement('span');
+    title.className = 'edit-vars__title';
+    title.textContent = 'متغیرهای قابل استفاده (مکان درج را در متن یا خانهٔ جدول انتخاب و سپس کلیک کنید):';
+    host.appendChild(title);
+    names.forEach(function (name) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'edit-vars__chip';
+        chip.dir = 'ltr';
+        chip.textContent = '{' + name + '}';
+        chip.title = String(vars[name] || '');
+        chip.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+        chip.addEventListener('click', function () {
+            if (richFocused && richFocused.isConnected && document.activeElement !== richFocused) richRestoreSelection();
+            richInsertHtml(rxEscHtml('{' + name + '}'));
         });
         host.appendChild(chip);
     });
@@ -3251,6 +3285,7 @@ function openRichEditor(key, source) {
         else note.textContent = '';
     }
     richRenderAll();
+    renderRichVars(key);
     openModal('modal-rich-text');
 }
 

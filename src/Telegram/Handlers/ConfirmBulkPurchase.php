@@ -91,7 +91,25 @@ final class ConfirmBulkPurchase
             } else {
                 $priceproduct = $info_product['price_product'] * $user['Processing_value_four'];
             }
-            if (\Faoxima\Orders\Pricing\CustomDuration::fx_custom_quote_context($marzban_list_get, $fxBulkKinds) !== null) {
+            $autoDiscount = ['applied' => false];
+            if (is_numeric($info_product['price_product'])) {
+                $bulkQty = max(1, intval($user['Processing_value_four']));
+                $bulkRegularDisplay = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(intval($info_product['price_product']) * $bulkQty, $marzban_list_get, $fxBulkKinds);
+                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $parts[0] != "customvolume" ? $info_product : null, $bulkQty);
+                $bulkAutoKey = \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('bulk', (string) $user['Processing_value_one'] . '|' . (string) $user['Processing_value_four']);
+                if (\Faoxima\Orders\Discounts\ProductDiscount::quoteChanged($from_id, $bulkAutoKey, $autoDiscount, $marzban_list_get, $fxBulkKinds)) {
+                    $bulkShown = !empty($autoDiscount['applied']) ? $autoDiscount['final_price'] : $bulkRegularDisplay;
+                    \Faoxima\Core\Database\Db::update("user", "Processing_value_price", $bulkShown, "id", $from_id);
+                    \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, $bulkAutoKey, $autoDiscount, $marzban_list_get, $fxBulkKinds);
+                    \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('bulk', (string) $user['Processing_value_one'] . '|' . (string) $user['Processing_value_four']), $bulkRegularDisplay, $marzban_list_get, $fxBulkKinds);
+                    Editmessagetext($from_id, $message_id, \Faoxima\Orders\Pricing\ExchangePricing::fxPriceChangedText($bulkShown) . \Faoxima\Orders\Discounts\ProductDiscount::telegramSummary($autoDiscount), $paymentom);
+                    return;
+                }
+                if (!empty($autoDiscount['applied'])) {
+                    $priceproduct = $autoDiscount['final_price'];
+                }
+            }
+            if (empty($autoDiscount['applied']) && \Faoxima\Orders\Pricing\CustomDuration::fx_custom_quote_context($marzban_list_get, $fxBulkKinds) !== null) {
                 $fxBulkFresh = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(intval($info_product['price_product']) * intval($user['Processing_value_four']), $marzban_list_get, $fxBulkKinds);
                 $fxBulkQuoteKey = \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('bulk', (string) $user['Processing_value_one'] . '|' . (string) $user['Processing_value_four']);
                 if (!\Faoxima\Orders\Pricing\ExchangePricing::fxQuoteCheck($from_id, $fxBulkQuoteKey, $fxBulkFresh, $marzban_list_get, $fxBulkKinds) || (int) round($priceproduct) !== (int) $fxBulkFresh) {
@@ -104,7 +122,7 @@ final class ConfirmBulkPurchase
             rxRemoveMessageKeyboard($from_id, $message_id);
             $username_ac = $user['Processing_value_tow'];
             $date = time();
-            if (intval($user['pricediscount']) != 0) {
+            if (empty($autoDiscount['applied']) && intval($user['pricediscount']) != 0) {
                 $result = ($priceproduct * $user['pricediscount']) / 100;
                 $priceproduct = $priceproduct - $result;
                 sendmessage($from_id, sprintf($textbotlang['users']['Discount']['discountapplied'], $user['pricediscount']), null, 'HTML');
@@ -184,6 +202,7 @@ final class ConfirmBulkPurchase
             $__bulkAllowNeg = ($user['agent'] === 'n2') ? (int)($user['maxbuyagent'] ?? 0) : 0;
             for ($i = 0; $i < $user['Processing_value_four']; $i++) {
                 $__bulkItemCharge = $__bulkUnitCharge + (($i == $__bulkQty - 1) ? $__bulkUnitChargeRemainder : 0);
+                $bulkInvoicePrice = !empty($autoDiscount['applied']) ? (string) $__bulkItemCharge : $info_product['price_product'];
                 $random_number = rand(1000000, 9999999);
                 $username_acc = $username_ac . "-" . $i;
                 if (\Faoxima\Core\Database\Db::rxTableValueExists('invoice', 'username', $username_acc)) {
@@ -211,12 +230,15 @@ final class ConfirmBulkPurchase
                     $invoiceSymbolicLimitUsers = (string)(isset($info_product['symbolic_limit_users']) ? intval($info_product['symbolic_limit_users']) : 0);
                     $stmt = $connect->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,notifctions,ip_limit,hwid_limit,symbolic_limit_enabled,symbolic_limit_users) VALUES (?, ?, ?, ?, ?, ?, ?,?,?,?,?,?,?,?,?)");
                     $Status = "active";
-                    $stmt->bind_param("sssssssssssssss", $from_id, $randomString, $username_acc, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers);
+                    $stmt->bind_param("sssssssssssssss", $from_id, $randomString, $username_acc, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $bulkInvoicePrice, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers);
                     $stmt->execute();
                     $invoiceInserted = $stmt->affected_rows === 1;
                     $stmt->close();
                     if ($invoiceInserted) {
                         \Faoxima\Telegram\Support\ServiceProductIdentity::recordPurchase($randomString, $info_product);
+                        if (!empty($autoDiscount['applied'])) {
+                            \Faoxima\Orders\Discounts\ProductDiscount::recordOnInvoice((string) $randomString, (int) $autoDiscount['percent'], $info_product['price_product'], $__bulkItemCharge);
+                        }
                     }
                     try {
                         \Faoxima\Core\Database\Db::update("invoice", "user_info", $stock['content'], "id_invoice", $randomString);
@@ -308,7 +330,7 @@ final class ConfirmBulkPurchase
                 $invoiceSymbolicLimitUsers = (string)(isset($info_product['symbolic_limit_users']) ? intval($info_product['symbolic_limit_users']) : 0);
                 $stmt = $connect->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,notifctions,ip_limit,hwid_limit,symbolic_limit_enabled,symbolic_limit_users) VALUES (?, ?, ?, ?, ?, ?, ?,?,?,?,?,?,?,?,?)");
                 $Status = "active";
-                $stmt->bind_param("sssssssssssssss", $from_id, $randomString, $username_acc, $date, $user['Processing_value'], $info_product['name_product'], $info_product['price_product'], $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers);
+                $stmt->bind_param("sssssssssssssss", $from_id, $randomString, $username_acc, $date, $user['Processing_value'], $info_product['name_product'], $bulkInvoicePrice, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions, $invoiceIpLimit, $invoiceHwidLimit, $invoiceSymbolicLimitEnabled, $invoiceSymbolicLimitUsers);
                 $stmt->execute();
                 $invoiceInserted = $stmt->affected_rows === 1;
                 $stmt->close();
@@ -320,6 +342,9 @@ final class ConfirmBulkPurchase
                         ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_snapshot($marzban_list_get, $user['agent'], $parts[2], $parts[1], $__bulkItemCharge, null)
                         : null;
                     \Faoxima\Telegram\Support\ServiceProductIdentity::recordPurchase($randomString, $info_product, $purchaseSnapshot);
+                    if (!empty($autoDiscount['applied'])) {
+                        \Faoxima\Orders\Discounts\ProductDiscount::recordOnInvoice((string) $randomString, (int) $autoDiscount['percent'], $info_product['price_product'], $__bulkItemCharge);
+                    }
                 }
                 $config = "";
                 $deliveryPanel = \Faoxima\Services\Delivery\ServiceDelivery::rxPurchaseDeliveryPanel($marzban_list_get, $dataoutput['subscription_url'] ?? '');
@@ -377,7 +402,7 @@ final class ConfirmBulkPurchase
             $Balance_prim = (float)($__bulkBalanceRow['Balance'] ?? 0);
             $balanceformatsell = number_format(\Faoxima\Core\Database\Db::select("user", "Balance", "id", $from_id, "select")['Balance'], 0);
             $balanceformatsellbefore = number_format($user['Balance'], 0);
-            $pricebulk = $info_product['price_product'] * intval($user['Processing_value_four']);
+            $pricebulk = !empty($autoDiscount['applied']) ? $priceproduct : $info_product['price_product'] * intval($user['Processing_value_four']);
             $count_service = $user['Processing_value_four'];
             $rxFmtBulkInfoProductPrice = \Faoxima\Core\Support\Formatting::rxFormatToman($info_product['price_product']);
             $timejalali = jdate('Y/m/d H:i:s');

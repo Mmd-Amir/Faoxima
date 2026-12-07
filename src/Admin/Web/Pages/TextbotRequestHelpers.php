@@ -63,6 +63,34 @@ final class TextbotRequestHelpers
     return 'jsontext_users';
 }
 
+    public static function faoxima_text_variables(string $key): array {
+    if ($key === 'text_pishinvoice') {
+        return [
+            'username' => 'نام کاربری سرویس',
+            'name_product' => 'نام محصول',
+            'Service_time' => 'مدت اعتبار (روز)',
+            'Volume' => 'حجم سرویس',
+            'price' => 'مبلغ قابل پرداخت (قیمت نهایی)',
+            'note' => 'یادداشت محصول',
+            'userBalance' => 'موجودی کیف پول',
+            'custom_price_summary' => 'خلاصه قیمت سرویس دلخواه',
+        ] + \Faoxima\Orders\Discounts\ProductDiscount::templateVariables();
+    }
+    $planSelection = [
+        'jsontext.users.sell.Service-select' => true,
+        'jsontext.users.sell.Service-select-first' => true,
+        'jsontext.users.sell.Service-select-no-category' => false,
+        'jsontext.users.sell.Service-select-first-no-category' => false,
+    ];
+    if (array_key_exists($key, $planSelection)) {
+        return ($planSelection[$key] ? ['category' => 'نام دسته‌بندی'] : []) + [
+            'panel' => 'نام پنل',
+            'discounted_products' => 'فهرست پلن‌های تخفیف‌دار همین صفحه؛ بدون پلن تخفیف‌دار، سطر آن حذف می‌شود',
+        ];
+    }
+    return \Faoxima\Telegram\Support\MessageTemplates::variables($key);
+}
+
     public static function faoxima_text_has_placeholder(string $text): bool {
     return (bool) preg_match('/%(\d+\$)?[sd]|\{[a-zA-Z_][a-zA-Z0-9_]*\}/', $text);
 }

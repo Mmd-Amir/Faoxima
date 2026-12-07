@@ -106,9 +106,11 @@ final class AdditionalTime
                 ];
             }
             $keyboardsetting = json_encode(['inline_keyboard' => $__timeRows]);
-            $priceextratime = number_format($priceextratime, 0);
+            $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('time', $marzban_list_get, 'extra_time', $priceextratime, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($priceextratime, $user['pricediscount']), $marzban_list_get, 'extra_time'), null, (int) $text);
+            \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('extra_time', (string) $nameloc['id_invoice']), $autoExtra, $marzban_list_get, 'extra_time');
+            $priceextratime = number_format(!empty($autoExtra['applied']) ? $autoExtra['final_price'] : $priceextratime, 0);
             $extrapricevalues = number_format($extrapricevalue, 0);
-            $textextra = \Faoxima\Telegram\Support\MessageTemplates::get('service_extra_time_invoice', ['price' => $extratimepricevalue, 'days' => $text, 'total' => $priceextratime]);
+            $textextra = \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_extra_time_invoice', ['price' => $extratimepricevalue, 'days' => $text, 'total' => $priceextratime], $autoExtra);
             sendmessage($from_id, $textextra, $keyboardsetting, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             break;
@@ -152,6 +154,18 @@ final class AdditionalTime
             $__discounted = (int)round(\Faoxima\Orders\Discounts\DiscountRules::applyToPrice($dv['row'], $__baseTime));
             if ($__discounted < 0) $__discounted = 0;
             $__discounted = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($__discounted, $marzban_list_get, 'extra_time');
+            $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('time', $marzban_list_get, 'extra_time', $__baseTime, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($__discounted, $user['pricediscount']), $marzban_list_get, 'extra_time'), null, (int) (\Faoxima\Orders\Pricing\ExchangePricing::fxQuoteGet($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('extra_time', (string) $nameloc['id_invoice']))['meta']['qty'] ?? 1));
+            \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('extra_time', (string) $nameloc['id_invoice']), $autoExtra, $marzban_list_get, 'extra_time');
+            if (!empty($autoExtra['applied'])) {
+                \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "", "id", $from_id);
+                $eextraprice = json_decode($marzban_list_get['priceextratime'], true);
+                $extratimepricevalue = \Faoxima\Orders\Pricing\ExchangePricing::fxAdjustBaseToman($eextraprice[$user['agent']], $marzban_list_get, 'extra_time');
+                sendmessage($from_id, \Faoxima\Orders\Discounts\ProductDiscount::telegramBeatsCodeNotice($autoExtra), null, 'HTML');
+                $textextra = \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_extra_time_invoice', ['price' => number_format($extratimepricevalue, 0), 'days' => $autoExtra['quantity'], 'total' => number_format($autoExtra['final_price'], 0)], $autoExtra);
+                sendmessage($from_id, $textextra, json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['Extra_time']['extratimecheck'], 'callback_data' => 'confirmaextratime-' . $__baseTime]]]]), 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                break;
+            }
             \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "distime_" . $text . "_" . $__baseTime . "_" . $__discounted, "id", $from_id);
             $__basefmt = number_format($__baseTime, 0);
             $__disfmt  = number_format($__discounted, 0);
@@ -205,6 +219,24 @@ final class AdditionalTime
                 return;
             }
             $fxTimeQty = $fxTimeVerify['qty'];
+            $autoExtraKey = \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('extra_time', (string) $nameloc['id_invoice']);
+            $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('time', $marzban_list_get, 'extra_time', $tmieextra, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($__timeCharge, $user['pricediscount']), $marzban_list_get, 'extra_time'), null, (int) ($fxTimeQty ?? 1));
+            if (\Faoxima\Orders\Discounts\ProductDiscount::quoteChanged($from_id, $autoExtraKey, $autoExtra, $marzban_list_get, 'extra_time')) {
+                \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, $autoExtraKey, $autoExtra, $marzban_list_get, 'extra_time');
+                $textextra = \Faoxima\Telegram\Support\MessageTemplates::getWithDiscount('service_extra_time_invoice', ['price' => number_format($extratimepricevalue, 0), 'days' => $autoExtra['quantity'], 'total' => number_format(!empty($autoExtra['applied']) ? $autoExtra['final_price'] : $tmieextra, 0)], $autoExtra);
+                sendmessage($from_id, $textextra, json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['Extra_time']['extratimecheck'], 'callback_data' => 'confirmaextratime-' . $tmieextra]]]]), 'HTML');
+                return;
+            }
+            $autoExtraRecord = [];
+            if (!empty($autoExtra['applied'])) {
+                $__timeCharge = (float) $autoExtra['final_price'];
+                $pricelasttime = $__timeCharge;
+                if ($__timeDiscountCode !== '') {
+                    \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "", "id", $from_id);
+                }
+                $__timeDiscountCode = '';
+                $autoExtraRecord = ['auto_discount' => \Faoxima\Orders\Discounts\ProductDiscount::snapshot($autoExtra)];
+            }
             if (\Faoxima\Orders\Checkout\Checkout::availableForUser($user) < $__timeCharge && $user['agent'] != "n2") {
                 $marzbandirectpay = \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($marzban_list_get, 'directbuy') ? "ondirectbuy" : "offdirectbuy";
                 if ($marzbandirectpay == "offdirectbuy") {
@@ -222,7 +254,7 @@ final class AdditionalTime
                     return;
                 } else {
                     $valuetime = $fxTimeQty ?? $tmieextra / $extratimepricevalue;
-                    if (intval($user['pricediscount']) != 0) {
+                    if (empty($autoExtra['applied']) && intval($user['pricediscount']) != 0) {
                         $result = ($__timeCharge * $user['pricediscount']) / 100;
                         $pricelasttime = $__timeCharge - $result;
                         sendmessage($from_id, sprintf($textbotlang['users']['Discount']['discountapplied'], $user['pricediscount']), null, 'HTML');
@@ -237,6 +269,7 @@ final class AdditionalTime
                             'message_id' => $message_id,
                             'one' => "{$nameloc['username']}%{$valuetime}",
                             'tow' => 'getextratimeuser',
+                            'auto_discount' => $autoExtraRecord['auto_discount'] ?? null,
                             'four' => $__timeDiscountCode !== '' ? "dtime|" . $__timeDiscountCode . "|" . $tmieextra : '',
                         ]);
                         return;
@@ -244,7 +277,7 @@ final class AdditionalTime
                 }
             }
             deletemessage($from_id, $message_id);
-            if (intval($user['pricediscount']) != 0 and intval($pricelasttime) != 0) {
+            if (empty($autoExtra['applied']) and intval($user['pricediscount']) != 0 and intval($pricelasttime) != 0) {
                 $result = ($__timeCharge * $user['pricediscount']) / 100;
                 $pricelasttime = $__timeCharge - $result;
                 sendmessage($from_id, sprintf($textbotlang['users']['Discount']['discountapplied'], $user['pricediscount']), null, 'HTML');
@@ -265,8 +298,8 @@ final class AdditionalTime
                 'priceـper_day' => $extratimeday,
                 'old_volume' => $DataUserOut['data_limit'],
                 'expire_old' => $DataUserOut['expire']
-            ));
-            $data_for_database = \Faoxima\Orders\Pricing\ExchangePricing::fxValueWithSnapshot($data_for_database, \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($marzban_list_get, 'extra_time', ($fxTimeQty ?? 0) * (\Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($marzban_list_get, 'priceextratime', $user['agent']) ?? 0), $pricelasttime, (float) $tmieextra - (float) $pricelasttime, ['quantity' => $fxTimeQty, 'unit_price' => $extratimepricevalue]));
+            ) + $autoExtraRecord);
+            $data_for_database = \Faoxima\Orders\Pricing\ExchangePricing::fxValueWithSnapshot($data_for_database, \Faoxima\Orders\Pricing\ExchangePricing::fxPricingSnapshot($marzban_list_get, 'extra_time', ($fxTimeQty ?? 0) * (\Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($marzban_list_get, 'priceextratime', $user['agent']) ?? 0), $pricelasttime, (float) $tmieextra - (float) $pricelasttime, ['quantity' => $fxTimeQty, 'unit_price' => $extratimepricevalue] + $autoExtraRecord));
             $timeservice = $DataUserOut['expire'] - time();
             $day = floor($timeservice / 86400);
             $before = \Faoxima\Services\Fulfillment\ProviderState::snapshotFromDatauser($DataUserOut, (string) ($marzban_list_get['type'] ?? ''));
@@ -281,7 +314,7 @@ final class AdditionalTime
                 'before' => empty($before['exists']) ? null : \Faoxima\Services\Fulfillment\ProviderState::limits($before),
                 'target' => empty($before['ok']) || empty($before['exists']) ? null : \Faoxima\Services\Fulfillment\Adjustments::extraTimeTarget($before, $extratimeday, time()),
                 'wallet_state' => 'charged',
-            ];
+            ] + $autoExtraRecord;
             $reservation = \Faoxima\Services\Fulfillment\WalletExtensions::reserve(
                 $pdo, ['id' => $from_id] + $user, (string) $nameloc['username'], $order, 'extra_time_user',
                 (float) $pricelasttime, (string) $user['agent'], 'خرید زمان اضافه'
