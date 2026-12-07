@@ -167,6 +167,14 @@ final class TextbotEdge
                 'reason'  => 'این متن مربوط به پرداخت است و محدودیت طول و ساختار مخصوص خود را دارد.',
             ];
         }
+        if (in_array($k, ['jsontext.users.support.btnsupport', 'dyn_errors_button_disabled', 'dyn_wheel_button_disabled_you'], true)) {
+            return [
+                'allowed' => true,
+                'tables'  => true,
+                'kind'    => 'body',
+                'reason'  => '',
+            ];
+        }
         static $buttonKeys = null;
         if ($buttonKeys === null) {
             $buttonKeys = array_map('strtolower', self::fx_textbot_rich_button_keys());
