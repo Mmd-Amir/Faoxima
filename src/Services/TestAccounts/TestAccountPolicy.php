@@ -913,6 +913,7 @@ final class TestAccountPolicy
             'hours'      => self::rx_test_stored_hours($settings),
             'volume_mb'  => self::rx_test_stored_mb($settings),
             'output'     => null,
+            'file_queued' => null,
         ];
         if ($pdo === null) {
             self::rx_test_reservation_update($reservation, 'failed');
@@ -1023,6 +1024,13 @@ final class TestAccountPolicy
         }
         $result['ok'] = true;
         $result['username'] = (string) $output['username'];
+        if (!in_array($panel['type'] ?? '', ['Manualsale', 'WGDashboard'], true)) {
+            \Faoxima\Services\Fulfillment\Purchase::persistProvisionedUserInfo($pdo, $orderId, $output);
+            if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
+                \Faoxima\Core\Database\SelectCache::clearSelectCache('invoice');
+            }
+        }
+        $result['file_queued'] = \Faoxima\Services\Delivery\AutoFileQueue::enqueue($pdo, $panel, $orderId, (string) $user['id']);
         return $result;
     }
 

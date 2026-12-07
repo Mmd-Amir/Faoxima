@@ -334,7 +334,7 @@ final class TestAccountHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
 
-        $deliveryOk = false;
+        $deliveryResult = null;
         try {
             \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::TEST_DELIVERED, $user['id'], $orderId);
             \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService(
@@ -345,12 +345,13 @@ final class TestAccountHandler extends \Faoxima\Api\Handlers\BaseHandler
                 $keyboard,
                 $template,
                 $orderId,
-                $user['id']
+                $user['id'],
+                deliveryResult: $deliveryResult
             );
-            $deliveryOk = true;
         } catch (Throwable $e) {
             \Faoxima\Api\Runtime\Logger::exception($e, 'TestAccount delivery to user threw', ['user_id' => $user['id']]);
         }
+        $deliveryOk = !empty($deliveryResult['ok']);
         \Faoxima\Services\TestAccounts\TestAccountPolicy::rx_test_mark_delivery($reservation, $deliveryOk);
 
         if (!$deliveryOk) {
@@ -387,11 +388,19 @@ final class TestAccountHandler extends \Faoxima\Api\Handlers\BaseHandler
             'panel'    => $panel['name_panel'],
         ]);
 
+        $deliveryWarnings = [];
+        if (!$deliveryOk) {
+            $deliveryWarnings[] = \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_testaccount_delivery_failed_saved', '⚠️ اکانت تست ساخته شد اما ارسال آن در تلگرام ناموفق بود. اطلاعات سرویس در همین صفحه و بخش سرویس‌های من در دسترس است.');
+        }
+        if (($provision['file_queued'] ?? null) === false) {
+            $deliveryWarnings[] = strip_tags(\Faoxima\Telegram\Support\MessageTemplates::plain('service_files_incomplete_contact_support'));
+        }
+
         \Faoxima\Api\Runtime\Response::ok([
             'success'  => true,
             'order_id' => $orderId,
-            'delivery_failed' => !$deliveryOk,
-            'delivery_message' => $deliveryOk ? '' : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_testaccount_delivery_failed_saved', '⚠️ اکانت تست ساخته شد اما ارسال آن در تلگرام ناموفق بود. اطلاعات سرویس در همین صفحه و بخش سرویس‌های من در دسترس است.'),
+            'delivery_failed' => !empty($deliveryWarnings),
+            'delivery_message' => implode("\n", $deliveryWarnings),
             'service'  => [
                 'id'                => $orderId,
                 'username'          => (string)($dataoutput['username'] ?? $usernameAc),

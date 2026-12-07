@@ -206,17 +206,20 @@ final class TrialProvisioning
             $textcreatuser = str_replace('{day}', $usertest_day, $textcreatuser);
             $textcreatuser = preg_replace('/\{volume\}[ \t\x{200c}]*(?:گیگابایت|گیگ|GB|مگابایت|مگ|MB)?/iu', $usertest_volume, $textcreatuser);
             $textcreatuser = \Faoxima\Core\Database\Db::applyConnectionPlaceholders($textcreatuser, $output_config_link, $config);
-            $rxTestDelivered = true;
+            $rxTestDeliveryResult = null;
             try {
                 \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::TEST_DELIVERED, $from_id, $randomString);
-                \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $usertestinfo, $textcreatuser, $randomString);
+                \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $usertestinfo, $textcreatuser, $randomString, deliveryResult: $rxTestDeliveryResult);
             } catch (Throwable $rxTestErr) {
-                $rxTestDelivered = false;
                 error_log('[usertest] delivery failed: ' . $rxTestErr->getMessage());
             }
+            $rxTestDelivered = !empty($rxTestDeliveryResult['ok']);
             \Faoxima\Services\TestAccounts\TestAccountPolicy::rx_test_mark_delivery($rxTestReservation, $rxTestDelivered);
             if (!$rxTestDelivered) {
                 sendmessage($from_id, $datatextbot['dyn_testaccount_delivery_failed_saved'] ?? "⚠️ اکانت تست ساخته شد اما ارسال جزئیات آن ناموفق بود. اطلاعات سرویس در بخش «سرویس‌های من» در دسترس است.", null, 'HTML');
+            }
+            if (($rxTestProvision['file_queued'] ?? null) === false) {
+                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_files_incomplete_contact_support'), null, 'HTML');
             }
             sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
