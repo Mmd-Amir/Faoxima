@@ -3,6 +3,7 @@
 namespace Faoxima\Telegram\Keyboard;
 
 use Faoxima\Services\TestAccounts\TestAccountPolicy;
+use Faoxima\Services\Tutorials\TutorialCatalog;
 use PDO;
 
 final class CatalogMenus
@@ -11,9 +12,7 @@ final class CatalogMenus
     {
         $rows = [];
         $seen = [];
-        $stmt = $pdo->prepare('SELECT * FROM help');
-        $stmt->execute();
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        foreach (TutorialCatalog::published($pdo) as $row) {
             $name = $row['category'];
             if ($name == null || in_array($name, $seen)) {
                 continue;

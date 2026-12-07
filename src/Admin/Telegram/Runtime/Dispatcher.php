@@ -98,7 +98,6 @@ final class Dispatcher
         $from_id = &$GLOBALS['from_id'];
         $getNameCustomKb = &$GLOBALS['getNameCustomKb'];
         $grp = &$GLOBALS['grp'];
-        $helpedit = &$GLOBALS['helpedit'];
         $hideuserid = &$GLOBALS['hideuserid'];
         $id_invoice = &$GLOBALS['id_invoice'];
         $id_product = &$GLOBALS['id_product'];
@@ -109,7 +108,6 @@ final class Dispatcher
         $ip_list = &$GLOBALS['ip_list'];
         $iplogin_unlimited = &$GLOBALS['iplogin_unlimited'];
         $iranpaykeyboard = &$GLOBALS['iranpaykeyboard'];
-        $json_list_helpkey = &$GLOBALS['json_list_helpkey'];
         $json_list_marzban_panel = &$GLOBALS['json_list_marzban_panel'];
         $json_list_product_list_admin = &$GLOBALS['json_list_product_list_admin'];
         $kb = &$GLOBALS['kb'];
@@ -618,7 +616,6 @@ final class Dispatcher
                 document: $document ?? null,
                 fileid: $fileid ?? null,
                 from_id: $from_id ?? null,
-                json_list_helpkey: $json_list_helpkey ?? null,
                 keyboardadmin: $keyboardadmin ?? null,
                 keyboardhelpadmin: $keyboardhelpadmin ?? null,
                 message_id: $message_id ?? null,
@@ -1365,8 +1362,6 @@ final class Dispatcher
                 callback_query_id: $callback_query_id ?? null,
                 datain: $datain ?? null,
                 from_id: $from_id ?? null,
-                helpedit: $helpedit ?? null,
-                json_list_helpkey: $json_list_helpkey ?? null,
                 keyboardadmin: $keyboardadmin ?? null,
                 message_id: $message_id ?? null,
                 pdo: $pdo ?? null,

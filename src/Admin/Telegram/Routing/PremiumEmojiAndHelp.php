@@ -3,7 +3,7 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $adminExecution, $adminrulecheck, $backadmin, $caption, $connect, $datain, $document, $fileid, $from_id, $json_list_helpkey, $keyboardadmin, $keyboardhelpadmin, $message_id, $pdo, $photo, $photoid, $setting, $text, $textbotlang, $update, $user, $video, $videoid.
+ * Handler stage. Inherited by value: $adminExecution, $adminrulecheck, $backadmin, $caption, $connect, $datain, $document, $fileid, $from_id, $keyboardadmin, $keyboardhelpadmin, $message_id, $pdo, $photo, $photoid, $setting, $text, $textbotlang, $update, $user, $video, $videoid.
  * Inherited or exported by reference: $Response, $adminAction, $adminRouteMatched, $dataget, $stmt.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -23,7 +23,6 @@ final class PremiumEmojiAndHelp
         $document,
         $fileid,
         $from_id,
-        $json_list_helpkey,
         $keyboardadmin,
         $keyboardhelpadmin,
         $message_id,
@@ -64,26 +63,6 @@ final class PremiumEmojiAndHelp
             $adminAction = 7;
         } elseif ($text == "📚 بخش آموزش" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 8;
-        } elseif (($text == "📥 دریافت پیش‌فرض‌ها" || $datain == "help_load_default") && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 9;
-        } elseif ($text == "📚 افزودن آموزش" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 10;
-        } elseif ($user['step'] == "add_name_help") {
-            $adminAction = 11;
-        } elseif ($user['step'] == "getcatgoryhelp") {
-            $adminAction = 12;
-        } elseif ($user['step'] == "add_dec") {
-            $adminAction = 13;
-        } elseif ($user['step'] == "add_app_title_help" && $datain == "help_skip_app_link") {
-            $adminAction = 14;
-        } elseif ($user['step'] == "add_app_title_help") {
-            $adminAction = 15;
-        } elseif ($user['step'] == "add_app_link_help") {
-            $adminAction = 16;
-        } elseif ($text == "❌ حذف آموزش" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 17;
-        } elseif ($user['step'] == "remove_help") {
-            $adminAction = 18;
         }
 
         if (!isset($adminAction)) {
@@ -102,7 +81,6 @@ final class PremiumEmojiAndHelp
             document: $document ?? null,
             fileid: $fileid ?? null,
             from_id: $from_id ?? null,
-            json_list_helpkey: $json_list_helpkey ?? null,
             keyboardadmin: $keyboardadmin ?? null,
             keyboardhelpadmin: $keyboardhelpadmin ?? null,
             message_id: $message_id ?? null,

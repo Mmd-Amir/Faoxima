@@ -2,11 +2,8 @@
 
 namespace Faoxima\Admin\Telegram\Handlers;
 
-use PDO;
-use PDOException;
-
 /**
- * Handler stage. Inherited by value: $CartManage, $adminAction, $adminExecution, $admin_ids, $adminrulecheck, $backadmin, $callback_query_id, $datain, $from_id, $helpedit, $json_list_helpkey, $keyboardadmin, $message_id, $pdo, $photo, $photoid, $setting, $setting_panel, $text, $textbotlang, $update, $video, $videoid.
+ * Handler stage. Inherited by value: $CartManage, $adminAction, $adminExecution, $admin_ids, $adminrulecheck, $backadmin, $callback_query_id, $datain, $from_id, $keyboardadmin, $message_id, $pdo, $photo, $photoid, $setting, $setting_panel, $text, $textbotlang, $update, $video, $videoid.
  * Inherited or exported by reference: $user.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -22,8 +19,6 @@ final class WorkerSettingsAndCatalogControls
         $callback_query_id,
         $datain,
         $from_id,
-        $helpedit,
-        $json_list_helpkey,
         $keyboardadmin,
         $message_id,
         $pdo,
@@ -56,128 +51,6 @@ final class WorkerSettingsAndCatalogControls
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['cronjob']['changeddata'], $setting_panel, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
             \Faoxima\Core\Database\Db::update("setting", "removedayc", $text);
-            break;
-        case 3:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['Help']['SelectName'], $json_list_helpkey, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step("getnameforedite", $from_id);
-            break;
-        case 4:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $helpedit, 'HTML');
-            \Faoxima\Core\Database\Db::update("user", "Processing_value", $text, "id", $from_id);
-            \Faoxima\Telegram\Navigation\Steps::step("help_edit", $from_id);
-            break;
-        case 5:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "نام جدید آموزش را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changenamehelp', $from_id);
-            break;
-        case 6:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if (strlen($text) >= 150) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ نام آموزش باید کمتر از 150 کاراکتر باشد", null, 'HTML');
-                return;
-            }
-            try {
-                $rxHelpStmt = $pdo->prepare("SELECT id FROM help WHERE name_os = ? ORDER BY id LIMIT 1");
-                $rxHelpStmt->execute([(string) $user['Processing_value']]);
-                $rxHelpId = $rxHelpStmt->fetchColumn();
-                if ($rxHelpId === false) {
-                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ آموزش انتخاب‌شده یافت نشد. لطفاً دوباره آموزش را انتخاب کنید.", $backadmin, 'HTML');
-                    return;
-                }
-                $rxHelpDupStmt = $pdo->prepare("SELECT 1 FROM help WHERE name_os = ? AND id <> ? LIMIT 1");
-                $rxHelpDupStmt->execute([$text, $rxHelpId]);
-                if ($rxHelpDupStmt->fetchColumn() !== false) {
-                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ آموزشی با این نام قبلاً ثبت شده است. نام دیگری ارسال کنید.", $backadmin, 'HTML');
-                    return;
-                }
-                $rxHelpRenameStmt = $pdo->prepare("UPDATE help SET name_os = ? WHERE id = ?");
-                $rxHelpRenameStmt->execute([$text, $rxHelpId]);
-            } catch (PDOException $e) {
-                error_log('help rename failed: ' . $e->getMessage());
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ بروزرسانی نام آموزش ناموفق بود. دوباره تلاش کنید.", $backadmin, 'HTML');
-                return;
-            }
-            \Faoxima\Core\Database\SelectCache::clearSelectCache('help');
-            \Faoxima\Core\Database\Db::update("user", "Processing_value", $text, "id", $from_id);
-            $user['Processing_value'] = $text;
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ نام آموزش بروزرسانی شد", $helpedit, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
-            break;
-        case 7:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "دسته بندی جدید خود را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changecategoryhelp', $from_id);
-            break;
-        case 8:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if (strlen($text) >= 150) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ نام آموزش باید کمتر از 150 کاراکتر باشد", null, 'HTML');
-                return;
-            }
-            if (!self::saveHelpEdit($pdo, 'category = ?', [$text], $user, $from_id, $backadmin, $json_list_helpkey)) {
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ نام دسته آموزش بروزرسانی شد", $helpedit, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
-            break;
-        case 9:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "توضیحات جدید را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changedeshelp', $from_id);
-            break;
-        case 10:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if (!self::saveHelpEdit($pdo, 'Description_os = ?', [$text], $user, $from_id, $backadmin, $json_list_helpkey)) {
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ توضیحات  آموزش بروزرسانی شد", $helpedit, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
-            break;
-        case 11:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "تصویر یا فیلم جدید را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changemedia', $from_id);
-            break;
-        case 12:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if ($photo && !empty($photoid)) {
-                $media = [$photoid, 'photo'];
-            } elseif ($video && !empty($videoid)) {
-                $media = [$videoid, 'video'];
-            } else {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ لطفاً یک تصویر یا ویدیو برای آموزش ارسال کنید.", $backadmin, 'HTML');
-                return;
-            }
-            if (!self::saveHelpEdit($pdo, 'Media_os = ?, type_Media_os = ?', $media, $user, $from_id, $backadmin, $json_list_helpkey)) {
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ رسانهٔ آموزش به‌روزرسانی شد.", $helpedit, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
-            break;
-        case 13:
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 متن دکمه لینک دانلود برنامه را ارسال کنید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changeapptitlehelp', $from_id);
-            break;
-        case 14:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if (strlen($text) > 200) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 نام باید کمتر از ۲۰۰ کاراکتر باشد.", $backadmin, 'HTML');
-                return;
-            }
-            if (!self::saveHelpEdit($pdo, 'app_title = ?', [$text], $user, $from_id, $backadmin, $json_list_helpkey)) {
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 لینک دانلود اپ را ارسال نمایید", $backadmin, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('changeapplinkhelp', $from_id);
-            break;
-        case 15:
-            if (!isset($update['message']) && empty($text)) { return; }
-            if (!filter_var($text, FILTER_VALIDATE_URL)) {
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['Invalid-domain'], $backadmin, 'HTML');
-                return;
-            }
-            if (!self::saveHelpEdit($pdo, 'app_link = ?', [$text], $user, $from_id, $backadmin, $json_list_helpkey)) {
-                return;
-            }
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ لینک برنامه با موفقیت بروزرسانی گردید.", $helpedit, 'HTML');
-            \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
             break;
         case 16:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "برای تمامی کاربران غیرفعال گردید یا کاربران جدید؟
@@ -310,34 +183,5 @@ final class WorkerSettingsAndCatalogControls
         }
 
         return true;
-    }
-
-    private static function saveHelpEdit(PDO $pdo, string $assignments, array $values, array $user, $adminId, $backKeyboard, $helpList): bool
-    {
-        $name = (string) ($user['Processing_value'] ?? '');
-        try {
-            if ($name !== '') {
-                $stmt = $pdo->prepare("UPDATE help SET {$assignments} WHERE name_os = ?");
-                $stmt->execute([...$values, $name]);
-                if ($stmt->rowCount() > 0) {
-                    \Faoxima\Core\Database\SelectCache::clearSelectCache('help');
-                    return true;
-                }
-                // MySQL can report zero affected rows when the submitted value is unchanged.
-                $exists = $pdo->prepare('SELECT 1 FROM help WHERE name_os = ? LIMIT 1');
-                $exists->execute([$name]);
-                if ($exists->fetchColumn() !== false) {
-                    return true;
-                }
-            }
-        } catch (PDOException $e) {
-            error_log('[admin help edit] ' . $e->getMessage());
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($adminId, "❌ ذخیرهٔ تغییرات آموزش ممکن نشد. لطفاً دوباره تلاش کنید.", $backKeyboard, 'HTML');
-            return false;
-        }
-
-        \Faoxima\Telegram\Navigation\Steps::step('getnameforedite', $adminId);
-        \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($adminId, "❌ آموزش انتخاب‌شده پیدا نشد. لطفاً دوباره یک آموزش انتخاب کنید.", $helpList, 'HTML');
-        return false;
     }
 }

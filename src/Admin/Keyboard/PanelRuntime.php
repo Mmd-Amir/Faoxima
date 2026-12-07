@@ -22,7 +22,6 @@ final class PanelRuntime
         'configedit',
         'datatextbot',
         'departemanslist',
-        'helpedit',
         'iranpaykeyboard',
         'keyboard_buy',
         'keyboard_stat',
@@ -79,7 +78,6 @@ final class PanelRuntime
         $configedit = &$__fxScope['configedit'];
         $datatextbot = &$__fxScope['datatextbot'];
         $departemanslist = &$__fxScope['departemanslist'];
-        $helpedit = &$__fxScope['helpedit'];
         $iranpaykeyboard = &$__fxScope['iranpaykeyboard'];
         $keyboardagent = &$__fxScope['keyboardagent'];
         $keyboardexportdata = &$__fxScope['keyboardexportdata'];
@@ -131,7 +129,6 @@ final class PanelRuntime
             affiliates: $affiliates,
             affiliatesAntiFraud: $affiliatesAntiFraud,
             datatextbot: $datatextbot ?? null,
-            helpedit: $helpedit,
             keyboardexportdata: $keyboardexportdata,
             setting: $setting ?? null,
             supportoption: $supportoption,

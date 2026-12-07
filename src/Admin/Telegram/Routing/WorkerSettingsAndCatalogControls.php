@@ -3,7 +3,7 @@
 namespace Faoxima\Admin\Telegram\Routing;
 
 /**
- * Handler stage. Inherited by value: $CartManage, $adminExecution, $admin_ids, $adminrulecheck, $backadmin, $callback_query_id, $datain, $from_id, $helpedit, $json_list_helpkey, $keyboardadmin, $message_id, $pdo, $photo, $photoid, $setting, $setting_panel, $text, $textbotlang, $update, $video, $videoid.
+ * Handler stage. Inherited by value: $CartManage, $adminExecution, $admin_ids, $adminrulecheck, $backadmin, $callback_query_id, $datain, $from_id, $keyboardadmin, $message_id, $pdo, $photo, $photoid, $setting, $setting_panel, $text, $textbotlang, $update, $video, $videoid.
  * Inherited or exported by reference: $adminAction, $adminRouteMatched, $user.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -20,8 +20,6 @@ final class WorkerSettingsAndCatalogControls
         $callback_query_id,
         $datain,
         $from_id,
-        $helpedit,
-        $json_list_helpkey,
         $keyboardadmin,
         $message_id,
         $pdo,
@@ -47,32 +45,6 @@ final class WorkerSettingsAndCatalogControls
             $adminAction = 1;
         } elseif ($user['step'] == "getdaycron") {
             $adminAction = 2;
-        } elseif ($text == "✏️ ویرایش آموزش" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 3;
-        } elseif ($user['step'] == "getnameforedite") {
-            $adminAction = 4;
-        } elseif ($text == "ویرایش نام آموزش" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 5;
-        } elseif ($user['step'] == "changenamehelp") {
-            $adminAction = 6;
-        } elseif ($text == "ویرایش دسته بندی" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 7;
-        } elseif ($user['step'] == "changecategoryhelp") {
-            $adminAction = 8;
-        } elseif ($text == "ویرایش توضیحات" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 9;
-        } elseif ($user['step'] == "changedeshelp") {
-            $adminAction = 10;
-        } elseif ($text == "ویرایش رسانه" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 11;
-        } elseif ($user['step'] == "changemedia") {
-            $adminAction = 12;
-        } elseif ($text == "ویرایش لینک برنامه" && $adminrulecheck['rule'] == "administrator") {
-            $adminAction = 13;
-        } elseif ($user['step'] == "changeapptitlehelp") {
-            $adminAction = 14;
-        } elseif ($user['step'] == "changeapplinkhelp") {
-            $adminAction = 15;
         } elseif ($text == "💰 غیرفعال کارت" || $datain == "cart_hide_num") {
             $adminAction = 16;
         } elseif ($user['step'] == "showcardallusers") {
@@ -100,8 +72,6 @@ final class WorkerSettingsAndCatalogControls
             callback_query_id: $callback_query_id ?? null,
             datain: $datain ?? null,
             from_id: $from_id ?? null,
-            helpedit: $helpedit ?? null,
-            json_list_helpkey: $json_list_helpkey ?? null,
             keyboardadmin: $keyboardadmin ?? null,
             message_id: $message_id ?? null,
             pdo: $pdo ?? null,

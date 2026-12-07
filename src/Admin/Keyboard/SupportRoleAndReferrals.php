@@ -5,7 +5,7 @@ namespace Faoxima\Admin\Keyboard;
 
 /**
  * Handler stage. Inherited by value: $datatextbot, $setting, $textbotlang.
- * Inherited or exported by reference: $adminrule, $affiliates, $affiliatesAntiFraud, $helpedit, $keyboardexportdata, $supportoption.
+ * Inherited or exported by reference: $adminrule, $affiliates, $affiliatesAntiFraud, $keyboardexportdata, $supportoption.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class SupportRoleAndReferrals
@@ -15,7 +15,6 @@ final class SupportRoleAndReferrals
         &$affiliates,
         &$affiliatesAntiFraud,
         $datatextbot,
-        &$helpedit,
         &$keyboardexportdata,
         $setting,
         &$supportoption,
@@ -97,15 +96,6 @@ final class SupportRoleAndReferrals
             'keyboard' => [
                 [['text' => "خروجی کاربران"],['text' => "خروجی سفارشات"]],
                 [['text' => "خروجی گرفتن پرداخت ها"]],
-                [['text' => $textbotlang['Admin']['backadmin']],['text' => $textbotlang['Admin']['backmenu']]]
-            ],
-            'resize_keyboard' => true
-        ]);
-        $helpedit =  json_encode([
-            'keyboard' => [
-                [['text' =>"ویرایش نام آموزش"],['text' =>"ویرایش توضیحات"]],
-                [['text' => "ویرایش رسانه"],['text' => "ویرایش دسته بندی"]],
-                [['text' => "ویرایش لینک برنامه"]],
                 [['text' => $textbotlang['Admin']['backadmin']],['text' => $textbotlang['Admin']['backmenu']]]
             ],
             'resize_keyboard' => true

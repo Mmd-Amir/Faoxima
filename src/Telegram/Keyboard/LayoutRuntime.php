@@ -46,7 +46,6 @@ final class LayoutRuntime
         'from_id',
         'getNameCustomKb',
         'item',
-        'json_list_helpkey',
         'json_list_helpـcategory',
         'json_list_marzban_panel',
         'json_list_product_list_admin',
@@ -414,7 +413,6 @@ final class LayoutRuntime
         $confrimrolls = &$__fxScope['confrimrolls'];
         $from_id = &$__fxScope['from_id'];
         $getNameCustomKb = &$__fxScope['getNameCustomKb'];
-        $json_list_helpkey = &$__fxScope['json_list_helpkey'];
         $json_list_helpـcategory = &$__fxScope['json_list_helpـcategory'];
         $json_list_marzban_panel = &$__fxScope['json_list_marzban_panel'];
         $json_list_product_list_admin = &$__fxScope['json_list_product_list_admin'];
@@ -462,7 +460,6 @@ final class LayoutRuntime
         $getNameCustomKb = \Faoxima\Telegram\Keyboard\NavigationLayouts::customUsername($textbotlang['Admin']['backadmin'], $textbotlang['Admin']['backmenu']);
         \Faoxima\Admin\Keyboard\ProviderChannelAndCardLists::handle(
             button: $button,
-            json_list_helpkey: $json_list_helpkey,
             json_list_marzban_panel: $json_list_marzban_panel,
             list_card_remove: $list_card_remove,
             list_marzban_panel_edit_product: $list_marzban_panel_edit_product,

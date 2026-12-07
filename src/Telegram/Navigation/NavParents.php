@@ -408,6 +408,7 @@ final class NavParents
                 'edit_miniapp_suggest_text' => 'settings',
                 'accountwallet'             => 'settings',
 
+                'tutorial_input'            => 'help',
                 'getnameforedite'           => 'help',
                 'changenamehelp'            => 'help_edit',
                 'changecategoryhelp'        => 'help_edit',
@@ -716,7 +717,7 @@ final class NavParents
     {
         global $keyboardadmin, $adminUsersMenu, $adminPanelsMenu, $adminChannelMenu,
                $shopkeyboard, $keyboard_shop_manage, $keyboard_Category_manage,
-               $change_product, $setting_panel, $keyboardhelpadmin, $helpedit,
+               $change_product, $setting_panel, $keyboardhelpadmin,
                $channelkeyboard, $supportcenter, $textbotlang, $user,
                $affiliates, $affiliatesAntiFraud, $keyboardchangelimit, $autoconfirm_advanced_keyboard,
                $CartManage, $trnado, $tonpay, $rialit, $cubepay, $blupal, $atlaspay, $keyboardzarinpal,
@@ -853,13 +854,9 @@ final class NavParents
                 return self::rxRenderMenuState('featcat_crons', $from_id);
 
             case 'help':
+            case 'help_edit':
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 $send(isset($keyboardhelpadmin) ? $keyboardhelpadmin : $fallback, $msg);
-                return true;
-
-            case 'help_edit':
-                $send(isset($helpedit) ? $helpedit : (isset($keyboardhelpadmin) ? $keyboardhelpadmin : $fallback), $sel);
-                \Faoxima\Telegram\Navigation\Steps::step('help_edit', $from_id);
                 return true;
 
             case 'channel_manage':

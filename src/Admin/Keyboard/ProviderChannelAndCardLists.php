@@ -6,14 +6,13 @@ use PDO;
 
 /**
  * Handler stage. Inherited by value: $pdo, $textbotlang.
- * Inherited or exported by reference: $button, $json_list_helpkey, $json_list_marzban_panel, $list_card_remove, $list_marzban_panel_edit_product, $result, $row, $stmt, $table_exists.
+ * Inherited or exported by reference: $button, $json_list_marzban_panel, $list_card_remove, $list_marzban_panel_edit_product, $result, $row, $stmt, $table_exists.
  * Returns true to continue the request pipeline, anything else stops it.
  */
 final class ProviderChannelAndCardLists
 {
     public static function handle(
         &$button,
-        &$json_list_helpkey,
         &$json_list_marzban_panel,
         &$list_card_remove,
         &$list_marzban_panel_edit_product,
@@ -117,34 +116,6 @@ final class ProviderChannelAndCardLists
                 ['text' => $textbotlang['Admin']['backmenu'], 'callback_data' => 'adm_backmenu']
             ];
             $list_card_remove = json_encode($list_card_remove);
-        }
-
-            $stmt = $pdo->prepare("SHOW TABLES LIKE 'help'");
-            $stmt->execute();
-            $result = $stmt->fetchAll();
-            $table_exists = count($result) > 0;
-            if ($table_exists) {
-            $stmt = $pdo->prepare("SELECT * FROM help");
-            $stmt->execute();
-            $helpkey = [];
-            $stmt = $pdo->prepare("SELECT * FROM help");
-            $stmt->execute();
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $helpkey[] = [$row['name_os']];
-                }
-                $help_arrke = [
-                    'keyboard' => [],
-                    'resize_keyboard' => true,
-                ];
-                foreach ($helpkey as $button) {
-                    $help_arrke['keyboard'][] = [
-                        ['text' => $button[0]]
-                    ];
-                }
-                        $help_arrke['keyboard'][] = [
-                    ['text' => $textbotlang['Admin']['backmenu']],
-                ];
-                $json_list_helpkey = json_encode($help_arrke);
         }
 
         return 1;
