@@ -92,13 +92,13 @@ final class Uptime
             self::rx_uptime_xui_monitor($panel, $admin_ids, $result['xray']);
         }
         if (($saved['event'] ?? null) === 'alert') {
-            self::rx_uptime_notify($admin_ids, 'dyn_uptime_panel_failure_tpl', self::rx_uptime_failure_default(), [
+            self::rx_uptime_notify('dyn_uptime_panel_failure_tpl', self::rx_uptime_failure_default(), [
                 'panel_name' => self::rx_uptime_html($saved['panel_name'] ?? ''),
                 'category' => self::rx_uptime_html(PanelHealthCheck::categoryLabel((string) ($saved['category'] ?? ''))),
                 'summary' => self::rx_uptime_html($saved['detail'] ?? ''),
             ]);
         } elseif (($saved['event'] ?? null) === 'recovery') {
-            self::rx_uptime_notify($admin_ids, 'dyn_uptime_panel_recovered_tpl', self::rx_uptime_recovery_default(), [
+            self::rx_uptime_notify('dyn_uptime_panel_recovered_tpl', self::rx_uptime_recovery_default(), [
                 'panel_name' => self::rx_uptime_html($saved['panel_name'] ?? ''),
                 'previous_category' => self::rx_uptime_html(PanelHealthCheck::categoryLabel((string) ($saved['previous_notified'] ?? ''))),
             ]);
@@ -120,15 +120,28 @@ final class Uptime
         return "✅ <b>پنل دوباره سالم شد</b>\n\n🖥 پنل: <code>{panel_name}</code>\nخطای قبلی: {previous_category}";
     }
 
-    private static function rx_uptime_notify(array $admin_ids, string $templateKey, string $default, array $vars): void
+    private static function rx_uptime_notify(string $templateKey, string $default, array $vars): void
     {
-        $text = Texts::faoxima_render_text(Texts::faoxima_textbot_get($templateKey, $default), $vars);
-        foreach ($admin_ids as $admin) {
-            try {
-                sendmessage($admin, $text, null, 'html');
-            } catch (Throwable $e) {
-                error_log('[panel_health] notify failed: ' . get_class($e));
+        try {
+            $setting = Db::select('setting', '*');
+            $topic = Db::select('topicid', 'idreport', 'report', 'errorreport', 'select');
+            $chatId = trim((string) ($setting['Channel_Report'] ?? ''));
+            $threadId = trim((string) ($topic['idreport'] ?? ''));
+            if (!preg_match('/^-[1-9]\d*$/', $chatId) || !ctype_digit($threadId) || (int) $threadId <= 1) {
+                error_log('[panel_health] notify skipped: error report topic not configured');
+                return;
             }
+            $response = telegram('sendmessage', [
+                'chat_id' => $chatId,
+                'message_thread_id' => (int) $threadId,
+                'text' => Texts::faoxima_render_text(Texts::faoxima_textbot_get($templateKey, $default), $vars),
+                'parse_mode' => 'html',
+            ]);
+            if (empty($response['ok'])) {
+                error_log('[panel_health] notify failed: ' . (int) ($response['error_code'] ?? 0));
+            }
+        } catch (Throwable $e) {
+            error_log('[panel_health] notify failed: ' . get_class($e));
         }
     }
 
