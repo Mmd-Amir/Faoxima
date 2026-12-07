@@ -4,8 +4,8 @@ import { setUser } from '../state.js';
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, showConfirm, getInitDataUnsafe } from '../telegram.js?v=0.0.52';
 import { mountHomeBell } from '../notifications.js?v=0.0.52';
-import { methodLabel } from '../payment-ui.js?v=0.0.77';
-import { cancelVerifyPayment } from '../card-verify.js?v=0.0.8';
+import { methodLabel } from '../payment-ui.js?v=0.0.79';
+import { cancelVerifyPayment } from '../card-verify.js?v=0.0.10';
 
 function greetingName() {
     try {
@@ -301,8 +301,7 @@ function isCardPayment(p) {
 
 async function fetchHomePending() {
     const res = await call('pending_payments');
-    const all = Array.isArray(res?.obj?.pending) ? res.obj.pending : [];
-    return all.filter(p => !isCardPayment(p) || p.verify);
+    return Array.isArray(res?.obj?.pending) ? res.obj.pending : [];
 }
 
 
@@ -320,15 +319,16 @@ function wirePendingActions(view, root) {
             hapticImpact('light');
             const order = btn.getAttribute('data-cancel');
             if (!order) return;
+            const isCardCancel = btn.getAttribute('data-card') === '1';
             const ok = await showConfirm(btn.getAttribute('data-method') === 'rialit'
                 ? 'از این پرداخت انصراف می‌دهید؟ می‌توانید پرداخت جدید بسازید. لینک قبلی در ریالیت باطل نمی‌شود؛ اگر بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود.'
                 : (btn.getAttribute('data-method') === 'tetraminator'
                     ? 'از این پرداخت انصراف می‌دهید؟ می‌توانید پرداخت جدید بسازید. لینک قبلی در تترامیناتور باطل نمی‌شود؛ اگر بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود.'
-                    : 'این فاکتور لغو شود؟'));
+                    : (isCardCancel ? 'این فاکتور لغو شود؟ اگر مبلغ را واریز کرده‌اید، لغو نکنید.' : 'این فاکتور لغو شود؟')));
             if (!ok || btn.disabled) return;
             try {
-                if (btn.getAttribute('data-verify') === '1') {
-                    await cancelVerifyPayment(order);
+                if (isCardCancel) {
+                    await cancelVerifyPayment(order, true);
                 } else {
                     await call('crypto_cancel_invoice', { method: 'POST', body: { order_id: order } });
                 }
@@ -336,6 +336,7 @@ function wirePendingActions(view, root) {
                 home(view);
             } catch (err) {
                 toast(err.message || 'خطا در لغو فاکتور', 'error', 4000);
+                if (isCardCancel) home(view);
             }
         });
     });
@@ -366,7 +367,7 @@ function setCardActionsLocked(card, locked) {
 }
 
 
-async function refreshDueCard(view, card, method, isStopped) {
+async function refreshDueCard(view, card, orderId, isStopped) {
     let pending;
     try {
         pending = await fetchHomePending();
@@ -375,7 +376,7 @@ async function refreshDueCard(view, card, method, isStopped) {
         return;
     }
     if (isStopped() || !card.isConnected) return;
-    const next = pending.find(p => p.method === method);
+    const next = pending.find(p => p.order_id === orderId);
     if (!next) {
         card.remove();
         return;
@@ -412,7 +413,7 @@ function startPendingTicker(view, host) {
                 if (!card || due.has(el)) return;
                 due.add(el);
                 setCardActionsLocked(card, true);
-                refreshTimers.push(setTimeout(() => refreshDueCard(view, card, el.getAttribute('data-method'), () => stopped), 1000));
+                refreshTimers.push(setTimeout(() => refreshDueCard(view, card, el.getAttribute('data-order'), () => stopped), 1000));
                 return;
             }
             if ((el.getAttribute('data-method') === 'rialit' || el.getAttribute('data-method') === 'tetraminator') && (exp - nowSec) <= 0) {
@@ -431,27 +432,52 @@ function startPendingTicker(view, host) {
 }
 
 
+function renderCardInvoiceCard(p) {
+    const remain = Math.max(0, Number(p.remaining_sec) || 0);
+    const deadline = remain > 0 ? Math.floor(Date.now() / 1000) + remain : 0;
+    const info = p.card || {};
+    const followUp = !p.resumable && p.verify;
+    return `
+        <div class="pending-banner pending-payment">
+            <div class="pending-banner-head">
+                ${icon('hourglass', 'class="ico ico-leading"')}
+                <div><span class="pending-payment-kicker">فاکتور کارت‌به‌کارت باز</span><strong>${escapeHtml(p.method_label || methodLabel(p.method))}</strong></div>
+            </div>
+            <div class="pending-banner-grid">
+                <div><span class="muted">کد پیگیری</span><span class="mono">${escapeHtml(p.order_id)}</span></div>
+                <div><span class="muted">مبلغ</span><span class="mono accent">${escapeHtml(fmtPrice(p.amount))}</span></div>
+                ${deadline ? `<div class="pending-payment-time"><span class="muted">زمان باقی‌مانده</span><span class="mono pending-remaining" data-expires-at="${deadline}" data-method="${escapeHtml(p.method || '')}" data-order="${escapeHtml(p.order_id)}" data-card-deadline="1">${escapeHtml(fmtRemainMmSs(remain))}</span></div>` : ''}
+            </div>
+            <p class="pending-banner-note muted" style="font-size:12px;margin:8px 0 0">${escapeHtml(info.status_label || '')}</p>
+            <div class="pending-banner-actions">
+                ${p.resumable || followUp ? `<button type="button" class="btn btn-primary btn-block" data-resume="${escapeHtml(p.order_id)}">
+                    ${icon('arrowLeft', 'class="ico ico-leading"')}
+                    <span>${followUp ? 'ادامه پیگیری' : (info.receipt ? 'ادامه و ارسال رسید' : 'ادامه پرداخت')}</span>
+                </button>` : ''}
+                ${p.cancellable ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-method="${escapeHtml(p.method || '')}" data-card="1">
+                    ${icon('close', 'class="ico ico-leading"')}
+                    <span>لغو فاکتور</span>
+                </button>` : ''}
+            </div>
+        </div>
+    `;
+}
+
+
 function renderPendingCard(p) {
-    const isCard = isCardPayment(p);
-    const cardRemain = isCard ? Math.max(0, Number(p.remaining_sec) || 0) : 0;
-    const cardInReview = isCard && cardRemain <= 0;
-    const expiresAt = isCard
-        ? (cardInReview ? 0 : Math.floor(Date.now() / 1000) + cardRemain)
-        : (Number(p.expires_at) || 0);
+    if (isCardPayment(p)) return renderCardInvoiceCard(p);
+    const expiresAt = Number(p.expires_at) || 0;
     const isTonpay = String(p.method || '').toLowerCase() === 'tonpay';
     const isRialit = ['rialit', 'tetraminator'].includes(String(p.method || '').toLowerCase());
     const linkPending = String(p.method || '').toLowerCase() === 'tetraminator' ? p.tetraminator : p.rialit;
-    const cancelAllowed = p.cancel_eligible === true
-        || (p.cancel_eligible !== false && (!p.verify || p.cancellable));
+    const cancelAllowed = p.cancel_eligible !== false;
     const fmtRemain = isTonpay ? fmtRemainHhMmSs : fmtRemainMmSs;
     const rialitAwaitingResult = isRialit && ((linkPending && linkPending.awaiting_result) || (expiresAt > 0 && expiresAt <= Math.floor(Date.now() / 1000)));
     const initialRemain = rialitAwaitingResult
         ? 'در انتظار نتیجه'
-        : (cardInReview
-            ? 'در حال بررسی'
-            : (expiresAt > 0
-                ? fmtRemain(expiresAt - Math.floor(Date.now() / 1000))
-                : fmtRemain(p.remaining_sec || 0)));
+        : (expiresAt > 0
+            ? fmtRemain(expiresAt - Math.floor(Date.now() / 1000))
+            : fmtRemain(p.remaining_sec || 0));
     const methodFa = p.method_label || methodLabel(p.method);
     const cur = p.currency_code ? ` (${escapeHtml(p.currency_code)})` : '';
     const rialitNote = isRialit
@@ -466,15 +492,15 @@ function renderPendingCard(p) {
             <div class="pending-banner-grid">
                 <div><span class="muted">کد فاکتور</span><span class="mono">${escapeHtml(p.order_id)}</span></div>
                 <div><span class="muted">مبلغ</span><span class="mono accent">${escapeHtml(fmtPrice(p.amount))}</span></div>
-                <div class="pending-payment-time"><span class="muted">زمان باقی‌مانده</span><span class="mono pending-remaining" data-expires-at="${expiresAt}" data-method="${escapeHtml(p.method || '')}"${isCard && !cardInReview ? ' data-card-deadline="1"' : ''}>${escapeHtml(initialRemain)}</span></div>
+                <div class="pending-payment-time"><span class="muted">زمان باقی‌مانده</span><span class="mono pending-remaining" data-expires-at="${expiresAt}" data-method="${escapeHtml(p.method || '')}">${escapeHtml(initialRemain)}</span></div>
             </div>
             ${rialitNote}
             <div class="pending-banner-actions">
-                ${!p.verify || p.resumable || p.status !== 'Unpaid' || cardInReview ? `<button type="button" class="btn btn-primary btn-block" data-resume="${escapeHtml(p.order_id)}">
+                <button type="button" class="btn btn-primary btn-block" data-resume="${escapeHtml(p.order_id)}">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
-                    <span>${p.verify && p.resumable ? 'ادامه پرداخت' : 'ادامه پیگیری'}</span>
-                </button>` : ''}
-                ${cancelAllowed ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-method="${escapeHtml(p.method || '')}" data-verify="${p.verify ? '1' : '0'}">
+                    <span>ادامه پیگیری</span>
+                </button>
+                ${cancelAllowed ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-method="${escapeHtml(p.method || '')}">
                     ${icon('close', 'class="ico ico-leading"')}
                     <span>${isRialit ? 'انصراف و پرداخت جدید' : 'انصراف'}</span>
                 </button>` : ''}

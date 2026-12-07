@@ -142,6 +142,11 @@ final class PaymentCallbacks
                 ));
             }
         }
+        if (preg_match('/^cc(resume|drop)_(\w+)$/', (string) $datain, $_ccm)) {
+            \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
+            \Faoxima\Telegram\Support\CardInvoiceNotice::handleCallback($_ccm[1], $_ccm[2], $from_id, $message_id, $callback_query_id, (array) $user);
+            return;
+        }
         if (preg_match('/^sbv(resume|cancel)_(\w+)$/', (string) $datain, $_sbvm) && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_active_payment')) {
             \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
             if ($_sbvm[1] === 'cancel') {

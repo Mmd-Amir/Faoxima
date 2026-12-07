@@ -1,13 +1,13 @@
-import { home } from './pages/home.js?v=0.0.80';
+import { home } from './pages/home.js?v=0.0.82';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.73';
+import { buy as buyPage } from './pages/buy.js?v=0.0.75';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.73';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.75';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.77';
-import { startVerifyTracker } from './card-verify.js?v=0.0.8';
+import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.79';
+import { startVerifyTracker } from './card-verify.js?v=0.0.10';
 
 
 let _watchModulePromise = null;
@@ -80,7 +80,10 @@ async function watchResumePage(view, encodedOrderId) {
             initialView: statusObj.atlaspay_custom,
         });
     }
-    if (statusObj.verify && methodStr === 'cart to cart' && paymentStatus === 'Unpaid' && String(statusObj.verify.verify_status || '') === 'waiting') {
+    const isCardMethod = methodStr === 'cart to cart' || methodStr === 'carttocart_pv';
+    const verifyOpen = !!statusObj.verify && paymentStatus === 'Unpaid' && String(statusObj.verify.verify_status || '') === 'waiting';
+    const plainActive = !statusObj.verify && !['paid', 'reject', 'cancelled', 'expire'].includes(paymentStatus);
+    if (isCardMethod && (verifyOpen || plainActive)) {
         view.innerHTML = `
             <article class="verify-payment-page">
                 <div class="card-body">
@@ -105,7 +108,7 @@ async function watchResumePage(view, encodedOrderId) {
         }
         return;
     }
-    if (statusObj.verify && methodStr === 'cart to cart') {
+    if (statusObj.verify && isCardMethod) {
         return startVerifyTracker(view, orderId, { flow: flowStr });
     }
 
@@ -212,7 +215,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.80`);
+    url.searchParams.set('v', `${ver}-0.0.82`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

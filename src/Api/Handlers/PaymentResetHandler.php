@@ -15,6 +15,11 @@ final class PaymentResetHandler extends \Faoxima\Api\Handlers\BaseHandler
             \Faoxima\Api\Runtime\Response::badRequest('order_id is required');
         }
 
+        if (\Faoxima\Api\Runtime\Input::string($_POST, 'keep_order') === '1') {
+            $this->cancelFromNotice($orderId);
+            return;
+        }
+
         $isVerify = method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_is_verify_order') && \Faoxima\Payments\Receipts\ReceiptOrders::isVerifyOrder(\Faoxima\Api\Runtime\Db::pdo(), $orderId);
         $payment = \Faoxima\Api\Runtime\Db::fetchOne(
             'SELECT * FROM Payment_report
@@ -86,6 +91,28 @@ final class PaymentResetHandler extends \Faoxima\Api\Handlers\BaseHandler
         \Faoxima\Api\Runtime\Response::ok([
             'order_id' => $orderId,
             'message'  => '✅ درخواست پرداخت قبلی لغو شد. اکنون می‌توانید دوباره پرداخت جدید ثبت کنید.',
+        ]);
+    }
+
+    private function cancelFromNotice(string $orderId): void
+    {
+        $result = \Faoxima\Payments\Receipts\CardInvoiceState::cancel(\Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], $orderId);
+        if ($result['ok']) {
+            \Faoxima\Api\Runtime\Response::ok([
+                'order_id' => $orderId,
+                'message'  => '✅ فاکتور لغو شد. اکنون می‌توانید پرداخت جدید ثبت کنید.',
+            ]);
+        }
+        if ($result['code'] === 'db_error' || $result['code'] === 'pdo_unavailable') {
+            \Faoxima\Api\Runtime\Response::serverError('❌ خطا در لغو فاکتور');
+        }
+        if ($result['invoice'] === null) {
+            \Faoxima\Api\Runtime\Response::fail(409, 'این پرداخت دیگر فعال نیست. اکنون می‌توانید پرداخت جدید ایجاد کنید.', ['code' => 'verify_not_active']);
+        }
+        \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Payments\Receipts\CardInvoiceState::message($result['invoice']), [
+            'code' => 'card_payment_pending',
+            'order_id' => $orderId,
+            'invoice' => \Faoxima\Payments\Receipts\CardInvoiceState::payload($result['invoice']),
         ]);
     }
 }

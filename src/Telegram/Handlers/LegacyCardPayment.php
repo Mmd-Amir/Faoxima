@@ -67,6 +67,9 @@ final class LegacyCardPayment
                 ':id_user' => $from_id,
             ]);
             if ($receiptReserveStmt->rowCount() !== 1) {
+                if (\Faoxima\Telegram\Support\CardInvoiceNotice::showOrder($from_id, 0, (string) $PaymentReport['id_order'])) {
+                    return;
+                }
                 sendmessage($from_id, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_data_fetch_restart', '❌ خطایی در هنگام دریافت اطلاعات رخ داده است لطفا مراحل را از اول انجام دهید'), $keyboard, 'HTML');
                 return;
             }

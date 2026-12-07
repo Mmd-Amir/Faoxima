@@ -3619,6 +3619,7 @@ try {
     rxSafeAddColumn($connect, "Payment_report", "crypto_rate_irt",        "DECIMAL(20,4) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tracking_code",           "VARCHAR(100) NULL");
     rxSafeAddColumn($connect, "Payment_report", "source",                 "VARCHAR(20) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "card_destination",       "TEXT NULL");
     rxSafeAddColumn($connect, "Payment_report", "tronado_payment_url",    "VARCHAR(500) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_id",      "VARCHAR(64) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_url",     "VARCHAR(500) NULL");

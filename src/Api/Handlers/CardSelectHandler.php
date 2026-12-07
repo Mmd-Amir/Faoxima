@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Faoxima\Api\Handlers;
 
-use PDO;
 use Throwable;
 
 final class CardSelectHandler extends \Faoxima\Api\Handlers\BaseHandler
@@ -86,48 +85,21 @@ final class CardSelectHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
 
-        $card = null;
-        try {
-            $userId = (string)$this->user['id'];
-
-            $stmt = \Faoxima\Api\Runtime\Db::pdo()->prepare("
-                SELECT cn.cardnumber, cn.namecard
-                FROM card_number cn
-                WHERE (
-                    (cn.is_active = 1 AND (
-                        NOT EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id)
-                        OR EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id AND cw.user_id = ?)
-                    ))
-                    OR (cn.is_active = 0 AND EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id AND cw.user_id = ?))
-                )
-                AND NOT EXISTS (SELECT 1 FROM user_card_block ucb WHERE ucb.card_id = cn.id AND ucb.user_id = ?)
-                ORDER BY RAND()
-                LIMIT 1
-            ");
-            $stmt->execute([$userId, $userId, $userId]);
-            $card = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if (!is_array($card)) {
-                $card = null;
-            }
-        } catch (Throwable $e) {
-            \Faoxima\Api\Runtime\Logger::userFacing('card_number fetch failed in CardSelect', ['err' => $e->getMessage()]);
-        }
-        if (!is_array($card) || empty($card['cardnumber'])) {
-            \Faoxima\Api\Runtime\Response::fail(503, '❌ کارت بانکی فعالی برای کارت‌به‌کارت تنظیم نشده است.');
-        }
-
         $sbvView = method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_public_view') ? \Faoxima\Payments\Receipts\ReceiptOrders::publicView(\Faoxima\Api\Runtime\Db::pdo(), $orderId) : null;
-        \Faoxima\Api\Runtime\Response::ok([
+        $destination = \Faoxima\Payments\Receipts\CardDestination::payload(
+            \Faoxima\Payments\Receipts\CardDestination::resolve(\Faoxima\Api\Runtime\Db::pdo(), $payment),
+            $sbvView === null || !empty($sbvView['receipt_enabled'])
+        );
+        \Faoxima\Api\Runtime\Response::ok($destination + [
             'order_id'    => $orderId,
-            'card_number' => (string)$card['cardnumber'],
-            'name_card'   => (string)$card['namecard'],
             'amount'      => (int)($payment['price'] ?? 0),
             'amount_rial' => $sbvView !== null ? (int) $sbvView['payable_rial'] : (int)($payment['price'] ?? 0) * 10,
             'verify'      => $sbvView,
             'auto_confirm' => $sbvView !== null,
             'used_last4'  => $last4,
-            'message'     => $sbvView !== null ? '✅ کارت تاییدشده انتخاب شد. دقیقاً مبلغ قابل پرداخت را واریز کنید؛ پرداخت به‌صورت خودکار بررسی می‌شود.' : '✅ کارت تاییدشده انتخاب شد. مبلغ را واریز کنید و رسید را آپلود نمایید.',
+            'message'     => $destination['destination_unavailable']
+                ? $destination['destination_note']
+                : ($sbvView !== null ? '✅ کارت تاییدشده انتخاب شد. دقیقاً مبلغ قابل پرداخت را واریز کنید؛ پرداخت به‌صورت خودکار بررسی می‌شود.' : '✅ کارت تاییدشده انتخاب شد. مبلغ را واریز کنید و رسید را آپلود نمایید.'),
         ]);
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Faoxima\Api\Handlers;
 
-use PDO;
 use CURLFile;
 use Throwable;
 
@@ -84,65 +83,17 @@ final class CardPhotoUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
             \Faoxima\Api\Runtime\Response::fail(500, '❌ خطا در ثبت اطلاعات. لطفاً دوباره تلاش کنید.');
         }
 
-        $card  = null;
-        $card2 = null;
-        try {
-            $userId = (string)$this->user['id'];
-            $pdo    = \Faoxima\Api\Runtime\Db::pdo();
-            $mRow   = \Faoxima\Api\Runtime\Db::fetchOne("SELECT ValuePay FROM PaySetting WHERE NamePay = 'card_display_mode' LIMIT 1");
-            $dMode  = is_array($mRow) ? ($mRow['ValuePay'] ?? 'random') : 'random';
-            $accessSql = "((cn.is_active = 1 AND (NOT EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id) OR EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id AND cw.user_id = ?))) OR (cn.is_active = 0 AND EXISTS (SELECT 1 FROM card_whitelist cw WHERE cw.card_id = cn.id AND cw.user_id = ?)))";
+        $sbvView = method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_public_view') ? \Faoxima\Payments\Receipts\ReceiptOrders::publicView(\Faoxima\Api\Runtime\Db::pdo(), $orderId) : null;
+        $destination = \Faoxima\Payments\Receipts\CardDestination::payload(
+            \Faoxima\Payments\Receipts\CardDestination::resolve(\Faoxima\Api\Runtime\Db::pdo(), $payment),
+            $sbvView === null || !empty($sbvView['receipt_enabled'])
+        );
 
-            if ($dMode == 'direct') {
-                $stmt = $pdo->prepare("SELECT cardnumber, namecard FROM card_number cn WHERE {$accessSql} ORDER BY cn.created_at ASC LIMIT 2");
-                $stmt->execute([$userId, $userId]);
-                $rows  = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                $card  = $rows[0] ?? null;
-                $card2 = $rows[1] ?? null;
-            } else {
-                $cycleKey = "card_cycle_{$userId}";
-                $seenRow  = \Faoxima\Api\Runtime\Db::fetchOne("SELECT ValuePay FROM PaySetting WHERE NamePay = ? LIMIT 1", [$cycleKey]);
-                $seenStr  = is_array($seenRow) ? ($seenRow['ValuePay'] ?? '') : '';
-                $seen     = array_values(array_filter(array_map('intval', explode(',', $seenStr))));
-                $excl     = !empty($seen) ? "AND cn.id NOT IN (" . implode(',', $seen) . ")" : "";
-
-                $stmt = $pdo->prepare("SELECT cardnumber, namecard, id FROM card_number cn WHERE {$accessSql} {$excl} ORDER BY RAND() LIMIT 1");
-                $stmt->execute([$userId, $userId]);
-                $card = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-
-                if (!$card) {
-                    $stmt = $pdo->prepare("SELECT cardnumber, namecard, id FROM card_number cn WHERE {$accessSql} ORDER BY RAND() LIMIT 1");
-                    $stmt->execute([$userId, $userId]);
-                    $card = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-                    $seen = [];
-                }
-
-                if ($card) {
-                    $newSeen  = implode(',', array_unique(array_merge($seen, [intval($card['id'])])));
-                    $updStmt  = $pdo->prepare("UPDATE PaySetting SET ValuePay = ? WHERE NamePay = ?");
-                    $updStmt->execute([$newSeen, $cycleKey]);
-                    if ($updStmt->rowCount() === 0) {
-                        $pdo->prepare("INSERT INTO PaySetting (NamePay, ValuePay) VALUES (?, ?)")->execute([$cycleKey, $newSeen]);
-                    }
-                }
-            }
-        } catch (Throwable $e) {
-            \Faoxima\Api\Runtime\Logger::userFacing('card_number fetch failed in CardPhotoUpload', ['err' => $e->getMessage()]);
-        }
-        if (!is_array($card) || empty($card['cardnumber'])) {
-            \Faoxima\Api\Runtime\Response::fail(503, '❌ کارت بانکی فعالی برای کارت‌به‌کارت تنظیم نشده است.');
-        }
-
-        \Faoxima\Api\Runtime\Response::ok([
+        \Faoxima\Api\Runtime\Response::ok($destination + [
             'order_id'      => $orderId,
-            'card_number'   => (string)$card['cardnumber'],
-            'name_card'     => (string)$card['namecard'],
-            'card_number_2' => is_array($card2) ? (string)$card2['cardnumber'] : null,
-            'name_card_2'   => is_array($card2) ? (string)$card2['namecard'] : null,
-            'display_mode'  => $dMode ?? 'random',
             'amount'        => (int)($payment['price'] ?? 0),
             'amount_rial'   => (int)($payment['price'] ?? 0) * 10,
-            'message'       => '✅ عکس کارت ثبت شد. حالا مبلغ را واریز کنید.',
+            'message'       => $destination['destination_unavailable'] ? $destination['destination_note'] : '✅ عکس کارت ثبت شد. حالا مبلغ را واریز کنید.',
         ]);
     }
 

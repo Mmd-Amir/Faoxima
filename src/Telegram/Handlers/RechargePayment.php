@@ -60,7 +60,7 @@ final class RechargePayment
                 }
                 return;
             }
-            if (!preg_match('/^sbv(resume|cancel)_\w+$/', (string) $datain) && !\Faoxima\Orders\Checkout\CheckoutRuntime::rx_ck_bot_payment_guard($user, $message_id)) { return; }
+            if (!preg_match('/^(?:sbv(?:resume|cancel)|cc(?:resume|drop))_\w+$/', (string) $datain) && !\Faoxima\Orders\Checkout\CheckoutRuntime::rx_ck_bot_payment_guard($user, $message_id)) { return; }
             $method = (string) $datain;
             $gatewayMethods = PendingInvoices::rx_gateway_payment_method_map();
             $lockName = null;

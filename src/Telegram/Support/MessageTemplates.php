@@ -140,6 +140,38 @@ final class MessageTemplates
         $d['payment_already_confirmed'] = self::def('msg_pay_card', 'تراکنش قبلاً تأیید شده', "❗️ تراکنش شما توسط ربات تایید گردیده است.");
         $d['payment_expired_no_receipt'] = self::def('msg_pay_card', 'پایان مهلت تراکنش', "❗زمان این تراکنش به پایان رسیده و امکان پرداخت این تراکنش وجود ندارد.");
         $d['payment_card_ask_receipt_image'] = self::def('msg_pay_card', 'درخواست تصویر رسید', "🖼 تصویر رسید خود را ارسال نمایید");
+        $d['payment_card_invoice_open'] = self::def('msg_pay_card', 'فاکتور باز بدون رسید', "یک فاکتور کارت‌به‌کارت باز دارید که هنوز رسید آن را ارسال نکرده‌اید.");
+        $d['payment_card_invoice_open_auto'] = self::def('msg_pay_card', 'فاکتور باز در انتظار واریز (بدون رسید)', "یک فاکتور کارت‌به‌کارت باز دارید که در انتظار واریز است.");
+        $d['payment_card_invoice_submitted'] = self::def('msg_pay_card', 'رسید ارسال شده و در انتظار بررسی', "رسید شما برای ادمین ارسال شد. لطفاً منتظر بررسی بمانید.");
+        $d['payment_card_invoice_uploading'] = self::def('msg_pay_card', 'رسید در حال ارسال', "رسید شما در حال ارسال است. لطفاً چند لحظه دیگر دوباره بررسی کنید.");
+        $d['payment_card_invoice_detected'] = self::def('msg_pay_card', 'واریز شناسایی شده', "واریز شما شناسایی شده و در حال تأیید است.");
+        $d['payment_card_invoice_processing'] = self::def('msg_pay_card', 'پرداخت قبلی در حال پردازش', "پرداخت قبلی شما در حال پردازش است. لطفاً منتظر بمانید.");
+        $d['payment_card_invoice_notice'] = self::def('msg_pay_card', 'قالب اعلان فاکتور کارت‌به‌کارت', "⚠️ {message}\n\n🛒 کد پیگیری: <code>{order_id}</code>\n💰 مبلغ: {amount} تومان", [
+            'message' => 'متن وضعیت فاکتور',
+            'order_id' => 'کد پیگیری پرداخت',
+            'amount' => 'مبلغ به تومان با جداکنندهٔ هزارگان',
+        ]);
+        $d['payment_card_invoice_deadline'] = self::def('msg_pay_card', 'مهلت فاکتور با تأیید خودکار', "⏳ مهلت پرداخت: تا ساعت {expires_at}", ['expires_at' => 'ساعت پایان مهلت پرداخت']);
+        $d['payment_card_invoice_cancelled'] = self::def('msg_pay_card', 'پیام پس از لغو فاکتور', "❌ فاکتور لغو شد.\n🛒 کد پیگیری: <code>{order_id}</code>\n\nاکنون می‌توانید پرداخت جدیدی ایجاد کنید.", ['order_id' => 'کد پیگیری پرداخت']);
+        $d['payment_card_invoice_cancel_done_alert'] = self::def('msg_pay_card', 'لغو فاکتور انجام شد (اعلان کوتاه)', "✅ فاکتور لغو شد.");
+        $d['payment_card_btn_invoice_continue'] = self::def('msg_pay_card', 'برچسب دکمهٔ ادامه و ارسال رسید', "ادامه و ارسال رسید");
+        $d['payment_card_btn_invoice_cancel'] = self::def('msg_pay_card', 'برچسب دکمهٔ لغو فاکتور', "لغو فاکتور");
+        $d['payment_card_btn_invoice_new'] = self::def('msg_pay_card', 'برچسب دکمهٔ پرداخت جدید پس از لغو', "💳 پرداخت کارت‌به‌کارت جدید");
+        $d['payment_card_dest_missing'] = self::def('msg_pay_card', 'قالب فاکتور بدون کارت مقصد قابل نمایش', "⚠️ {message}\n\n🛒 کد پیگیری: <code>{order_id}</code>\n💰 مبلغ: {amount} تومان\n\n{followup}", [
+            'message' => 'دلیل نمایش داده نشدن کارت',
+            'order_id' => 'کد پیگیری پرداخت',
+            'amount' => 'مبلغ به تومان با جداکنندهٔ هزارگان',
+            'followup' => 'راهنمای ادامه',
+        ]);
+        $d['payment_card_dest_unknown'] = self::def('msg_pay_card', 'کارت مقصد فاکتور ثبت نشده', "اطلاعات کارت مقصد این فاکتور ثبت نشده است.");
+        $d['payment_card_dest_unavailable'] = self::def('msg_pay_card', 'کارت مقصد فاکتور در دسترس نیست', "کارت مقصد این فاکتور دیگر در دسترس نیست.");
+        $d['payment_card_dest_partial'] = self::def('msg_pay_card', 'یکی از کارت‌های فاکتور در دسترس نیست', "⚠️ یکی از کارت‌های این فاکتور دیگر در دسترس نیست. اگر قبلاً به آن واریز کرده‌اید، همین فاکتور را پیگیری کنید.");
+        $d['payment_card_dest_followup_receipt'] = self::def('msg_pay_card', 'راهنمای فاکتور بدون کارت (با رسید)', "اگر مبلغ را واریز کرده‌اید، رسید همین فاکتور را ارسال کنید. اگر واریز نکرده‌اید، فاکتور را لغو کنید و پرداخت جدید بسازید.");
+        $d['payment_card_dest_followup_auto'] = self::def('msg_pay_card', 'راهنمای فاکتور بدون کارت (تأیید خودکار)', "اگر مبلغ را واریز کرده‌اید، منتظر تأیید خودکار بمانید و فاکتور را لغو نکنید. اگر واریز نکرده‌اید، فاکتور را لغو کنید و پرداخت جدید بسازید.");
+        $d['payment_card_extra_destination'] = self::def('msg_pay_card', 'سطر کارت مقصد اضافی', "💳 <code>{card_number}</code>\n👤 {card_holder}", [
+            'card_number' => 'شماره کارت',
+            'card_holder' => 'نام صاحب کارت',
+        ]);
         $d['payment_internal_error_restart'] = self::def('msg_pay_card', 'خطای داخلی پرداخت', "❌ خطای داخلی. مراحل پرداخت را از ابتدا انجام دهید.");
         $d['payment_card_invalid_selection'] = self::def('msg_pay_card', 'کارت انتخاب‌شده نامعتبر', "❌ کارت انتخاب‌شده معتبر نیست. لطفاً دوباره تلاش کنید.");
         $d['payment_card_none_active_contact_support'] = self::def('msg_pay_card', 'نبود کارت فعال', "❌ کارت بانکی فعالی یافت نشد. با پشتیبانی تماس بگیرید.");

@@ -9,7 +9,7 @@ use Throwable;
 
 final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
 {
-    private string $srcSql = "source = 'miniapp'";
+    private string $srcSql = "(source = 'miniapp' OR Payment_Method IN ('cart to cart', 'carttocart_pv'))";
 
     public function handle(): void
     {

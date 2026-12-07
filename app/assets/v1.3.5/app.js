@@ -2,7 +2,7 @@ window.__FAOXIMA_APP_STARTED__ = true;
 
 import * as Telegram from './telegram.js?v=0.0.52';
 import { verify, submitPhone } from './api.js?v=0.0.53';
-import { start as startRouter } from './router.js?v=0.0.126';
+import { start as startRouter } from './router.js?v=0.0.128';
 import { getToken, clearToken } from './state.js?v=0.0.52';
 import { loadSavedTheme } from './pages/settings.js?v=0.0.54';
 import { initSeasonal } from './seasonal.js?v=0.0.1';

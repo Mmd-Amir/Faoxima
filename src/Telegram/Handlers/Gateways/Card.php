@@ -47,34 +47,16 @@ final class Card
                     return;
                 }
                 $_cc_keep_invoice = "{$user['Processing_value_tow']}|{$user['Processing_value_one']}";
-                $_sbv_reuse = is_callable([\Faoxima\Payments\Receipts\ReceiptOrders::class, 'findReusable']) ? \Faoxima\Payments\Receipts\ReceiptOrders::findReusable($pdo, $from_id_sql, $_cc_keep_invoice, $user['Processing_value']) : null;
-                if ($_sbv_reuse === null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_active_payment')) {
-                    $_sbv_active = \Faoxima\Payments\Receipts\ReceiptOrders::activePayment($pdo, $from_id_sql);
-                    if ($_sbv_active !== null) {
-                        \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_notice($from_id, $message_id, $_sbv_active);
-                        return;
-                    }
+                \Faoxima\Payments\Receipts\CardInvoiceState::releaseExpired($pdo, $from_id_sql, $_cc_keep_invoice);
+                $_cc_blocking = \Faoxima\Payments\Receipts\CardInvoiceState::blocking($pdo, $from_id_sql);
+                if ($_cc_blocking !== null) {
+                    \Faoxima\Telegram\Support\CardInvoiceNotice::show($from_id, $message_id, $_cc_blocking);
+                    return;
                 }
-                if ($_sbv_reuse === null) {
-                    $activeReport = ReceiptOrders::findActiveCardReport($pdo, $from_id_sql, $_cc_keep_invoice);
-                    if ($activeReport === null) {
-                        $stale_cutoff = date('Y/m/d H:i:s', time() - 15 * 60);
-                        \Faoxima\Payments\Receipts\Cancellation::cancelAbandonedCardPaymentsForUser($pdo, $from_id_sql, 'stale_unpaid', [
-                            'methods' => ['cart to cart'],
-                            'created_before' => $stale_cutoff,
-                            'preserve_invoice_key' => $_cc_keep_invoice,
-                        ]);
-                        \Faoxima\Payments\Receipts\Cancellation::cancelAbandonedCardPaymentsForUser($pdo, $from_id_sql, 'superseded', [
-                            'methods' => ['cart to cart'],
-                            'preserve_invoice_key' => $_cc_keep_invoice,
-                        ]);
-                        $activeReport = ReceiptOrders::findActiveCardReport($pdo, $from_id_sql);
-                    }
-                    if ($activeReport !== null) {
-                        $orderCode = htmlspecialchars((string) $activeReport['id_order'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                        sendmessage($from_id, $textbotlang['Admin']['SettingPayment']['issetpay'] . "\nکد پیگیری پرداخت فعال <code>{$orderCode}</code>", null, 'HTML');
-                        return;
-                    }
+                $_sbv_active = ReceiptOrders::activePayment($pdo, $from_id_sql);
+                if ($_sbv_active !== null) {
+                    \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_notice($from_id, $message_id, $_sbv_active);
+                    return;
                 }
                 $mainbalance = \Faoxima\Core\Database\Db::select("PaySetting", "ValuePay", "NamePay", "minbalancecart", "select")['ValuePay'];
                 $maxbalance = \Faoxima\Core\Database\Db::select("PaySetting", "ValuePay", "NamePay", "maxbalancecart", "select")['ValuePay'];
@@ -134,28 +116,29 @@ final class Card
 
                 $card_number = $card_info['cardnumber'];
                 $PaySettingname = $card_info['namecard'];
-                $_sbv_new = false;
-                if ($_sbv_reuse !== null) {
-                    $randomString = (string) $_sbv_reuse['id_order'];
-                } else {
-                    $randomString = bin2hex(random_bytes(5));
-                    if (is_callable([\Faoxima\Payments\Receipts\Settings::class, 'enabled']) && \Faoxima\Payments\Receipts\Settings::enabled($pdo)) {
-                        $_sbv_prep = \Faoxima\Payments\Receipts\ReceiptOrders::prepare($pdo, $randomString, $from_id_sql, $user['Processing_value']);
-                        if (empty($_sbv_prep['ok']) && ($_sbv_prep['reason'] ?? '') === 'active_exists') {
-                            \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_notice($from_id, 0, $_sbv_prep['active']);
-                            return;
-                        }
-                        if (empty($_sbv_prep['ok'])) {
-                            $_sbv_err =($_sbv_prep['reason'] ?? '') === 'exhausted'
-                                ? \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_unique_amount_exhausted')
-                                : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_purchase_or_payment_restart', '❌ خطایی رخ داده است لطفا مراحل خرید یا پرداخت  را مجدد انجام دهید');
-                            sendmessage($from_id, $_sbv_err, $keyboard, 'HTML');
-                            return;
-                        }
-                        $_sbv_new = true;
-                    }
+                $_cc_destination = \Faoxima\Payments\Receipts\CardDestination::encode($_cmode, $_cmode == 'direct' && $_card2 ? [$card_info, $_card2] : [$card_info]);
+                if ($_cc_destination === null || !\Faoxima\Payments\Receipts\CardDestination::ensureSchema($pdo)) {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_purchase_or_payment_restart', '❌ خطایی رخ داده است لطفا مراحل خرید یا پرداخت  را مجدد انجام دهید'), $keyboard, 'HTML');
+                    return;
                 }
-                $_sbv_bot = (method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_bot_payment_view') && ($_sbv_new || $_sbv_reuse !== null)) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_payment_view($randomString) : null;
+                $_sbv_new = false;
+                $randomString = bin2hex(random_bytes(5));
+                if (is_callable([\Faoxima\Payments\Receipts\Settings::class, 'enabled']) && \Faoxima\Payments\Receipts\Settings::enabled($pdo)) {
+                    $_sbv_prep = \Faoxima\Payments\Receipts\ReceiptOrders::prepare($pdo, $randomString, $from_id_sql, $user['Processing_value']);
+                    if (empty($_sbv_prep['ok']) && ($_sbv_prep['reason'] ?? '') === 'active_exists') {
+                        \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_notice($from_id, 0, $_sbv_prep['active']);
+                        return;
+                    }
+                    if (empty($_sbv_prep['ok'])) {
+                        $_sbv_err = ($_sbv_prep['reason'] ?? '') === 'exhausted'
+                            ? \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_unique_amount_exhausted')
+                            : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_errors_purchase_or_payment_restart', '❌ خطایی رخ داده است لطفا مراحل خرید یا پرداخت  را مجدد انجام دهید');
+                        sendmessage($from_id, $_sbv_err, $keyboard, 'HTML');
+                        return;
+                    }
+                    $_sbv_new = true;
+                }
+                $_sbv_bot = (method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_bot_payment_view') && $_sbv_new) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_payment_view($randomString) : null;
                 $valueprice = $_sbv_bot !== null ? $_sbv_bot['valueprice'] : number_format($user['Processing_value']);
                 $price_copy = $_sbv_bot !== null ? $_sbv_bot['price_copy'] : intval($user['Processing_value'] . "0");
 
@@ -171,23 +154,19 @@ final class Card
                 $payment_Status = "Unpaid";
                 $Payment_Method = "cart to cart";
                 $_cc_insert_ok = false;
-                if ($_sbv_reuse !== null) {
-                    $_cc_insert_ok = true;
-                } else {
-                    try {
-                        $stmt = $connect->prepare("INSERT INTO Payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,id_invoice) VALUES (?,?,?,?,?,?,?)");
-                        if ($stmt) {
-                            $stmt->bind_param("sssssss", $from_id, $randomString, $dateacc, $user['Processing_value'], $payment_Status, $Payment_Method, $invoice);
-                            $_cc_insert_ok = $stmt->execute() && $stmt->affected_rows === 1;
-                            $_cc_insert_err = $stmt->error;
-                            $stmt->close();
-                        } else {
-                            $_cc_insert_err = $connect->error;
-                        }
-                    } catch (Throwable $_cc_insert_e) {
-                        $_cc_insert_ok = false;
-                        $_cc_insert_err = $_cc_insert_e->getMessage();
+                try {
+                    $stmt = $connect->prepare("INSERT INTO Payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,id_invoice,card_destination) VALUES (?,?,?,?,?,?,?,?)");
+                    if ($stmt) {
+                        $stmt->bind_param("ssssssss", $from_id, $randomString, $dateacc, $user['Processing_value'], $payment_Status, $Payment_Method, $invoice, $_cc_destination);
+                        $_cc_insert_ok = $stmt->execute() && $stmt->affected_rows === 1;
+                        $_cc_insert_err = $stmt->error;
+                        $stmt->close();
+                    } else {
+                        $_cc_insert_err = $connect->error;
                     }
+                } catch (Throwable $_cc_insert_e) {
+                    $_cc_insert_ok = false;
+                    $_cc_insert_err = $_cc_insert_e->getMessage();
                 }
                 if (!$_cc_insert_ok && $_sbv_new) {
                     \Faoxima\Payments\Receipts\ReceiptOrders::abandon($pdo, $randomString);

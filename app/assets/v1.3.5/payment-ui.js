@@ -3,7 +3,7 @@ import { escapeHtml, copyToClipboard, toast, blobToDataUrl, rialCopyValue } from
 import { hapticImpact, hapticNotify, isDesktopPlatform } from './telegram.js?v=0.0.52';
 import { icon } from './icons.js?v=0.0.52';
 import { getToken } from './state.js';
-import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending } from './card-verify.js?v=0.0.8';
+import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending, destinationHtml, wireDestination } from './card-verify.js?v=0.0.10';
 
 export function iconForMethod(m) {
     const id = String(m.id || '').toLowerCase();
@@ -128,12 +128,12 @@ export function renderCardToCard(d) {
             <div class="cart-banner">
                 ${icon('creditCard', 'class="ico ico-xxl ico-accent"')}
                 <h3>کارت‌به‌کارت — اطلاعات واریز</h3>
-                <p class="muted center" style="font-size:12px">${escapeHtml(d.message || 'مبلغ را به کارت زیر واریز کنید.')}</p>
+                <p class="muted center" style="font-size:12px">${escapeHtml(d.destination_unavailable ? 'پیگیری همین فاکتور' : d.message || 'مبلغ را به کارت زیر واریز کنید.')}</p>
             </div>
 
-            ${cardBlock}
+            ${destinationHtml(d, cardBlock)}
 
-            ${isVerifyPayment(d) ? verifyAmountHtml(d) : `
+            ${d.destination_unavailable ? '' : isVerifyPayment(d) ? verifyAmountHtml(d) : `
             ${paymentAmountHtml(d)}
 
             ${d.auto_confirm ? `
@@ -165,54 +165,12 @@ export function renderCardToCard(d) {
         </div>`;
 }
 
-async function resetPendingCartPayment(orderId) {
-    const cleanOrderId = String(orderId || '').trim();
-    if (!cleanOrderId) return;
-    const apiUrl = (window.__APP_CONFIG__ || {}).apiUrl || '';
-    const tok = getToken();
-    const fd = new FormData();
-    fd.append('order_id', cleanOrderId);
-    const res = await fetch(`${apiUrl}/miniapp.php?actions=payment_reset`, {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + (tok || '') },
-        body: fd,
-        keepalive: true,
-    });
-    if (!res.ok) {
-        let envelope = null;
-        try { envelope = await res.json(); } catch (_) {}
-        const msg = (envelope && envelope.msg) || `Reset failed (${res.status})`;
-        throw new Error(msg);
-    }
-}
-
-
 export function wireCardToCard(view, d, opts = {}) {
     const successText = opts.successText
         || 'پس از تأیید ادمین، حساب شما شارژ می‌شود.';
     const successCta = opts.successCta || { href: '#/account', label: 'بازگشت به حساب' };
     const onSuccess = typeof opts.onSuccess === 'function' ? opts.onSuccess : null;
-    const orderId = String(d.order_id || '').trim();
-    let shouldResetOnLeave = orderId !== '' && !isVerifyPayment(d);
-    let resetPromise = null;
-
-    const stopLeaveReset = () => {
-        shouldResetOnLeave = false;
-        window.removeEventListener('hashchange', onLeaveReset);
-        window.removeEventListener('pagehide', onLeaveReset);
-    };
-    const requestLeaveReset = () => {
-        if (!shouldResetOnLeave || resetPromise) return resetPromise;
-        resetPromise = resetPendingCartPayment(orderId).catch(() => null);
-        return resetPromise;
-    };
-    function onLeaveReset() {
-        void requestLeaveReset();
-    }
-
-    window.addEventListener('hashchange', onLeaveReset);
-    window.addEventListener('pagehide', onLeaveReset);
-
+    wireDestination(view, d);
     view.querySelectorAll('.copy-btn-cart').forEach((btn) => {
         btn.addEventListener('click', async () => {
             const txt = btn.dataset.copy || '';
@@ -246,7 +204,7 @@ export function wireCardToCard(view, d, opts = {}) {
     const $preview = view.querySelector('#receipt-preview');
     const $previewImg = view.querySelector('#receipt-preview-img');
     const $submit = view.querySelector('#receipt-submit');
-    if (!$file || !$pick) return stopLeaveReset;
+    if (!$file || !$pick) return;
 
     $pick.addEventListener('click', () => $file.click());
 
@@ -304,7 +262,6 @@ export function wireCardToCard(view, d, opts = {}) {
             }
 
             hapticNotify('success');
-            stopLeaveReset();
 
 
             const serverMsg = (envelope.obj && envelope.obj.message) || '';
@@ -329,8 +286,6 @@ export function wireCardToCard(view, d, opts = {}) {
             $label.textContent = oldLabel;
         }
     });
-
-    return stopLeaveReset;
 }
 
 
@@ -728,8 +683,10 @@ function renderCardVerifyStep(d) {
                     ${icon('checkCircle', 'style="width:18px;height:18px;color:#4caf50;flex-shrink:0"')}
                     <span style="font-weight:600;font-size:13px">اطلاعات واریز:</span>
                 </div>
-                ${bankDestinationHtml(formatted || '—', d.name_card, cardNumber)}
-                ${isVerifyPayment(d) ? verifyAmountHtml(d) : `<div class="kv mt-sm"><span class="kv-label">مبلغ دقیق</span><span class="kv-value mono accent" style="font-size:18px;font-weight:700">${fmtNum(amount)} تومان</span></div>
+                ${destinationHtml(d, d.display_mode === 'direct' && Array.isArray(d.cards) && d.cards.length >= 2
+                    ? `<div class="pay-bank-stack">${d.cards.map((c, i) => bankDestinationHtml(String(c.number || '').replace(/(\d{4})(?=\d)/g, '$1 '), c.name, c.number, `کارت ${i + 1}`)).join('')}</div>`
+                    : bankDestinationHtml(formatted || '—', d.name_card, cardNumber))}
+                ${d.destination_unavailable ? '' : isVerifyPayment(d) ? verifyAmountHtml(d) : `<div class="kv mt-sm"><span class="kv-label">مبلغ دقیق</span><span class="kv-value mono accent" style="font-size:18px;font-weight:700">${fmtNum(amount)} تومان</span></div>
                 <button type="button" class="btn btn-ghost btn-block mt-sm copy-btn-amount" data-copy="${rialCopyValue(d)}">${icon('copy', 'class="ico ico-leading"')}<span>کپی مبلغ به ریال</span></button>`}
                 <div class="card-section mt-md receipt-upload-zone${receiptZoneStateClass(d)}">
                     <p class="section-title">${icon('fileText')} ارسال رسید پرداخت</p>

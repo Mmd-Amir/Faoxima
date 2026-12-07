@@ -110,7 +110,7 @@ final class AccountAndServices
                 'sendmessage',
                 static fn ($state, $userId) => \Faoxima\Telegram\Navigation\Steps::step($state, $userId, $pdo),
                 [\Faoxima\Core\Database\Db::class, 'update'],
-                static fn ($userId, $reason, $options = []) => \Faoxima\Payments\Receipts\Cancellation::cancelAbandonedCardPaymentsForUser($pdo, $userId, $reason, $options),
+                null,
             );
             \Faoxima\Telegram\Feedback\Reactions::destination($message_id);
             return;

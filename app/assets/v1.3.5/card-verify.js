@@ -46,8 +46,44 @@ export function renderVerifyPendingBanner(p, message) {
         </div>`;
 }
 
-export async function cancelVerifyPayment(orderId) {
-    await callForm('payment_reset', { order_id: String(orderId || '') });
+export async function cancelVerifyPayment(orderId, keepOrder = false) {
+    const fields = { order_id: String(orderId || '') };
+    if (keepOrder) fields.keep_order = '1';
+    await callForm('payment_reset', fields);
+}
+
+function cardInvoiceFromError(err) {
+    const obj = err && err.data && err.data.obj;
+    if (err && err.status === 409 && obj && obj.invoice && obj.invoice.order_id) {
+        return obj.invoice;
+    }
+    return null;
+}
+
+function renderCardInvoiceBanner(inv, message) {
+    return `
+        <div class="pending-banner" data-sbv-pending="${escapeHtml(inv.order_id)}">
+            <div class="pending-banner-head">
+                ${icon('hourglass', 'class="ico ico-leading"')}
+                <span>${escapeHtml(message || '')}</span>
+            </div>
+            <div class="pending-banner-grid">
+                <div><span class="muted">کد پیگیری</span><span class="mono">${escapeHtml(inv.order_id)}</span></div>
+                <div><span class="muted">مبلغ</span><span class="mono accent">${fmt(inv.amount)} تومان</span></div>
+            </div>
+            <div class="pending-banner-actions">
+                ${inv.resumable ? `
+                <button type="button" class="btn btn-primary btn-block" data-sbv-resume="${escapeHtml(inv.order_id)}">
+                    ${icon('arrowLeft', 'class="ico ico-leading"')}
+                    <span>${inv.receipt ? 'ادامه و ارسال رسید' : 'ادامه پرداخت قبلی'}</span>
+                </button>` : ''}
+                ${inv.cancellable ? `
+                <button type="button" class="btn btn-ghost btn-block" data-sbv-cancel="${escapeHtml(inv.order_id)}" data-keep-order="1">
+                    ${icon('close', 'class="ico ico-leading"')}
+                    <span>لغو فاکتور</span>
+                </button>` : ''}
+            </div>
+        </div>`;
 }
 
 export function wireVerifyPendingBanner(root, opts = {}) {
@@ -62,7 +98,7 @@ export function wireVerifyPendingBanner(root, opts = {}) {
             hapticImpact('light');
             btn.disabled = true;
             try {
-                await cancelVerifyPayment(btn.getAttribute('data-sbv-cancel'));
+                await cancelVerifyPayment(btn.getAttribute('data-sbv-cancel'), btn.hasAttribute('data-keep-order'));
                 hapticNotify('success');
                 toast('پرداخت قبلی لغو شد. اکنون می‌توانید پرداخت جدید ایجاد کنید.', 'success', 4000);
                 const banner = btn.closest('[data-sbv-pending]');
@@ -78,17 +114,49 @@ export function wireVerifyPendingBanner(root, opts = {}) {
 }
 
 export function showVerifyPending(host, err, opts = {}) {
-    const p = verifyPendingFromError(err);
-    if (!p || !host) return false;
+    const invoice = cardInvoiceFromError(err);
+    const p = invoice ? null : verifyPendingFromError(err);
+    if ((!invoice && !p) || !host) return false;
     const target = host.querySelector('#pay-result-host') || host;
     const wrap = document.createElement('div');
-    wrap.innerHTML = renderVerifyPendingBanner(p, err.message);
+    wrap.innerHTML = invoice ? renderCardInvoiceBanner(invoice, err.message) : renderVerifyPendingBanner(p, err.message);
     const old = target.querySelector('[data-sbv-pending]');
     if (old) old.remove();
     target.prepend(wrap.firstElementChild);
     wireVerifyPendingBanner(target, opts);
     hapticNotify('warning');
     return true;
+}
+
+export function destinationHtml(d, block) {
+    if (!d.destination_unavailable) {
+        return d.destination_note
+            ? `${block}<div class="callout mt-sm">${icon('alert', 'class="ico ico-leading"')}<span>${escapeHtml(d.destination_note)}</span></div>`
+            : block;
+    }
+    const amount = isVerifyPayment(d) ? d.verify.payable_toman : d.amount;
+    return `
+        <div class="pending-banner" data-sbv-pending="${escapeHtml(d.order_id)}">
+            <div class="pending-banner-head">
+                ${icon('alert', 'class="ico ico-leading"')}
+                <span>${escapeHtml(d.destination_note || '')}</span>
+            </div>
+            <div class="pending-banner-grid">
+                <div><span class="muted">کد پیگیری</span><span class="mono">${escapeHtml(d.order_id)}</span></div>
+                <div><span class="muted">مبلغ</span><span class="mono accent">${fmt(amount)} تومان</span></div>
+            </div>
+            <div class="pending-banner-actions">
+                <button type="button" class="btn btn-ghost btn-block" data-sbv-cancel="${escapeHtml(d.order_id)}" data-keep-order="1">
+                    ${icon('close', 'class="ico ico-leading"')}
+                    <span>لغو فاکتور</span>
+                </button>
+            </div>
+        </div>`;
+}
+
+export function wireDestination(view, d) {
+    if (!d.destination_unavailable) return;
+    wireVerifyPendingBanner(view, { onCancelled: () => { window.location.hash = '#/'; } });
 }
 
 export function isVerifyPayment(d) {
