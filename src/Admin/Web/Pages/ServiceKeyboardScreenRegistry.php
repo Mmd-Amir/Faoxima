@@ -190,6 +190,7 @@ final class ServiceKeyboardScreenRegistry
             ['tonpay', '💠 تون‌پی', 'statustonpay', 'ontonpay', 'تون‌پی', 'tonpay'],
             ['rialit', '💚 ریالیت', 'statusrialit', 'onrialit', 'ریالیت', 'rialit'],
             ['tetraminator', '💎 تترامیناتور', 'statustetraminator', 'ontetraminator', 'تترامیناتور', 'tetraminator'],
+            ['blufox', '🦊 بلو فاکس', 'statusblufox', 'onblufox', 'بلو فاکس', 'blufox'],
             ['cubepay', '🟦 کیوب‌پی', 'statuscubepay', 'oncubepay', 'کیوب‌پی', 'cubepay'],
             ['blupal', '💙 بلوپال', 'statusblupal', 'onblupal', 'بلوپال', 'blupal'],
             ['variza', '💳 واریزا', 'statusvariza', 'onvariza', 'واریزا', 'variza'],
@@ -211,6 +212,9 @@ final class ServiceKeyboardScreenRegistry
                 $note .= ' در حالت آفلاین پیوی، دکمه به‌صورت لینک نمایش داده می‌شود.';
             }
             $gwLabel = trim((string) ($textbotMap[$gwDef[5]] ?? '')) !== '' ? (string) $textbotMap[$gwDef[5]] : $gwDef[1];
+            if ($gwDef[0] === 'blufox') {
+                $gwLabel = \Faoxima\Payments\Gateways\Blufox\Settings::displayName();
+            }
             $gwRows[] = [
                 $mkBtn('payment', $gwDef[0], [
                     'label' => $gwLabel,

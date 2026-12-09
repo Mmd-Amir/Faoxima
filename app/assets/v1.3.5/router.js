@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.82';
+import { home } from './pages/home.js?v=0.0.87';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.75';
+import { buy as buyPage } from './pages/buy.js?v=0.0.80';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.75';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.80';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.79';
+import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.84';
 import { startVerifyTracker } from './card-verify.js?v=0.0.10';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=4');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=5');
     return _watchModulePromise;
 }
 
@@ -132,12 +132,18 @@ async function watchResumePage(view, encodedOrderId) {
         return;
     }
     if (paymentStatus === 'paid' && !statusObj.is_service_ready && flowStr !== 'direct_buy') {
+        const fulfillmentState = String(statusObj.fulfillment_state || '');
+        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
+        const fulfillmentNote = fulfillmentOpen && statusObj.fulfillment_message
+            ? `<p class="muted">${String(statusObj.fulfillment_message).replace(/[<>&"]/g, '')}</p>`
+            : '';
         view.innerHTML = `
-            <article class="payment-flow gateway-result payment-outcome" data-outcome="success">
+            <article class="payment-flow gateway-result payment-outcome" data-outcome="${fulfillmentOpen ? 'warning' : 'success'}">
                 <header class="card-window-bar"><span class="dots"><span></span><span></span><span></span></span><span class="window-url">faoxima/recharge/done</span></header>
                 <div class="card-body" style="text-align:center;padding:22px">
-                    <div style="font-size:42px;line-height:1;color:var(--green);margin:4px 0 10px">${icon('checkCircle', 'class="ico ico-xxl ico-success"')}</div>
-                    <h2 style="margin:6px 0;font-size:18px">پرداخت با موفقیت تایید شد</h2>
+                    <div style="font-size:42px;line-height:1;color:var(${fulfillmentOpen ? '--yellow' : '--green'});margin:4px 0 10px">${icon(fulfillmentOpen ? 'clock' : 'checkCircle', 'class="ico ico-xxl ico-success"')}</div>
+                    <h2 style="margin:6px 0;font-size:18px">${fulfillmentOpen ? 'پرداخت تأیید شد' : (fulfillmentState === 'completed' ? 'سفارش تکمیل شد' : 'پرداخت با موفقیت تایید شد')}</h2>
+                    ${fulfillmentNote}
                     <div class="kv mt-md"><span class="kv-label">کد پیگیری</span><span class="kv-value mono gold">${orderId}</span></div>
                     <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                         <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
@@ -215,7 +221,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.82`);
+    url.searchParams.set('v', `${ver}-0.0.84`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 
@@ -235,7 +241,7 @@ async function serviceDetailPage(view, ...params) {
 let _usertestModulePromise = null;
 function loadUsertestPage() {
     if (_usertestModulePromise) return _usertestModulePromise;
-    _usertestModulePromise = import('./pages/usertest.js?v=0.0.71');
+    _usertestModulePromise = import('./pages/usertest.js?v=0.0.72');
     return _usertestModulePromise;
 }
 async function usertestPage(view) {

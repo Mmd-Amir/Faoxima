@@ -255,6 +255,7 @@ final class SettingsAndReports
                 'tonpay' => $datatextbot['tonpay'] ?? 'tonpay',
                 'rialit' => $datatextbot['rialit'] ?? 'rialit',
                 'tetraminator' => $datatextbot['tetraminator'] ?? 'tetraminator',
+                'blufox' => \Faoxima\Payments\Gateways\Blufox\Settings::displayName(),
                 'cubepay' => $datatextbot['cubepay'] ?? 'cubepay',
                 'blupal' => $datatextbot['blupal'] ?? 'blupal',
                 'abangateway' => $datatextbot['abangateway'] ?? 'abangateway',

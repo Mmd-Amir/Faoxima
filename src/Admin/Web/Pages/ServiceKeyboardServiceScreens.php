@@ -106,7 +106,7 @@ final class ServiceKeyboardServiceScreens
             'rialit' => 'ریالیت', 'tetraminator' => 'تترامیناتور', 'zarinpal' => 'زرین‌پال', 'plisio' => 'Plisio', 'nowpayment' => 'NowPayments',
             'iranpay2' => 'ترونادو', 'blupal' => 'بلوپال', 'cubepay' => 'کیوب‌پی',
             'variza' => 'واریزا', 'abangateway' => 'آبان گیت‌وی',
-            'tonpay' => 'تون‌پی — لینک و پیگیری', 'atlaspay' => 'اطلس‌پی — لینک و پیگیری',
+            'tonpay' => 'تون‌پی — لینک و پیگیری', 'atlaspay' => 'اطلس‌پی — لینک و پیگیری', 'blufox' => 'بلو فاکس',
             'startelegrams' => 'ستاره تلگرام', 'pending' => 'فهرست تراکنش‌های در انتظار',
         ];
         $gatewayCommonRoles = [
@@ -136,6 +136,13 @@ final class ServiceKeyboardServiceScreens
                     $roles['list_refund'] = '💳 ثبت کارت عودت — فهرست تراکنش‌های در انتظار';
                     $roles['receipt_back'] = '🔙 بازگشت از ارسال رسید';
                 }
+            } elseif ($gateway === 'blufox') {
+                $roles = [
+                    'copy_card' => '📋 کپی شماره کارت', 'copy_amount' => '📋 کپی مبلغ به ریال',
+                    'check_status' => '🔄 بررسی وضعیت پرداخت', 'send_receipt' => '📤 ارسال رسید',
+                    'cancel_transaction' => '❌ لغو فاکتور', 'cancel_confirm_approve' => '✅ تایید لغو فاکتور',
+                    'cancel_confirm_back' => '🔙 بازگشت از تایید لغو',
+                ];
             } elseif ($gateway === 'startelegrams') {
                 $roles = ['pay_link' => '⭐ پرداخت با ستاره تلگرام'];
             } elseif ($gateway === 'pending') {

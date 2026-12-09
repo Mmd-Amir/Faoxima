@@ -14,6 +14,7 @@ final class Schedules
             'croncard' => ['script' => 'croncard.php', 'admin_label' => 'کارت‌به‌کارت', 'instruction' => '💳 بررسی کارت‌به‌کارت — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'notifications' => ['script' => 'NoticationsService.php', 'admin_label' => 'اعلان‌ها', 'instruction' => '🔔 ارسال اعلان‌ها — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'payment_expire' => ['script' => 'payment_expire.php', 'admin_label' => 'انقضای پرداخت', 'instruction' => '⏳ بررسی انقضای پرداخت‌ها — %s', 'default' => ['unit' => 'minute', 'value' => 5]],
+            'fulfillment_recovery' => ['script' => 'fulfillment_recovery.php', 'admin_label' => 'پیگیری تحویل سفارش', 'instruction' => '🛟 پیگیری تحویل سفارش‌های پرداخت‌شده — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'sendmessage' => ['script' => 'sendmessage.php', 'admin_label' => 'ارسال پیام', 'instruction' => '📨 ارسال پیام زمان‌بندی‌شده — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'plisio' => ['script' => 'plisio.php', 'admin_label' => 'Plisio', 'instruction' => '💰 بررسی پرداخت Plisio — %s', 'default' => ['unit' => 'minute', 'value' => 3]],
             'activeconfig' => ['script' => 'activeconfig.php', 'admin_label' => 'فعال کانفیگ', 'instruction' => '✅ فعال‌سازی تنظیمات — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
@@ -34,6 +35,7 @@ final class Schedules
             'tonpaycheck' => ['script' => 'tonpaycheck.php', 'admin_label' => 'پولر تون‌پی', 'instruction' => '💠 بررسی پرداخت‌های تون‌پی — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'rialitcheck' => ['script' => 'rialitcheck.php', 'admin_label' => 'پولر ریالیت', 'instruction' => '💚 بررسی پرداخت‌های ریالیت — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
             'tetraminatorcheck' => ['script' => 'tetraminatorcheck.php', 'admin_label' => 'پولر تترامیناتور', 'instruction' => '💎 بررسی پرداخت‌های تترامیناتور — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
+            'blufoxsync' => ['script' => 'blufoxsync.php', 'admin_label' => 'همگام‌سازی بلو فاکس', 'instruction' => '🦊 خواندن تراکنش‌های بلو فاکس — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'remnawave_usage' => ['script' => 'remnawave_usage.php', 'admin_label' => 'مصرف رمن‌ویو', 'instruction' => '📊 بررسی مصرف کاربران رمن‌ویو — %s', 'default' => ['unit' => 'minute', 'value' => 15]],
             'logs_cleanup' => ['script' => 'logs_cleanup.php', 'admin_label' => 'پاکسازی لاگ API', 'instruction' => '🧹 پاکسازی لاگ‌های قدیمی API — %s', 'default' => ['unit' => 'day', 'value' => 7]],
             'pin_expire' => ['script' => 'pin_expire.php', 'admin_label' => 'انقضای پین پیام', 'instruction' => '📌 لغو خودکار پیام‌های پین‌شده منقضی — %s', 'default' => ['unit' => 'minute', 'value' => 5]],
@@ -602,14 +604,14 @@ final class Schedules
                         $pdo,
                         "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid'"
                         . " AND (crypto_currency IS NULL OR crypto_currency = '')"
-                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND time < ? LIMIT 1",
+                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND Payment_Method != 'blufox' AND time < ? LIMIT 1",
                         [$rxCutoff]
                     ),
                     static fn() => self::rx_cron_work_probe(
                         $pdo,
                         "SELECT 1 FROM card_sms_payment csp INNER JOIN Payment_report pr ON pr.id_order = csp.id_order"
                         . " WHERE csp.state = 'open' AND csp.deposit_id IS NULL AND csp.expires_at <= ?"
-                        . " AND pr.payment_Status = 'Unpaid' LIMIT 1",
+                        . " AND pr.payment_Status = 'Unpaid' AND pr.Payment_Method <> 'blufox' LIMIT 1",
                         [(int) $now],
                         'card_sms_payment'
                     ),
@@ -661,6 +663,17 @@ final class Schedules
                     [(int) $now],
                     'auto_file_delivery_queue'
                 );
+            case 'fulfillment_recovery':
+                return self::rx_cron_work_combine([
+                    static fn() => self::rx_cron_work_probe(
+                        $pdo,
+                        "SELECT 1 FROM fulfillment_recovery WHERE "
+                        . \Faoxima\Payments\Recovery\RecoveryStore::dueSql() . " LIMIT 1",
+                        [(int) $now, (int) $now],
+                        'fulfillment_recovery'
+                    ),
+                    static fn() => \Faoxima\Payments\Recovery\RecoveryStore::discover($pdo, (int) $now, 1) !== [],
+                ]);
             case 'xui_inbound_sync':
                 return self::rx_cron_work_probe(
                     $pdo,

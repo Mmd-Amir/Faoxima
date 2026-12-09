@@ -40,7 +40,7 @@ final class LegacyCardPayment
             $format_balance = number_format($user['Balance'], 0);
             if (\Faoxima\Payments\Receipts\ReceiptOrders::receiptSubmissionDisabled($pdo, (string) ($user['Processing_value'] ?? ''))) {
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_gate_disabled'), $keyboard, 'HTML');
+                sendmessage($from_id, \Faoxima\Payments\Receipts\ReceiptOrders::receiptDisabledMessage($pdo, (string) ($user['Processing_value'] ?? '')), $keyboard, 'HTML');
                 return;
             }
             if (!$photo or isset($update['message']['media_group_id'])) {
@@ -219,6 +219,9 @@ final class LegacyCardPayment
             if (method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_receipt_admin_note')) {
                 $textsendrasid .= \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_admin_note((string) $PaymentReport['id_order']);
                 $Confirm_pay = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_receipt_keyboard($Confirm_pay, (string) $PaymentReport['id_order']);
+            }
+            if ((string) ($PaymentReport['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\Blufox\Settings::METHOD) {
+                $rxReceiptUserText = \Faoxima\Payments\Gateways\Blufox\Messages::html('receipt_submitted');
             }
             $_card_fid = (string)($PaymentReport['card_photo_file_id'] ?? '');
             $_receipt_delivered = false;

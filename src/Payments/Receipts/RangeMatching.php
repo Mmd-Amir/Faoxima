@@ -236,7 +236,7 @@ final class RangeMatching
             'diff_rial' => $received - $payable,
             'excess_rial' => max(0, $received - $payable),
             'shortfall_rial' => max(0, $payable - $received),
-            'range_toman' => \Faoxima\Payments\Receipts\Settings::suggestionRangeToman($runtimePdo),
+            'range_toman' => GatewayScope::suggestionRangeToman($runtimePdo, (string) ($csp['scope'] ?? RX_SBV_SCOPE)),
             'credit_toman' => (int) $csp['principal_toman'],
         ];
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);

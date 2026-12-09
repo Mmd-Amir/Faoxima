@@ -39,7 +39,7 @@ final class CardPhotoUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
               LIMIT 1",
             [':o' => $orderId, ':u' => $this->user['id']]
         );
-        if ($payment === null) {
+        if ($payment === null || (string) ($payment['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\Blufox\Settings::METHOD) {
             \Faoxima\Api\Runtime\Response::notFound('Payment record not found or already processed');
         }
 

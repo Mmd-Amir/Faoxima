@@ -119,6 +119,7 @@ final class ServiceKeyboardRequest
                     'tonpay'           => '💠 تون‌پی',
                     'rialit'           => '💚 ریالیت',
                     'tetraminator'     => '💎 تترامیناتور',
+                    'blufox'           => '🦊 بلو فاکس',
                     'cubepay'          => '🟦 کیوب‌پی',
                     'blupal'           => '💙 بلوپال',
                     'variza'           => '💳 واریزا',

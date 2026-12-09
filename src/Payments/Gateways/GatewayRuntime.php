@@ -390,11 +390,16 @@ final class GatewayRuntime
     public static function DirectPayment($order_id, $image = 'images.jpg', $rxToken = null)
     {
         global $pdo, $ManagePanel, $setting, $textbotlang, $keyboardextendfnished, $keyboard, $Confirm_pay, $from_id, $message_id, $datatextbot, $update;
+        $deferred = \Faoxima\Payments\Recovery\RecoveryFlow::deferred((string) $order_id);
+        if ($deferred !== null) {
+            return $deferred;
+        }
         self::rxEnsurePaymentRuntime();
         $telegram = new \Faoxima\Telegram\Support\PaymentPresentation(
             $textbotlang, $keyboardextendfnished, $keyboard, $Confirm_pay, $from_id, $message_id, $datatextbot, $update
         );
-        return \Faoxima\Services\Fulfillment\PaymentDelivery::deliver($pdo, $ManagePanel, $telegram, $order_id, $image, $rxToken, $setting);
+        $result = \Faoxima\Services\Fulfillment\PaymentDelivery::deliver($pdo, $ManagePanel, $telegram, $order_id, $image, $rxToken, $setting);
+        return \Faoxima\Payments\Recovery\RecoveryFlow::observe((string) $order_id, $result);
     }
 
     public static function plisio($order_id, $price)

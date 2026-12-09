@@ -90,6 +90,11 @@ final class PaymentMethods
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['tetraminator'] ?: '💎 تترامیناتور', 'callback_data' => "tetraminator"], 'tetraminator', $_rx_pay_styles)
             ];
             }
+           if (\Faoxima\Payments\Gateways\Blufox\PaymentOrders::available($pdo)) {
+                $gatewayRows['blufox'] = [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Payments\Gateways\Blufox\Settings::displayName($pdo), 'callback_data' => "blufox"], 'blufox', $_rx_pay_styles)
+            ];
+            }
            if($cubepayStatus == "oncubepay"){
                 $gatewayRows['cubepay'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['cubepay'] ?: '🟦 کیوب‌پی', 'callback_data' => "cubepay"], 'cubepay', $_rx_pay_styles)

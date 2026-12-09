@@ -178,8 +178,26 @@ final class ReceiptVerificationAdmin
         return 'شارژ کیف پول';
     }
 
+    public static function rx_sbv_queue_callback(?string $scope): string
+    {
+        return \Faoxima\Payments\Receipts\GatewayScope::isBlufox($scope) ? 'bfxa_q_0' : 'sbv_q_0';
+    }
+
     public static function rx_sbv_deposit_lines(array $dep): string
     {
+        if (\Faoxima\Payments\Receipts\GatewayScope::isBlufox((string) ($dep['scope'] ?? RX_SBV_SCOPE))) {
+            $bankMs = $dep['received_at_ms'] !== null ? (int) $dep['received_at_ms'] : 0;
+            $reference = trim((string) ($dep['code'] ?? ''));
+            return "<blockquote>🆔 شناسه واریز: <code>" . (int) $dep['id'] . "</code>\n"
+                . "🦊 درگاه: " . self::rx_sbv_h(\Faoxima\Payments\Gateways\Blufox\Settings::displayName()) . "\n"
+                . "💵 مبلغ: " . self::rx_sbv_h(self::rx_sbv_toman_from_rial($dep['amount_rial'] !== null ? (int) $dep['amount_rial'] : null)) . "\n"
+                . "🕒 زمان بانکی: " . self::rx_sbv_h($bankMs > 0 ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock(intdiv($bankMs, 1000), true) : '—') . "\n"
+                . ($reference !== '' ? "🔢 مرجع تراکنش: <code>" . self::rx_sbv_h($reference) . "</code>\n" : '')
+                . "🏦 حساب دریافت: " . self::rx_sbv_h($dep['device'] ?? '—') . "\n"
+                . "🕒 ثبت در سرور: " . self::rx_sbv_h(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $dep['stored_at'], true)) . "\n"
+                . "📌 وضعیت: " . self::rx_sbv_h(self::rx_sbv_deposit_state_label((string) $dep['state'])) . ((string) ($dep['note'] ?? '') !== '' ? " — " . self::rx_sbv_h(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_failure_label((string) $dep['state'], (string) $dep['note'])) : '') . "\n"
+                . "✉️ نوع تراکنش:\n" . self::rx_sbv_h(mb_substr((string) ($dep['body'] ?? ''), 0, 400, 'UTF-8')) . "</blockquote>";
+        }
         $body = (string) ($dep['body'] ?? '');
         if (function_exists('mb_strlen') && mb_strlen($body, 'UTF-8') > 400) {
             $body = mb_substr($body, 0, 400, 'UTF-8') . '…';
@@ -191,7 +209,7 @@ final class ReceiptVerificationAdmin
             . "📱 دستگاه: " . self::rx_sbv_h($dep['device'] ?? '—') . "\n"
             . "🕒 دریافت در دستگاه: " . self::rx_sbv_h($dep['received_at_raw'] ?? '—') . "\n"
             . "🕒 ثبت در سرور: " . self::rx_sbv_h(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $dep['stored_at'], true)) . "\n"
-            . "📌 وضعیت: " . self::rx_sbv_h(self::rx_sbv_deposit_state_label((string) $dep['state'])) . ((string) ($dep['note'] ?? '') !== '' ? " (" . self::rx_sbv_h($dep['note']) . ")" : '') . "\n"
+            . "📌 وضعیت: " . self::rx_sbv_h(self::rx_sbv_deposit_state_label((string) $dep['state'])) . ((string) ($dep['note'] ?? '') !== '' ? " (" . self::rx_sbv_h(in_array(explode(':', (string) $dep['note'], 2)[0], [\Faoxima\Payments\Receipts\TransferGuard::NOTE_DUPLICATE, \Faoxima\Payments\Receipts\TransferGuard::NOTE_SHARED], true) ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_match_failure_label((string) $dep['state'], (string) $dep['note']) : $dep['note']) . ")" : '') . "\n"
             . "✉️ متن پیامک:\n" . self::rx_sbv_h($body) . "</blockquote>";
     }
 
@@ -202,6 +220,9 @@ final class ReceiptVerificationAdmin
             return null;
         }
         $csp = $sum['csp'];
+        if (\Faoxima\Payments\Receipts\GatewayScope::recordScope($csp) === null) {
+            return ['text' => '❌ ' . self::rx_sbv_error_text('gateway_unknown'), 'keyboard' => self::rx_sbv_kb([])];
+        }
         $pr = is_array($sum['report']) ? $sum['report'] : [];
         $dep = $sum['deposit'];
         $status = (string) ($pr['payment_Status'] ?? '');
@@ -211,7 +232,12 @@ final class ReceiptVerificationAdmin
         $user = \Faoxima\Core\Database\Db::runtimeReady() && !empty($pr['id_user']) ? \Faoxima\Core\Database\Db::select('user', '*', 'id', $pr['id_user'], 'select') : null;
         $received = $sum['received_rial'];
         $diff = $sum['diff_rial'];
-        $text = "🔎 <b>بررسی پرداخت با بررسی</b>\n\n"
+        $scope = (string) ($csp['scope'] ?? RX_SBV_SCOPE);
+        $title = \Faoxima\Payments\Receipts\GatewayScope::isBlufox($scope)
+            ? "🦊 <b>بررسی فاکتور " . self::rx_sbv_h(\Faoxima\Payments\Gateways\Blufox\Settings::displayName()) . "</b>\n"
+                . "📤 رسید مشتری: " . (trim((string) ($pr['card_photo_file_id'] ?? '')) !== '' ? 'ارسال شده (فقط مدرک بررسی است)' : 'ارسال نشده') . "\n\n"
+            : "🔎 <b>بررسی پرداخت با بررسی</b>\n\n";
+        $text = $title
             . "🛒 کد سفارش: <code>" . self::rx_sbv_h($orderId) . "</code>\n"
             . "👤 کاربر: <code>" . self::rx_sbv_h($csp['id_user']) . "</code>" . (is_array($user) && !empty($user['username']) ? " (@" . self::rx_sbv_h($user['username']) . ")" : '') . "\n"
             . "📦 نوع: " . self::rx_sbv_h(self::rx_sbv_invoice_label((string) ($pr['id_invoice'] ?? ''))) . "\n"
@@ -253,32 +279,37 @@ final class ReceiptVerificationAdmin
             $rows[] = [['text' => '⚙️ مدیریت کاربر', 'callback_data' => 'manageuser_' . $csp['id_user']]];
         }
         $rows[] = [['text' => '🔄 بروزرسانی', 'callback_data' => 'sbv_oo_' . $orderId]];
-        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => 'sbv_q_0']];
+        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => self::rx_sbv_queue_callback($scope)]];
         return ['text' => $text, 'keyboard' => self::rx_sbv_kb($rows)];
     }
 
-    public static function rx_sbv_queue_view(int $page): array
+    public static function rx_sbv_queue_view(int $page, string $gateway = \Faoxima\Payments\Receipts\GatewayScope::FORAPP): array
     {
         $per = 8;
-        $q = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_review_queue($page * $per, $per);
-        $text = "📥 <b>واریزهای نیازمند بررسی</b>\n\nتعداد کل: " . (int) $q['total'] . "\n"
+        $blufox = $gateway === \Faoxima\Payments\Receipts\GatewayScope::BLUFOX;
+        $q = \Faoxima\Payments\Receipts\DepositMatching::reviewQueue(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), $page * $per, $per, $gateway);
+        $pagePrefix = $blufox ? 'bfxa_q_' : 'sbv_q_';
+        $text = ($blufox ? "📥 <b>صف بررسی " . self::rx_sbv_h(\Faoxima\Payments\Gateways\Blufox\Settings::displayName()) . "</b>" : "📥 <b>واریزهای نیازمند بررسی</b>") . "\n\nتعداد کل: " . (int) $q['total'] . "\n"
             . "ℹ️ واریزی که با هیچ پرداختی دقیقاً تطبیق نداشته باشد به‌صورت خودکار به کاربری نسبت داده نمی‌شود.\n";
+        if (!empty($q['error'])) {
+            $text = "❌ فهرست واریزها نمایش داده نمی‌شود.\n\n" . self::rx_sbv_h(self::rx_sbv_error_text((string) $q['error']));
+        }
         $rows = [];
         foreach ($q['rows'] as $dep) {
-            $label = '#' . (int) $dep['id'] . ' | ' . ($dep['amount_rial'] !== null ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money(intdiv((int) $dep['amount_rial'], 10)) . ' ت' : '—') . ' | ' . self::rx_sbv_deposit_state_label((string) $dep['state']) . ' | ' . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $dep['stored_at']);
+            $label = '#' . (int) $dep['id'] . ' | ' . ($dep['amount_rial'] !== null ? \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money(intdiv((int) $dep['amount_rial'], 10)) . ' ت' : '—') . ' | ' . self::rx_sbv_deposit_state_label((string) $dep['state']) . ' | ' . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock($blufox && (int) ($dep['received_at_ms'] ?? 0) > 0 ? intdiv((int) $dep['received_at_ms'], 1000) : (int) $dep['stored_at']);
             $rows[] = [['text' => $label, 'callback_data' => 'sbv_d_' . (int) $dep['id']]];
         }
         $nav = [];
         if ($page > 0) {
-            $nav[] = ['text' => '◀️ قبلی', 'callback_data' => 'sbv_q_' . ($page - 1)];
+            $nav[] = ['text' => '◀️ قبلی', 'callback_data' => $pagePrefix . ($page - 1)];
         }
         if (($page + 1) * $per < (int) $q['total']) {
-            $nav[] = ['text' => 'بعدی ▶️', 'callback_data' => 'sbv_q_' . ($page + 1)];
+            $nav[] = ['text' => 'بعدی ▶️', 'callback_data' => $pagePrefix . ($page + 1)];
         }
         if ($nav) {
             $rows[] = $nav;
         }
-        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => 'sbv_home']];
+        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => $blufox ? 'bfxa_home' : 'sbv_home']];
         return ['text' => $text, 'keyboard' => self::rx_sbv_kb($rows)];
     }
 
@@ -288,6 +319,10 @@ final class ReceiptVerificationAdmin
         if ($dep === null) {
             return null;
         }
+        if (\Faoxima\Payments\Receipts\GatewayScope::unresolved(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), null, $depositId)) {
+            return ['text' => '❌ ' . self::rx_sbv_error_text('gateway_unknown'), 'keyboard' => self::rx_sbv_kb([])];
+        }
+        $dep = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_deposit($depositId) ?? $dep;
         $text = "📨 <b>جزئیات واریز</b>\n\n" . self::rx_sbv_deposit_lines($dep);
         if ((string) ($dep['id_order'] ?? '') !== '') {
             $text .= "\n🔗 سفارش متصل: <code>" . self::rx_sbv_h($dep['id_order']) . "</code>";
@@ -300,10 +335,12 @@ final class ReceiptVerificationAdmin
             $rows[] = [['text' => '🔍 پرداخت‌های احتمالی', 'callback_data' => 'sbv_ds_' . $depositId]];
             $rows[] = [['text' => '🗑 حذف واریز', 'callback_data' => 'sbv_dd_' . $depositId]];
         }
-        if ($hasOrder) {
+        if ($state === 'linked' && $hasOrder && \Faoxima\Payments\Receipts\GatewayScope::isBlufox((string) ($dep['scope'] ?? RX_SBV_SCOPE))) {
+            $rows[] = [['text' => '🧾 بررسی و تصمیم درباره فاکتور', 'callback_data' => 'sbv_o_' . $dep['id_order']]];
+        } elseif ($hasOrder) {
             $rows[] = [['text' => '🔎 مشاهده سفارش', 'callback_data' => 'sbv_oo_' . $dep['id_order']]];
         }
-        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => 'sbv_q_0']];
+        $rows[] = [['text' => '🔙 بازگشت', 'callback_data' => self::rx_sbv_queue_callback((string) ($dep['scope'] ?? RX_SBV_SCOPE))]];
         return ['text' => $text, 'keyboard' => self::rx_sbv_kb($rows)];
     }
 
@@ -369,7 +406,7 @@ final class ReceiptVerificationAdmin
             . "💳 وضعیت پرداخت: " . self::rx_sbv_h($expired ? 'منقضی‌شده (نیازمند تصمیم ادمین)' : self::rx_sbv_status_label((string) ($report['payment_Status'] ?? ''))) . " | تطبیق: " . self::rx_sbv_h(self::rx_sbv_state_label((string) $csp['state'])) . "\n"
             . "<blockquote>✅ مبلغ مورد انتظار: " . self::rx_sbv_h(self::rx_sbv_toman_from_rial((int) $csp['payable_rial'])) . "\n"
             . "💰 اصل مبلغ: " . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money($csp['principal_toman']) . " تومان\n"
-            . "🎯 محدوده پیشنهاد: ±" . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_suggestion_range_toman()) . " تومان\n"
+            . "🎯 محدوده پیشنهاد: ±" . \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_money(\Faoxima\Payments\Receipts\GatewayScope::suggestionRangeToman(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), (string) ($csp['scope'] ?? RX_SBV_SCOPE))) . " تومان\n"
             . "🕒 ایجاد پرداخت: " . self::rx_sbv_h(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $csp['created_at'], true)) . "</blockquote>\n";
         $guard = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_payment_link_guard($orderId);
         if ($guard !== null) {
@@ -466,6 +503,11 @@ final class ReceiptVerificationAdmin
             'invalid_order' => 'شناسه پرداخت نامعتبر است.',
             'not_expired' => 'این پرداخت هنوز منقضی نشده است و حذف آن مجاز نیست.',
             'not_authorized' => 'اجازه انجام این عملیات را ندارید.',
+            'scope_mismatch' => 'این واریز و این پرداخت متعلق به درگاه یا حساب دریافت یکسانی نیستند.',
+            'blufox_order_not_blufox' => 'این پرداخت با روش بلو فاکس ساخته نشده است.',
+            'gateway_unknown' => 'درگاه این رکورد قابل تشخیص نیست (داده یا ساختار پایگاه داده در دسترس نیست)؛ عملیات برای جلوگیری از اشتباه مسدود شد.',
+            'possible_duplicate_transfer' => 'ممکن است همین انتقال در درگاه دیگر ثبت یا مصرف شده باشد. صورت‌حساب بانک را بررسی کنید؛ اگر این واریز جداگانه است، اتصال را دوباره تأیید کنید.',
+            'shared_receiving_account' => \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE,
             'order_not_candidate' => 'این پرداخت برای این واریز در فهرست پیشنهادهای فعلی نیست.',
             'candidate_check_failed' => 'بررسی تطبیق این پرداخت با واریز ناموفق بود؛ هیچ تغییری انجام نشد.',
             'fulfillment_check_failed' => 'بررسی وضعیت تسویه پرداخت ناموفق بود؛ هیچ تغییری انجام نشد.',
@@ -800,7 +842,7 @@ final class ReceiptVerificationAdmin
         return null;
     }
 
-    public static function rx_sbv_admin_payment_choices(int $userId, int $page, int $per = 5, bool $allowReview = false): array
+    public static function rx_sbv_admin_payment_choices(int $userId, int $page, int $per = 5, bool $allowReview = false, ?string $scope = null): array
     {
         $pdo = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo();
         if ($pdo === null || $userId <= 0) {
@@ -817,12 +859,15 @@ final class ReceiptVerificationAdmin
         $base = " FROM card_sms_payment csp
                   JOIN Payment_report pr ON pr.id_order = csp.id_order
                  WHERE csp.id_user = ?
-                   AND csp.deposit_id IS NULL
+                   AND csp.deposit_id IS NULL" . ($scope !== null ? " AND csp.scope = ?" : "") . "
                    AND $eligibleState
                    AND pr.payment_Status IN ('Unpaid', 'waiting', 'expire')
                    AND COALESCE(pr.direct_payment_done, 0) = 0
                    AND NOT EXISTS (SELECT 1 FROM payment_fulfillment pf WHERE pf.id_order = csp.id_order AND (pf.state = 'completed' OR (pf.state IN ('claimed', 'applying', 'reconciling') AND COALESCE(pf.lease_expires_at, 0) > ?)))";
         $params = [(string) $userId];
+        if ($scope !== null) {
+            $params[] = $scope;
+        }
         if (!$allowReview) {
             $params[] = $now;
         }
@@ -873,7 +918,8 @@ final class ReceiptVerificationAdmin
         $name = trim((string) ($user['first_name'] ?? ''));
         $username = trim((string) ($user['username'] ?? ''));
         $who = $name !== '' ? $name : ($username !== '' ? '@' . $username : 'بدون نام');
-        $choices = self::rx_sbv_admin_payment_choices($userId, $page, 5, $mode === 'reject');
+        $depositScope = (string) ($deposit['scope'] ?? RX_SBV_SCOPE);
+        $choices = self::rx_sbv_admin_payment_choices($userId, $page, 5, $mode === 'reject', $depositScope);
         $page = (int) $choices['page'];
         $prefix = $mode === 'reject' ? 'sbv_rsel_' : 'sbv_lsel_';
         $pagePrefix = $mode === 'reject' ? 'sbv_rpg_' : 'sbv_lpg_';
@@ -882,7 +928,7 @@ final class ReceiptVerificationAdmin
             . "📥 واریز <code>#" . (int) $deposit['id'] . "</code> | " . self::rx_sbv_h(self::rx_sbv_toman_from_rial($received)) . "\n"
             . "🔎 <b>" . self::rx_sbv_h($title) . "</b>\n\n";
         if ((int) $choices['total'] === 0) {
-            $text .= "هیچ درخواست پرداخت ForApp واجد شرایطی برای این کاربر پیدا نشد.\n"
+            $text .= "هیچ درخواست پرداخت " . (\Faoxima\Payments\Receipts\GatewayScope::isBlufox($depositScope) ? 'بلو فاکس' : 'ForApp') . " واجد شرایطی برای این کاربر پیدا نشد.\n"
                 . "پرداخت‌های منقضی‌شده و تسویه‌نشده در صورت وجود نمایش داده می‌شوند؛ پرداخت‌های تکمیل‌شده، متصل‌شده به واریز دیگر، در حال پردازش، ردشده، لغوشده، یا در وضعیت غیرقابل‌اتکا نمایش داده نمی‌شوند.";
             $kbRows = [];
             if ($cancelRow !== null) {
@@ -1404,7 +1450,7 @@ final class ReceiptVerificationAdmin
         if ($datain === 'sbv_on') {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_enable();
             if (empty($res['ok'])) {
-                $answer('❌ فعال‌سازی ناموفق بود (' . (string) $res['reason'] . ')', true);
+                $answer((string) $res['reason'] === \Faoxima\Payments\Receipts\AccountSeparation::REASON ? '❌ فعال نشد: فوراپ و بلو فاکس از یک کارت دریافت استفاده می‌کنند. کارت یکی را تغییر دهید یا تأیید خودکار بلو فاکس را خاموش کنید.' : '❌ فعال‌سازی ناموفق بود (' . (string) $res['reason'] . ')', true);
                 return true;
             }
             $v = self::rx_sbv_settings_view();
@@ -1552,6 +1598,7 @@ final class ReceiptVerificationAdmin
         }
         if (preg_match('/^sbv_ddx_(\d+)$/', $datain, $m)) {
             $depositId = (int) $m[1];
+            $deletedScope = \Faoxima\Payments\Receipts\GatewayScope::depositScope(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), $depositId);
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_delete_deposit($depositId, $fromId);
             if (empty($res['ok'])) {
                 $err = '❌ ' . self::rx_sbv_error_text((string) ($res['reason'] ?? 'error'));
@@ -1568,7 +1615,7 @@ final class ReceiptVerificationAdmin
                 }
                 return true;
             }
-            $q = self::rx_sbv_queue_view(0);
+            $q = self::rx_sbv_queue_view(0, \Faoxima\Payments\Receipts\GatewayScope::gatewayOf($deletedScope) ?? \Faoxima\Payments\Receipts\GatewayScope::FORAPP);
             $q['text'] = "✅ واریز <code>#" . $depositId . "</code> برای همیشه حذف شد و از صف بررسی خارج شد.\n\n" . $q['text'];
             $show($q);
             return true;
@@ -1821,7 +1868,7 @@ final class ReceiptVerificationAdmin
                 if ($reportState === 'failed' || $reportState === 'busy') {
                     $v['keyboard'] = self::rx_sbv_kb([
                         [['text' => '🔁 تلاش مجدد ارسال گزارش', 'callback_data' => 'sbv_rc']],
-                        [['text' => '🔙 بازگشت', 'callback_data' => 'sbv_q_0']],
+                        [['text' => '🔙 بازگشت', 'callback_data' => self::rx_sbv_queue_callback(\Faoxima\Payments\Receipts\GatewayScope::orderScope(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), $orderId))]],
                     ]);
                 }
                 $show($v);

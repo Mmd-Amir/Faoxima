@@ -57,8 +57,12 @@ final class ForappRequest
         &$fxViewDeposit,
         &$fxViewOrder,
         $pdo,
-        &$query
+        &$query,
+        string $fxGateway = 'forapp'
     ) {
+        $fxGateway = \Faoxima\Payments\Receipts\GatewayScope::normalize($fxGateway);
+        $fxBlufox = $fxGateway === \Faoxima\Payments\Receipts\GatewayScope::BLUFOX;
+        $fxPage = $fxBlufox ? 'blufox.php' : 'forapp.php';
         $query = $pdo->prepare("SELECT * FROM admin WHERE username=:username");
         $query->bindParam("username", $_SESSION["user"], PDO::PARAM_STR);
         $query->execute();
@@ -73,7 +77,7 @@ final class ForappRequest
 
         if (isset($_GET['media']) && $_GET['media'] !== '') {
             $mediaOrder = (string) $_GET['media'];
-            if (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_is_verify_order') || !\Faoxima\Payments\Receipts\ReceiptOrders::isVerifyOrder($pdo, $mediaOrder)) {
+            if (!\Faoxima\Payments\Receipts\GatewayScope::owns($pdo, $fxGateway, $mediaOrder, null) || !\Faoxima\Payments\Receipts\ReceiptOrders::isVerifyOrder($pdo, $mediaOrder)) {
                 http_response_code(404);
                 exit;
             }
@@ -122,18 +126,18 @@ final class ForappRequest
 
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_fx_action'])) {
-            [$fxFlash, $fxCancelledCount] = \Faoxima\Admin\Web\Pages\ForappRequestHelpers::fxForappRunAction($_POST, (string) ($_SESSION['user'] ?? ''));
+            [$fxFlash, $fxCancelledCount] = \Faoxima\Admin\Web\Pages\ForappRequestHelpers::fxForappRunAction($_POST, (string) ($_SESSION['user'] ?? ''), $fxGateway);
             if ($fxCancelledCount !== null) {
                 $_SESSION['_forapp_flash'] = $fxFlash;
                 $fxKeepQs = str_replace(["\r", "\n"], '', (string) ($_POST['_keep_qs'] ?? ''));
                 $fxBulkFlag = 'bulk=' . ($fxCancelledCount > 0 ? 'ok' : 'err');
-                header('Location: forapp.php' . ($fxKeepQs !== '' ? '?' . $fxKeepQs . '&' . $fxBulkFlag : '?' . $fxBulkFlag));
+                header('Location: ' . $fxPage . ($fxKeepQs !== '' ? '?' . $fxKeepQs . '&' . $fxBulkFlag : '?' . $fxBulkFlag));
                 exit;
             }
 
             $_SESSION['_forapp_flash'] = $fxFlash;
             $fxKeepQs = str_replace(["\r", "\n"], '', (string) ($_POST['_keep_qs'] ?? ''));
-            header('Location: forapp.php' . ($fxKeepQs !== '' ? '?' . $fxKeepQs : ''));
+            header('Location: ' . $fxPage . ($fxKeepQs !== '' ? '?' . $fxKeepQs : ''));
             exit;
         }
 
@@ -221,6 +225,8 @@ final class ForappRequest
             'did' => $fxDepositFilter !== '' ? $fxDepositFilter : null,
             'life' => ($fxTab === 'receipts' && $fxLife !== '') ? $fxLife : null,
             'ddays' => isset($_GET['ddays']) && (string) $_GET['ddays'] !== '' ? (string) $_GET['ddays'] : null,
+            'dfrom' => isset($_GET['dfrom']) && (string) $_GET['dfrom'] !== '' ? (string) $_GET['dfrom'] : null,
+            'dto' => isset($_GET['dto']) && (string) $_GET['dto'] !== '' ? (string) $_GET['dto'] : null,
         ], function ($v) { return $v !== null && $v !== ''; });
 
         $fxKeepExcept = function (array $drop) use ($fxKeep) {
@@ -237,6 +243,8 @@ final class ForappRequest
             'oid' => $fxOrderFilter !== '' ? $fxOrderFilter : null,
             'did' => $fxDepositFilter !== '' ? $fxDepositFilter : null,
             'ddays' => isset($_GET['ddays']) && (string) $_GET['ddays'] !== '' ? (string) $_GET['ddays'] : null,
+            'dfrom' => isset($_GET['dfrom']) && (string) $_GET['dfrom'] !== '' ? (string) $_GET['dfrom'] : null,
+            'dto' => isset($_GET['dto']) && (string) $_GET['dto'] !== '' ? (string) $_GET['dto'] : null,
         ], function ($v) { return $v !== null && $v !== ''; });
 
         $fxSchemaReady = method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_has_schema') ? \Faoxima\Payments\Receipts\Settings::hasSchema($pdo) : false;
@@ -248,13 +256,16 @@ final class ForappRequest
         $fxUnmatchedDeposits = 0;
 
         if ($fxSchemaReady) {
+            $fxPaymentScope = \Faoxima\Payments\Receipts\GatewayScope::paymentSql($fxGateway, 'csp');
+            $fxOwnedSql = " FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order WHERE " . $fxPaymentScope;
             try {
-                $fxTotalRecords = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order")->fetchColumn();
+                $fxTotalRecords = (int) $pdo->query("SELECT COUNT(*)" . $fxOwnedSql)->fetchColumn();
             } catch (\Throwable $e) {}
             try {
-                $fxPendingCount = (int) $pdo->query("SELECT COUNT(*) FROM Payment_report WHERE " . (is_callable([\Faoxima\Payments\Receipts\ManualReview::class, 'forappScopeSql']) ? \Faoxima\Payments\Receipts\ManualReview::forappScopeSql($pdo) : '1 = 0') . " AND payment_Status = 'waiting'")->fetchColumn();
+                $fxPendingSql = $fxBlufox ? " AND (pr.payment_Status = 'waiting' OR (csp.state = 'review' AND pr.payment_Status = 'Unpaid'))" : " AND pr.payment_Status = 'waiting'";
+                $fxPendingCount = (int) $pdo->query("SELECT COUNT(*)" . $fxOwnedSql . $fxPendingSql)->fetchColumn();
             } catch (\Throwable $e) {}
-            $fxTodaySql = "SELECT COUNT(*) FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order WHERE pr.payment_Status = :st AND ((pr.`time` REGEXP '^[0-9]+$' AND CAST(pr.`time` AS UNSIGNED) >= :t1) OR (pr.`time` NOT REGEXP '^[0-9]+$' AND STR_TO_DATE(REPLACE(pr.`time`, '/', '-'), '%Y-%m-%d %H:%i:%s') >= FROM_UNIXTIME(:t2)))";
+            $fxTodaySql = "SELECT COUNT(*)" . $fxOwnedSql . " AND pr.payment_Status = :st AND ((pr.`time` REGEXP '^[0-9]+$' AND CAST(pr.`time` AS UNSIGNED) >= :t1) OR (pr.`time` NOT REGEXP '^[0-9]+$' AND STR_TO_DATE(REPLACE(pr.`time`, '/', '-'), '%Y-%m-%d %H:%i:%s') >= FROM_UNIXTIME(:t2)))";
             try {
                 $fxTodayStmt = $pdo->prepare($fxTodaySql);
                 $fxTodayStmt->execute([':st' => 'paid', ':t1' => $fxTodayStart, ':t2' => $fxTodayStart]);
@@ -266,11 +277,11 @@ final class ForappRequest
                 $fxRejectedToday = (int) $fxTodayStmt->fetchColumn();
             } catch (\Throwable $e) {}
             try {
-                $fxUnmatchedDeposits = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE is_test = 0 AND is_deposit = 1 AND state IN ('unmatched', 'ambiguous', 'late')")->fetchColumn();
+                $fxUnmatchedDeposits = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE is_test = 0 AND is_deposit = 1 AND state IN ('unmatched', 'ambiguous', 'late') AND " . \Faoxima\Payments\Receipts\GatewayScope::depositSql($pdo, $fxGateway, ''))->fetchColumn();
             } catch (\Throwable $e) {}
         }
 
-        $fxReportFilters = compact('fxQ', 'fxStatus', 'fxMatch', 'fxType', 'fxUserId', 'fxOrderFilter', 'fxDepositFilter', 'fxDf', 'fxLife');
+        $fxReportFilters = compact('fxQ', 'fxStatus', 'fxMatch', 'fxType', 'fxUserId', 'fxOrderFilter', 'fxDepositFilter', 'fxDf', 'fxLife', 'fxGateway');
         [$fxRFrom, $fxRWhere, $fxRParams] = \Faoxima\Admin\Web\Pages\ForappRequestHelpers::fxForappReceiptQuery($fxSchemaReady, $fxReportFilters);
 
         if ($fxSchemaReady && $fxTab === 'receipts') {
@@ -294,7 +305,7 @@ final class ForappRequest
         $fxOrderView = null;
         $fxOrderCand = null;
         $fxOrderUser = null;
-        if ($fxViewOrder !== '' && $fxSchemaReady) {
+        if ($fxViewOrder !== '' && $fxSchemaReady && \Faoxima\Payments\Receipts\GatewayScope::owns($pdo, $fxGateway, $fxViewOrder, null)) {
             $fxOrderView = \Faoxima\Payments\Receipts\Approval::orderSummary($pdo, $fxViewOrder);
             if ($fxOrderView !== null) {
                 $fxOrderCand = \Faoxima\Payments\Receipts\ReviewQueries::orderDepositCandidates($pdo, $fxViewOrder, 5, $fxOrderCpage);
@@ -308,11 +319,15 @@ final class ForappRequest
         $fxDepositCpage = max(0, (int) ($_GET['cpage'] ?? 0));
         $fxDepositView = null;
         $fxDepositCand = null;
-        if ($fxViewDeposit !== '' && ctype_digit($fxViewDeposit) && $fxSchemaReady) {
+        if ($fxViewDeposit !== '' && ctype_digit($fxViewDeposit) && $fxSchemaReady && \Faoxima\Payments\Receipts\GatewayScope::owns($pdo, $fxGateway, null, (int) $fxViewDeposit)) {
             $fxDepositView = \Faoxima\Payments\Receipts\ReceiptOrders::deposit($pdo, (int) $fxViewDeposit);
             if ($fxDepositView !== null) {
                 $fxDepositCand = \Faoxima\Payments\Receipts\ReviewQueries::reportCandidates($pdo, (int) $fxViewDeposit, 5, $fxDepositCpage);
             }
+        }
+
+        if ($fxSchemaReady && (!\Faoxima\Payments\Receipts\GatewayScope::available($pdo) || \Faoxima\Payments\Receipts\GatewayScope::unresolved($pdo, $fxViewOrder, ctype_digit($fxViewDeposit) ? (int) $fxViewDeposit : null))) {
+            $fxFlash = ['type' => 'err', 'text' => \Faoxima\Admin\Web\Pages\ForappRequestHelpers::fxForappErrorText('gateway_unknown')];
         }
 
         $fxPayMeta = [
@@ -350,7 +365,7 @@ final class ForappRequest
         ];
 
         $fxSearchPlaceholder = $fxTab === 'deposits'
-            ? 'جستجو در شناسه واریز، بانک، فرستنده، کد پیامک یا کد سفارش…'
+            ? ($fxBlufox ? 'جستجو در شناسه واریز، مرجع تراکنش یا کد سفارش…' : 'جستجو در شناسه واریز، بانک، فرستنده، کد پیامک یا کد سفارش…')
             : 'جستجو در کد سفارش، آیدی کاربر، نام کاربری یا ۴ رقم آخر کارت…';
 
         $fxExtraCriteria = [];
@@ -385,10 +400,10 @@ final class ForappRequest
         $fxDepositKeepArr = array_merge($fxKeep, ['p' => (int) $fxDpg['page']], $fxViewDeposit !== '' ? ['deposit' => $fxViewDeposit] : [], ['cpage' => $fxDepositCpage]);
         $fxOrderKeepQs = http_build_query($fxOrderKeepArr);
         $fxDepositKeepQs = http_build_query($fxDepositKeepArr);
-        $fxOrderBack = 'forapp.php?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs(array_merge($fxKeep, ['p' => (int) $fxPg['page']]), ['order' => null, 'cpage' => null]);
-        $fxOrderSelf = 'forapp.php?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs($fxOrderKeepArr, []);
-        $fxDepositBack = 'forapp.php?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs(array_merge($fxKeep, ['p' => (int) $fxDpg['page']]), ['deposit' => null, 'cpage' => null]);
-        $fxDepositSelf = 'forapp.php?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs($fxDepositKeepArr, []);
+        $fxOrderBack = $fxPage . '?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs(array_merge($fxKeep, ['p' => (int) $fxPg['page']]), ['order' => null, 'cpage' => null]);
+        $fxOrderSelf = $fxPage . '?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs($fxOrderKeepArr, []);
+        $fxDepositBack = $fxPage . '?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs(array_merge($fxKeep, ['p' => (int) $fxDpg['page']]), ['deposit' => null, 'cpage' => null]);
+        $fxDepositSelf = $fxPage . '?' . \Faoxima\Admin\Web\Support\Pagination::fx_qs($fxDepositKeepArr, []);
         $fxDepositDeleteKeepQs = http_build_query(array_merge($fxKeep, ['p' => (int) $fxDpg['page']]));
 
         return true;

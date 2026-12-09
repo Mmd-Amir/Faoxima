@@ -1,0 +1,189 @@
+<?php
+
+namespace Faoxima\Payments\Gateways\Blufox;
+
+use PDO;
+use Throwable;
+
+final class BotRuntime
+{
+    public static function createReason(string $reason, array $res): string
+    {
+        if ($reason === 'amount_out_of_range') {
+            return Messages::html('error_amount_range', [
+                'min' => number_format((int) ($res['min'] ?? 0)),
+                'max' => number_format((int) ($res['max'] ?? 0)),
+            ]);
+        }
+        $known = ['disabled' => 'error_disabled', 'paused' => 'error_paused', 'exhausted' => 'error_exhausted', 'busy' => 'error_busy'];
+        return Messages::html($known[$reason] ?? 'error_failed');
+    }
+
+    public static function startInvoice(PDO $pdo, $fromId, array $user, int $chargeBonus, $keyboard): ?string
+    {
+        $userId = (string) $fromId;
+        $amount = (int) ($user['Processing_value'] ?? 0);
+        $invoiceKey = (string) ($user['Processing_value_tow'] ?? '') . '|' . (string) ($user['Processing_value_one'] ?? '');
+        $lock = PaymentOrders::lockName($userId);
+        try {
+            $stmt = $pdo->prepare('SELECT GET_LOCK(?, 5)');
+            $stmt->execute([$lock]);
+            if ((int) $stmt->fetchColumn() !== 1) {
+                sendmessage($fromId, self::createReason('busy', []), null, 'HTML');
+                return null;
+            }
+        } catch (Throwable $e) {
+            sendmessage($fromId, self::createReason('error', []), $keyboard, 'HTML');
+            return null;
+        }
+        try {
+            $existing = PaymentOrders::findOpenForUser($pdo, $userId, $invoiceKey, $amount);
+            if ($existing !== null) {
+                self::sendView($fromId, PaymentOrders::view($pdo, $existing), (string) $existing['id_order']);
+                return (string) $existing['id_order'];
+            }
+            $chargeParts = explode('|', (string) ($user['Processing_value_four'] ?? ''));
+            $chargeCode = ($chargeParts[0] ?? '') === 'chg' ? (string) ($chargeParts[2] ?? '') : '';
+            $checkout = method_exists(\Faoxima\Orders\Checkout\CheckoutRuntime::class, 'rx_ck_find_for_key') ? \Faoxima\Orders\Checkout\Checkout::findForKey($pdo, $fromId, $invoiceKey) : null;
+            $res = PaymentOrders::create($pdo, $userId, $amount, $invoiceKey, [
+                'checkout_id' => (string) ($checkout['checkout_id'] ?? ''),
+                'charge_bonus' => $chargeBonus,
+                'discount_code' => $chargeCode,
+                'discount_amount' => $chargeCode !== '' ? $chargeBonus : 0,
+                'price_before_discount' => $chargeCode !== '' ? (float) ($chargeParts[3] ?? 0) : 0,
+            ]);
+            if (empty($res['ok'])) {
+                $reason = (string) ($res['reason'] ?? 'error');
+                if ($reason === 'active_exists' && is_array($res['active'] ?? null)) {
+                    $activeReport = PaymentOrders::report($pdo, (string) $res['active']['id_order']);
+                    if ($activeReport !== null) {
+                        sendmessage($fromId, Messages::html('active_exists'), null, 'HTML');
+                        self::sendView($fromId, PaymentOrders::view($pdo, $activeReport), (string) $activeReport['id_order']);
+                        return null;
+                    }
+                    sendmessage($fromId, \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_message(), null, 'HTML');
+                    return null;
+                }
+                sendmessage($fromId, self::createReason($reason, $res), $keyboard, 'HTML');
+                return null;
+            }
+            $orderId = (string) $res['order_id'];
+            $report = PaymentOrders::report($pdo, $orderId);
+            if ($report === null) {
+                sendmessage($fromId, self::createReason('error', []), $keyboard, 'HTML');
+                return null;
+            }
+            self::sendView($fromId, PaymentOrders::view($pdo, $report), $orderId);
+            return $orderId;
+        } finally {
+            try {
+                $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);
+            } catch (Throwable $e) {
+            }
+        }
+    }
+
+    public static function sendView($chatId, array $view, string $orderId): void
+    {
+        $messageId = sendmessage($chatId, PaymentOrders::botText($view), PaymentOrders::botKeyboard($view), 'HTML');
+        if (method_exists(\Faoxima\Payments\Settlement\PendingInvoices::class, 'updatePaymentMessageId')) {
+            \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($messageId, $orderId);
+        }
+    }
+
+    public static function handleCallback(PDO $pdo, $fromId, $messageId, $callbackQueryId, string $datain): void
+    {
+        if (!preg_match('/^bfx_(view|chk|cancel|cny|rcpt)_([A-Za-z0-9_\-]{1,64})$/', $datain, $m)) {
+            return;
+        }
+        $answered = false;
+        $answer = static function (string $text, bool $alert = false) use ($callbackQueryId, &$answered): void {
+            if ($answered) {
+                return;
+            }
+            $answered = true;
+            if (!empty($callbackQueryId)) {
+                telegram('answerCallbackQuery', ['callback_query_id' => $callbackQueryId, 'text' => $text, 'show_alert' => $alert]);
+            }
+        };
+        $report = PaymentOrders::report($pdo, $m[2]);
+        if ($report === null || (string) $report['id_user'] !== (string) $fromId) {
+            $answer(Messages::plain('not_found'), true);
+            return;
+        }
+        if ($m[1] === 'cancel') {
+            $view = PaymentOrders::view($pdo, $report);
+            if (empty($view['can_cancel'])) {
+                $answer(Messages::plain('cancel_unavailable'), true);
+                return;
+            }
+            $keyboard = json_encode(['inline_keyboard' => [
+                [rx_payment_button('blufox', 'cancel_confirm_approve', ['text' => Messages::plain('btn_cancel_confirm'), 'callback_data' => 'bfx_cny_' . $m[2]])],
+                [rx_payment_button('blufox', 'cancel_confirm_back', ['text' => Messages::plain('btn_cancel_back'), 'callback_data' => 'bfx_view_' . $m[2]])],
+            ]], JSON_UNESCAPED_UNICODE);
+            $answer('');
+            Editmessagetext($fromId, $messageId, Messages::html('cancel_confirm', ['order_id' => $m[2]]), $keyboard, 'HTML');
+            return;
+        }
+        if ($m[1] === 'cny') {
+            $res = PaymentOrders::cancel($pdo, $m[2], (string) $fromId);
+            if (!empty($res['ok'])) {
+                self::leaveReceiptStep((string) $fromId, $m[2]);
+            }
+            $answer((string) $res['message'], empty($res['ok']));
+            $fresh = PaymentOrders::report($pdo, $m[2]) ?? $report;
+            $view = PaymentOrders::view($pdo, $fresh);
+            Editmessagetext($fromId, $messageId, PaymentOrders::botText($view), PaymentOrders::botKeyboard($view), 'HTML');
+            return;
+        }
+        if ($m[1] === 'chk') {
+            $res = LiveCheck::check($pdo, $m[2], (string) $fromId, static function () use ($answer): void {
+                $answer(Messages::plain('check_running'));
+            });
+            if (!is_array($res['view'] ?? null)) {
+                $answer((string) $res['message'], true);
+                return;
+            }
+            $answer((string) $res['message'], in_array($res['outcome'], ['rate_limited', 'busy'], true));
+            $text = PaymentOrders::botText($res['view']) . "\n\n" . Messages::html('check_footer', [
+                'checked_at' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $res['checked_at'], true),
+            ], [
+                'message' => htmlspecialchars((string) $res['message'], ENT_QUOTES, 'UTF-8'),
+            ]);
+            Editmessagetext($fromId, $messageId, $text, PaymentOrders::botKeyboard($res['view']), 'HTML');
+            return;
+        }
+        if ($m[1] === 'rcpt') {
+            self::askReceipt($pdo, $fromId, $m[2], $report, $answer);
+            return;
+        }
+        $view = PaymentOrders::view($pdo, $report);
+        $answer('');
+        Editmessagetext($fromId, $messageId, PaymentOrders::botText($view), PaymentOrders::botKeyboard($view), 'HTML');
+    }
+
+    private static function askReceipt(PDO $pdo, $fromId, string $orderId, array $report, callable $answer): void
+    {
+        $gate = \Faoxima\Payments\Receipts\ReceiptOrders::receiptGate($pdo, $orderId);
+        if (empty($gate['ok'])) {
+            $answer((string) $gate['message'], true);
+            return;
+        }
+        if ((string) ($report['payment_Status'] ?? '') !== 'Unpaid' || trim((string) ($report['dec_not_confirmed'] ?? '')) !== '') {
+            $answer(Messages::plain('gate_submitted'), true);
+            return;
+        }
+        $answer('');
+        \Faoxima\Core\Database\Db::update('user', 'Processing_value', $orderId, 'id', $fromId);
+        \Faoxima\Telegram\Navigation\Steps::step('cart_to_cart_user', $fromId);
+        sendmessage($fromId, Messages::html('receipt_ask', ['order_id' => $orderId]), $GLOBALS['backuser'] ?? null, 'HTML');
+    }
+
+    private static function leaveReceiptStep(string $userId, string $orderId): void
+    {
+        $user = \Faoxima\Core\Database\Db::select('user', '*', 'id', $userId, 'select', ['cache' => false]);
+        if (is_array($user) && (string) ($user['step'] ?? '') === 'cart_to_cart_user' && (string) ($user['Processing_value'] ?? '') === $orderId) {
+            \Faoxima\Telegram\Navigation\Steps::step('home', $userId);
+        }
+    }
+}

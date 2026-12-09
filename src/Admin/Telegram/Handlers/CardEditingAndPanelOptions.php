@@ -77,6 +77,14 @@ final class CardEditingAndPanelOptions
                 return;
             }
 
+            $stmt = $pdo->prepare("SELECT cardnumber FROM card_number WHERE id = ?");
+            $stmt->execute([$card_id]);
+            if ((string) $stmt->fetchColumn() !== $new_number && !\Faoxima\Payments\Receipts\AccountSeparation::cardAllowed($pdo, $new_number)) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, $cancel_kb, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                break;
+            }
+
             try {
                 $stmt = $pdo->prepare("UPDATE card_number SET cardnumber = ?, namecard = ? WHERE id = ?");
                 $stmt->execute([$new_number, $new_name, $card_id]);

@@ -65,6 +65,9 @@ final class Rejection
         if ($pdo === null) {
             return ['ok' => false, 'reason' => 'db_error'];
         }
+        if (GatewayScope::unresolved($runtimePdo, $orderId, $expectedDepositId)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
         $retryPreferred = $expectedDepositId;
         if ($retryPreferred === null) {
             $cspHead = \Faoxima\Payments\Receipts\ReceiptOrders::get($runtimePdo, $orderId);
@@ -187,6 +190,9 @@ final class Rejection
                 $cspState = (string) $csp['state'];
                 if (!in_array($cspState, ['open', 'matched', 'review'], true) && !($cspState === 'closed' && $expired)) {
                     $fail('not_eligible');
+                }
+                if (is_array($deposit) && (string) ($deposit['scope'] ?? RX_SBV_SCOPE) !== (string) ($csp['scope'] ?? RX_SBV_SCOPE)) {
+                    $fail('scope_mismatch');
                 }
                 $cspDepositId = $csp['deposit_id'] !== null ? (int) $csp['deposit_id'] : null;
                 if ($expectedDepositId !== null) {

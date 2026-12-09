@@ -9,7 +9,7 @@ import { icon } from '../icons.js?v=0.0.52';
 import { showVerifyPending } from '../card-verify.js?v=0.0.10';
 import {
     fmtNum, renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml, inlinePaymentSummaryHtml,
-} from '../payment-ui.js?v=0.0.79';
+} from '../payment-ui.js?v=0.0.84';
 
 
 let _successModulePromise = null;
@@ -19,7 +19,7 @@ function loadSuccessModule() {
     const ver = (cfg.version || cfg.cacheBust || Date.now()).toString();
     try {
         const url = new URL('./service-success.js', import.meta.url);
-        url.searchParams.set('v', `${ver}-0.0.2`);
+        url.searchParams.set('v', `${ver}-0.0.3`);
         _successModulePromise = import(url.href).catch((err) => {
             console.warn('[buy] dynamic import of service-success.js with cache-bust failed, retrying plain', err);
             _successModulePromise = null;
@@ -858,7 +858,7 @@ export async function buy(view) {
             const cryptoOfflineIds = ['crypto_offline', 'digitaltron'];
             if (method.kind === 'crypto_offline' || cryptoOfflineIds.includes(method.id)) {
                 try {
-                    const mod = await import( './crypto-offline.js?v=5');
+                    const mod = await import( './crypto-offline.js?v=6');
                     if (mod && typeof mod.renderCryptoOffline === 'function') {
                         mod.renderCryptoOffline(view, {
                             amount: amountDue,

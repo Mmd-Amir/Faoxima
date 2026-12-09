@@ -1165,6 +1165,7 @@ function rx_payment_color_fallback(string $role): string {
     $roles = [
         'pay_link' => 'pay_done', 'continue_link' => 'pay_resume', 'retry' => 'pay_resume',
         'check_status' => 'pay_check', 'view_details' => 'pay_check', 'list_view' => 'pay_check',
+        'copy_card' => 'copy_card_num', 'copy_amount' => 'copy_card_amount',
         'cancel_transaction' => 'pay_cancel', 'pending_cancel' => 'pay_cancel', 'list_cancel' => 'pay_cancel',
         'cancel_confirm_approve' => 'pay_cancel', 'cancel_confirm_back' => 'pay_back',
         'back_main' => 'pay_back', 'back_account' => 'pay_back', 'pending_list' => 'pay_back',

@@ -102,35 +102,43 @@ final class ForappRequestHelpers
         return $stored;
     }
 
-    public static function fxForappRunAction(array $post, string $fxActor): array
+    public static function fxForappRunAction(array $post, string $fxActor, string $fxGateway = 'forapp'): array
 {
     $fxAction = (string) $post['_fx_action'];
+    $fxGateway = \Faoxima\Payments\Receipts\GatewayScope::normalize($fxGateway);
+    $fxGwName = $fxGateway === \Faoxima\Payments\Receipts\GatewayScope::BLUFOX ? 'بلو فاکس' : 'فوراپ';
+    $fxOwnerPdo = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo();
     $fxPostOrder = trim((string) ($post['id_order'] ?? ''));
     $fxPostDeposit = (int) ($post['deposit_id'] ?? 0);
     $fxPostReason = trim((string) ($post['reason'] ?? ''));
     $fxPostCpage = max(0, (int) ($post['cpage'] ?? 0));
     $fxFlash = ['type' => 'err', 'text' => 'درخواست نامعتبر است.'];
 
+    if ($fxAction !== 'bulk_cancel' && !\Faoxima\Payments\Receipts\GatewayScope::owns($fxOwnerPdo, $fxGateway, $fxPostOrder, $fxPostDeposit)) {
+        $fxUnresolved = \Faoxima\Payments\Receipts\GatewayScope::unresolved($fxOwnerPdo, $fxPostOrder, $fxPostDeposit);
+        return [['type' => 'err', 'text' => $fxUnresolved ? self::fxForappErrorText('gateway_unknown') : 'این پرداخت یا واریز متعلق به این درگاه نیست.'], null];
+    }
+
     if ($fxAction === 'refresh') {
         $fxFlash = ['type' => 'ok', 'text' => 'فهرست پیشنهادهای پرداخت و واریز بازخوانی شد.'];
     } elseif ($fxAction === 'approve' && $fxPostOrder !== '') {
         if (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_approve')) {
-            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت فوراپ در دسترس نیست.'];
+            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت ' . $fxGwName . ' در دسترس نیست.'];
         } else {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_approve($fxPostOrder, $fxActor, $fxPostReason);
             $fxFlash = !empty($res['ok'])
-                ? ['type' => 'ok', 'text' => 'پرداخت فوراپ با موفقیت تأیید و تسویه شد.']
+                ? ['type' => 'ok', 'text' => 'پرداخت ' . $fxGwName . ' با موفقیت تأیید و تسویه شد.']
                 : ['type' => 'err', 'text' => self::fxForappErrorText((string) ($res['reason'] ?? 'error'))];
         }
     } elseif ($fxAction === 'reject' && $fxPostOrder !== '') {
         if ($fxPostReason === '') {
             $fxFlash = ['type' => 'err', 'text' => 'برای رد کردن پرداخت، ثبت دلیل الزامی است.'];
         } elseif (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_reject')) {
-            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت فوراپ در دسترس نیست.'];
+            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت ' . $fxGwName . ' در دسترس نیست.'];
         } else {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_reject($fxPostOrder, $fxActor, $fxPostReason, false, $fxPostDeposit > 0 ? $fxPostDeposit : null);
             if (!empty($res['ok'])) {
-                $fxFlash = ['type' => 'ok', 'text' => !empty($res['already_rejected']) ? 'این پرداخت قبلاً رد شده بود و گزارش تصمیم بازگردانی شد.' : 'پرداخت فوراپ رد شد.'];
+                $fxFlash = ['type' => 'ok', 'text' => !empty($res['already_rejected']) ? 'این پرداخت قبلاً رد شده بود و گزارش تصمیم بازگردانی شد.' : 'پرداخت ' . $fxGwName . ' رد شد.'];
             } else {
                 $fxFlash = ['type' => 'err', 'text' => self::fxForappErrorText((string) ($res['reason'] ?? 'error'))];
             }
@@ -142,7 +150,7 @@ final class ForappRequestHelpers
         } elseif ($fxPostReason === '') {
             $fxFlash = ['type' => 'err', 'text' => 'برای اصلاح مبلغ دریافتی، ثبت دلیل الزامی است.'];
         } elseif (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_set_received')) {
-            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت فوراپ در دسترس نیست.'];
+            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت ' . $fxGwName . ' در دسترس نیست.'];
         } else {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_set_received($fxPostOrder, $fxActor, $fxReceived, $fxPostReason);
             $fxFlash = !empty($res['ok'])
@@ -153,7 +161,7 @@ final class ForappRequestHelpers
         if ($fxPostReason === '') {
             $fxFlash = ['type' => 'err', 'text' => 'برای واریز مبلغ دریافتی به کیف پول، ثبت دلیل الزامی است.'];
         } elseif (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_credit')) {
-            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت فوراپ در دسترس نیست.'];
+            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت ' . $fxGwName . ' در دسترس نیست.'];
         } else {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_credit($fxPostOrder, $fxActor, $fxPostReason);
             $fxFlash = !empty($res['ok'])
@@ -162,7 +170,7 @@ final class ForappRequestHelpers
         }
     } elseif ($fxAction === 'cancel_expired' && $fxPostOrder !== '') {
         if (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_delete_expired_payment')) {
-            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت فوراپ در دسترس نیست.'];
+            $fxFlash = ['type' => 'err', 'text' => 'سامانه پرداخت ' . $fxGwName . ' در دسترس نیست.'];
         } else {
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_delete_expired_payment($fxPostOrder, $fxActor, $fxPostDeposit > 0 ? $fxPostDeposit : null);
             if (!empty($res['ok'])) {
@@ -227,6 +235,9 @@ final class ForappRequestHelpers
             if (!method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_admin_delete_expired_payment')) {
                 break;
             }
+            if (!\Faoxima\Payments\Receipts\GatewayScope::owns($fxOwnerPdo, $fxGateway, (string) $fxBulkOrderId, null)) {
+                continue;
+            }
             $res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_admin_delete_expired_payment($fxBulkOrderId, $fxActor);
             if (!empty($res['ok'])) {
                 $fxCancelledCount++;
@@ -258,8 +269,9 @@ final class ForappRequestHelpers
     $fxDepositFilter = $filters['fxDepositFilter'];
     $fxDf = $filters['fxDf'];
     $fxLife = $filters['fxLife'];
+    $fxGateway = \Faoxima\Payments\Receipts\GatewayScope::normalize($filters['fxGateway'] ?? null);
     $fxRFrom = " FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order LEFT JOIN user u ON u.id = csp.id_user LEFT JOIN card_sms_deposit d ON d.id = csp.deposit_id";
-    $fxRWhere = " WHERE 1 = 1";
+    $fxRWhere = " WHERE " . \Faoxima\Payments\Receipts\GatewayScope::paymentSql($fxGateway, 'csp') . ($fxGateway === \Faoxima\Payments\Receipts\GatewayScope::BLUFOX ? " AND pr.Payment_Method = 'blufox'" : '');
     $fxRParams = [];
     if ($fxSchemaReady) {
         if ($fxQ !== '') {
@@ -322,8 +334,12 @@ final class ForappRequestHelpers
     $fxOrderFilter = $filters['fxOrderFilter'];
     $fxDepositFilter = $filters['fxDepositFilter'];
     $fxDf = $filters['fxDf'];
+    $fxGateway = \Faoxima\Payments\Receipts\GatewayScope::normalize($filters['fxGateway'] ?? null);
     $fxDFrom = " FROM card_sms_deposit d LEFT JOIN card_sms_payment csp ON csp.deposit_id = d.id";
     $fxDWhere = " WHERE d.is_test = 0 AND d.is_deposit = 1";
+    if ($fxSchemaReady) {
+        $fxDWhere .= ' AND ' . \Faoxima\Payments\Receipts\GatewayScope::depositSql(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_pdo(), $fxGateway, 'd');
+    }
     $fxDParams = [];
     if ($fxSchemaReady) {
         if ($fxQ !== '') {
@@ -353,7 +369,8 @@ final class ForappRequestHelpers
             $fxDParams[':ddid'] = (int) $fxDepositFilter;
         }
         if ($fxDf['active']) {
-            $fxDWhere .= ' AND d.stored_at BETWEEN :ds1 AND :ds2';
+            $fxDTimeColumn = $fxGateway === \Faoxima\Payments\Receipts\GatewayScope::BLUFOX ? 'COALESCE(d.received_at_ms DIV 1000, d.stored_at)' : 'd.stored_at';
+            $fxDWhere .= ' AND ' . $fxDTimeColumn . ' BETWEEN :ds1 AND :ds2';
             $fxDParams[':ds1'] = $fxDf['from'];
             $fxDParams[':ds2'] = $fxDf['to'];
         }

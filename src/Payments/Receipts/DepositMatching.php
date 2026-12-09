@@ -267,6 +267,10 @@ final class DepositMatching
     {
         $auto = \Faoxima\Payments\Receipts\Settings::autoApprovalEnabled($runtimePdo);
         $rangeToman = \Faoxima\Payments\Receipts\Settings::suggestionRangeToman($runtimePdo);
+        $lockPdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
+        if ($lockPdo === null || !TransferGuard::lock($lockPdo)) {
+            return 'error';
+        }
         try {
             $result = self::tx($runtimePdo, function (PDO $pdo) use ($depositId, $auto, $rangeToman) {
                 $now = time();
@@ -288,12 +292,19 @@ final class DepositMatching
                 if ($amount <= 0) {
                     return $mark('unmatched', 'invalid_amount', null);
                 }
+                if ((string) ($dep['scope'] ?? RX_SBV_SCOPE) !== RX_SBV_SCOPE) {
+                    return \Faoxima\Payments\Gateways\Blufox\Deposits::match($pdo, $dep, $amount, $now, $mark);
+                }
                 if ($auto) {
                     $decision = \Faoxima\Payments\Receipts\RangeMatching::decide($pdo, $dep, $amount, $rangeToman);
                     if ($decision['state'] !== 'matched') {
                         return $mark($decision['state'], $decision['note'], null);
                     }
                     $picked = $decision['csp'];
+                    $hold = TransferGuard::holdNote($pdo, $dep);
+                    if ($hold !== null) {
+                        return $mark('unmatched', $hold, null);
+                    }
                     if (!\Faoxima\Payments\Receipts\RangeMatching::claim($pdo, $depositId, $picked, $amount, $decision, $now)) {
                         return $mark('unmatched', 'candidate_changed', null);
                     }
@@ -302,13 +313,13 @@ final class DepositMatching
                 }
                 $storedAt = (int) $dep['stored_at'];
                 $cand = $pdo->prepare(
-                    "SELECT * FROM card_sms_payment WHERE payable_rial = ? AND state = 'open' AND deposit_id IS NULL AND created_at <= ? AND expires_at >= ? FOR UPDATE"
+                    "SELECT * FROM card_sms_payment WHERE scope = ? AND payable_rial = ? AND state = 'open' AND deposit_id IS NULL AND created_at <= ? AND expires_at >= ? FOR UPDATE"
                 );
-                $cand->execute([$amount, $storedAt, $storedAt]);
+                $cand->execute([RX_SBV_SCOPE, $amount, $storedAt, $storedAt]);
                 $rows = $cand->fetchAll(PDO::FETCH_ASSOC);
                 if (count($rows) === 0) {
-                    $late = $pdo->prepare("SELECT id_order FROM card_sms_payment WHERE payable_rial = ? AND created_at <= ? AND expires_at >= ? ORDER BY id DESC LIMIT 1");
-                    $late->execute([$amount, $storedAt, $storedAt - RX_SBV_REUSE_COOLDOWN]);
+                    $late = $pdo->prepare("SELECT id_order FROM card_sms_payment WHERE scope = ? AND payable_rial = ? AND created_at <= ? AND expires_at >= ? ORDER BY id DESC LIMIT 1");
+                    $late->execute([RX_SBV_SCOPE, $amount, $storedAt, $storedAt - RX_SBV_REUSE_COOLDOWN]);
                     $lateOrder = $late->fetchColumn();
                     if ($lateOrder !== false) {
                         return $mark('late', 'exact_amount_inactive_payment:' . (string) $lateOrder, null);
@@ -329,6 +340,10 @@ final class DepositMatching
                 if ($prRow === false || (int) ($prRow['direct_payment_done'] ?? 0) === 1 || !in_array((string) $prRow['payment_Status'], ['Unpaid', 'waiting', 'pending'], true)) {
                     return $mark('unmatched', 'order_not_payable', null);
                 }
+                $hold = TransferGuard::holdNote($pdo, $dep);
+                if ($hold !== null) {
+                    return $mark('unmatched', $hold, null);
+                }
                 $upd = $pdo->prepare("UPDATE card_sms_payment SET state = 'matched', deposit_id = ?, received_rial = ?, updated_at = ? WHERE id = ? AND state = 'open' AND deposit_id IS NULL");
                 $upd->execute([$depositId, $amount, $now, (int) $csp['id']]);
                 if ($upd->rowCount() !== 1) {
@@ -341,11 +356,20 @@ final class DepositMatching
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_MATCH_FAILED', $e->getMessage(), ['deposit_id' => $depositId]);
             return 'error';
+        } finally {
+            TransferGuard::unlock($lockPdo);
         }
     }
 
     public static function link($runtimePdo, int $depositId, string $orderId, string $actor): array
     {
+        if (GatewayScope::unresolved($runtimePdo, $orderId, $depositId)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
+        $lockPdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
+        if ($lockPdo === null || !TransferGuard::lock($lockPdo)) {
+            return ['ok' => false, 'reason' => 'processing'];
+        }
         try {
             $out = self::tx($runtimePdo, function (PDO $pdo) use ($depositId, $orderId) {
                 $now = time();
@@ -379,6 +403,12 @@ final class DepositMatching
                 $csp = $c->fetch(PDO::FETCH_ASSOC);
                 if ($csp === false) {
                     return ['ok' => false, 'reason' => 'order_not_verify'];
+                }
+                if ((string) ($dep['scope'] ?? RX_SBV_SCOPE) !== (string) ($csp['scope'] ?? RX_SBV_SCOPE)) {
+                    return ['ok' => false, 'reason' => 'scope_mismatch'];
+                }
+                if (GatewayScope::isBlufox((string) ($csp['scope'] ?? RX_SBV_SCOPE)) && (string) ($pr['Payment_Method'] ?? '') !== \Faoxima\Payments\Gateways\Blufox\Settings::METHOD) {
+                    return ['ok' => false, 'reason' => 'blufox_order_not_blufox'];
                 }
                 $expired = \Faoxima\Payments\Receipts\ReceiptOrders::paymentIsExpired($csp, $pr);
                 $cspState = (string) $csp['state'];
@@ -416,6 +446,12 @@ final class DepositMatching
                     }
                 } catch (Throwable $e) {
                 }
+                $twin = TransferGuard::twin($pdo, $dep);
+                if ($twin !== null && strpos((string) ($dep['note'] ?? ''), TransferGuard::NOTE_DUPLICATE . ':') !== 0) {
+                    $pdo->prepare("UPDATE card_sms_deposit SET note = ?, updated_at = ? WHERE id = ?")
+                        ->execute([TransferGuard::NOTE_DUPLICATE . ':' . $twin, $now, $depositId]);
+                    return ['ok' => false, 'reason' => TransferGuard::NOTE_DUPLICATE, 'twin_order' => $twin];
+                }
                 $pdo->prepare("UPDATE card_sms_payment SET deposit_id = ?, received_rial = ?, updated_at = ? WHERE id = ?")
                     ->execute([$depositId, (int) $dep['amount_rial'], $now, (int) $csp['id']]);
                 $pdo->prepare("UPDATE card_sms_deposit SET state = 'linked', id_order = ?, updated_at = ? WHERE id = ?")
@@ -425,6 +461,8 @@ final class DepositMatching
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_LINK_FAILED', $e->getMessage(), ['deposit_id' => $depositId, 'id_order' => $orderId]);
             return ['ok' => false, 'reason' => 'db_error'];
+        } finally {
+            TransferGuard::unlock($lockPdo);
         }
         if (!empty($out['ok'])) {
             \Faoxima\Payments\Receipts\ReceiptOrders::audit($runtimePdo, $orderId, $depositId, $actor, 'admin_link', [
@@ -446,6 +484,9 @@ final class DepositMatching
         if (trim($reason) === '') {
             return ['ok' => false, 'reason' => 'reason_required'];
         }
+        if (GatewayScope::unresolved($runtimePdo, null, $depositId)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
         if ($pdo === null) {
             return ['ok' => false, 'reason' => 'db_error'];
@@ -463,19 +504,24 @@ final class DepositMatching
         return ['ok' => true];
     }
 
-    public static function reviewQueue($runtimePdo, int $offset, int $limit): array
+    public static function reviewQueue($runtimePdo, int $offset, int $limit, string $gateway = GatewayScope::FORAPP): array
     {
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
         if ($pdo === null || !\Faoxima\Payments\Receipts\Settings::hasSchema($runtimePdo)) {
             return ['rows' => [], 'total' => 0];
         }
+        if (!GatewayScope::available($runtimePdo)) {
+            return ['rows' => [], 'total' => 0, 'error' => 'gateway_unknown'];
+        }
+        $where ="state IN ('unmatched', 'ambiguous', 'late', 'linked') AND " . GatewayScope::depositSql($runtimePdo, $gateway, '');
         try {
-            $total = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE state IN ('unmatched', 'ambiguous', 'late', 'linked')")->fetchColumn();
-            $stmt = $pdo->prepare("SELECT * FROM card_sms_deposit WHERE state IN ('unmatched', 'ambiguous', 'late', 'linked') ORDER BY id DESC LIMIT " . max(1, $limit) . " OFFSET " . max(0, $offset));
+            $total = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE " . $where)->fetchColumn();
+            $stmt = $pdo->prepare("SELECT * FROM card_sms_deposit WHERE " . $where . " ORDER BY id DESC LIMIT " . max(1, $limit) . " OFFSET " . max(0, $offset));
             $stmt->execute();
             return ['rows' => $stmt->fetchAll(PDO::FETCH_ASSOC), 'total' => $total];
         } catch (Throwable $e) {
-            return ['rows' => [], 'total' => 0];
+            \Faoxima\Payments\Receipts\Settings::log('SBV_REVIEW_QUEUE_FAILED', $e->getMessage());
+            return ['rows' => [], 'total' => 0, 'error' => 'db_error'];
         }
     }
 }

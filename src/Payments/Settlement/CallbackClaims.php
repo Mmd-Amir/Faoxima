@@ -63,7 +63,11 @@ final class CallbackClaims
         );
         $atomic->bindValue(':id', $invoice_id, PDO::PARAM_STR);
         $atomic->execute();
-        return $atomic->rowCount();
+        $affected = $atomic->rowCount();
+        if ($affected > 0) {
+            \Faoxima\Payments\Recovery\RecoveryFlow::confirmed((string) $invoice_id);
+        }
+        return $affected;
     }
 
     public static function isVerifiedCard(PDO $pdo, string $order, string $user): bool
@@ -84,6 +88,9 @@ final class CallbackClaims
         $atomic->execute();
         $affected = $atomic->affected_rows;
         $atomic->close();
+        if ($affected > 0) {
+            \Faoxima\Payments\Recovery\RecoveryFlow::confirmed((string) $orderId);
+        }
         return $affected;
     }
 
@@ -98,6 +105,9 @@ final class CallbackClaims
         $atomic->execute();
         $affected = $atomic->affected_rows;
         $atomic->close();
+        if ($affected > 0) {
+            \Faoxima\Payments\Recovery\RecoveryFlow::confirmed((string) $paymentId);
+        }
         return $affected;
     }
 
@@ -114,9 +124,11 @@ final class CallbackClaims
             return null;
         }
         $amount = (int) floor(($report['price'] * $percentage) / 100);
-        return \Faoxima\Cashback\Credits::creditOnce($pdo, $report['id_order'], $user['id'], $amount, $key, $description) === 'credited'
-            ? $amount
-            : null;
+        $credit = \Faoxima\Cashback\Credits::creditOnce($pdo, $report['id_order'], $user['id'], $amount, $key, $description);
+        if ($credit === 'failed') {
+            \Faoxima\Payments\Recovery\RecoveryFlow::retryCompletedFollowup($pdo, (string) $report['id_order'], $key);
+        }
+        return $credit === 'credited' ? $amount : null;
     }
 
     public static function canResumeOnline(array $report): bool
@@ -158,6 +170,9 @@ final class CallbackClaims
         $customer = $pdo->prepare('SELECT * FROM user WHERE id = ? LIMIT 1');
         $customer->execute([$report['id_user']]);
         $result['customer'] = $customer->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($cashbackKey !== null && !\Faoxima\Services\Fulfillment\Delivery::deliveryCompleted($result['delivery'])) {
+            \Faoxima\Payments\Recovery\RecoveryFlow::rememberCashback($orderId, $cashbackKey);
+        }
         if ($cashbackKey !== null && $fetchSetting !== null && $result['customer'] !== null
             && \Faoxima\Services\Fulfillment\Delivery::deliveryCompleted($result['delivery'])) {
             $result['cashback'] = self::creditCashback(

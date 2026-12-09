@@ -84,6 +84,7 @@ $__hdr_tickets_unseen = ($__hdr_ticket_latest > $__hdr_ticket_seen) ? 1 : 0;
 $__hdr_notif_total = $__hdr_new_orders + $__hdr_open_tickets;
 $__hdr_pending_receipts = 0;
 $__hdr_forapp_pending = 0;
+$__hdr_blufox_pending = 0;
 if (isset($pdo) && $pdo instanceof PDO) {
     try {
         $__hdr_receipt_scope = method_exists(\Faoxima\Payments\Receipts\ReceiptActions::class, 'rxReceiptListScopeSql') ? \Faoxima\Payments\Receipts\ReceiptActions::rxReceiptListScopeSql() : "Payment_Method = 'cart to cart'";
@@ -91,7 +92,8 @@ if (isset($pdo) && $pdo instanceof PDO) {
     } catch (\Throwable $e) {}
     try {
         if (method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_has_schema') && \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_has_schema()) {
-            $__hdr_forapp_pending = (int)$pdo->query("SELECT COUNT(*) FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order WHERE pr.payment_Status = 'waiting'")->fetchColumn();
+            $__hdr_forapp_pending = (int)$pdo->query("SELECT COUNT(*) FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order WHERE pr.payment_Status = 'waiting' AND csp.scope = 'global'")->fetchColumn();
+            $__hdr_blufox_pending = (int)$pdo->query("SELECT COUNT(*) FROM card_sms_payment csp JOIN Payment_report pr ON pr.id_order = csp.id_order WHERE csp.scope LIKE 'bf%' AND (pr.payment_Status = 'waiting' OR (csp.state = 'review' AND pr.payment_Status = 'Unpaid'))")->fetchColumn();
         }
     } catch (\Throwable $e) {}
 }
@@ -490,6 +492,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
             <li><a href="tickets.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('message', 'svg-icon'); ?></span><span>تیکت‌ها</span><?php if (!empty($__hdr_open_tickets)): ?><span class="menu-badge"><?php echo htmlspecialchars((string)$__hdr_open_tickets, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?></a></li>
             <li><a href="reports.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('chart-bar', 'svg-icon'); ?></span><span>گزارش‌ها</span></a></li>
             <li><a href="forapp.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('credit-card', 'svg-icon'); ?></span><span>فوراپ</span><?php if ($__hdr_forapp_pending > 0): ?><span class="menu-badge"><?php echo htmlspecialchars((string)$__hdr_forapp_pending, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?></a></li>
+            <li><a href="blufox.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('credit-card', 'svg-icon'); ?></span><span>بلو فاکس</span><?php if ($__hdr_blufox_pending > 0): ?><span class="menu-badge"><?php echo htmlspecialchars((string)$__hdr_blufox_pending, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?></a></li>
         </ul>
 
         <div class="sidebar-section-label">مدیریت</div>

@@ -17,6 +17,7 @@ final class GatewayOrder
         'tonpay' => ['statustonpay', 'ontonpay', 'tonpay', '💠 تون‌پی'],
         'rialit' => ['statusrialit', 'onrialit', 'rialit', '💚 ریالیت'],
         'tetraminator' => ['statustetraminator', 'ontetraminator', 'tetraminator', '💎 تترامیناتور'],
+        'blufox' => ['statusblufox', 'onblufox', 'blufox', '🦊 بلو فاکس'],
         'cubepay' => ['statuscubepay', 'oncubepay', 'cubepay', '🟦 کیوب‌پی'],
         'blupal' => ['statusblupal', 'onblupal', 'blupal', '💙 بلوپال'],
         'variza' => ['statusvariza', 'onvariza', 'variza', '💳 واریزا'],

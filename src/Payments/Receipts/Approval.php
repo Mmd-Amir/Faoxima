@@ -61,10 +61,13 @@ final class Approval
         if ($csp === null) {
             return ['ok' => false, 'reason' => 'not_verify'];
         }
+        if (GatewayScope::recordScope($csp) === null) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
         if (in_array((string) $csp['state'], ['approved', 'credited'], true)) {
             return ['ok' => false, 'reason' => 'already_paid'];
         }
-        $guard = \Faoxima\Payments\Receipts\ReviewQueries::confirmGuard($runtimePdo, $orderId, $reason);
+        $guard =\Faoxima\Payments\Receipts\ReviewQueries::confirmGuard($runtimePdo, $orderId, $reason);
         if ($guard !== null) {
             return ['ok' => false, 'reason' => $guard];
         }
@@ -77,7 +80,8 @@ final class Approval
             return ['ok' => false, 'reason' => 'not_eligible'];
         }
         $status = (string) $before['payment_Status'];
-        if ($status === 'waiting' && method_exists(\Faoxima\Payments\Receipts\ReceiptActions::class, 'rxReceiptConfirm')) {
+        $blufox = (string) ($before['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\Blufox\Settings::METHOD;
+        if ($status === 'waiting' && !$blufox && method_exists(\Faoxima\Payments\Receipts\ReceiptActions::class, 'rxReceiptConfirm')) {
             $res = \Faoxima\Payments\Receipts\ManualReview::receiptConfirm($runtimePdo, $runtimeSetting, $orderId, ['actor_id' => $actor, 'actor_label' => $actor, 'override_reason' => $reason]);
             if (empty($res['ok'])) {
                 return ['ok' => false, 'reason' => (string) ($res['reason'] ?? 'error')];
@@ -85,10 +89,11 @@ final class Approval
             $outcome = \Faoxima\Payments\Receipts\Recovery::fulfillmentOutcome($runtimePdo, $orderId);
             return ['ok' => true, 'outcome' => is_array($outcome) ? (string) ($outcome['outcome'] ?? '') : ''];
         }
-        if (!in_array($status, ['Unpaid', 'expire'], true)) {
+        $claimable = $blufox ? ['Unpaid', 'waiting', 'expire'] : ['Unpaid', 'expire'];
+        if (!in_array($status, $claimable, true)) {
             return ['ok' => false, 'reason' => $status === 'paid' ? 'already_paid' : 'not_eligible'];
         }
-        $claim = \Faoxima\Payments\Fulfillment\Claims::claim($runtimePdo, $orderId, ['from' => ['Unpaid', 'expire'], 'to' => 'processing']);
+        $claim = \Faoxima\Payments\Fulfillment\Claims::claim($runtimePdo, $orderId, ['from' => $claimable, 'to' => 'processing']);
         $claimStatus = (string) ($claim['status'] ?? 'error');
         if ($claimStatus === 'already_completed') {
             return ['ok' => false, 'reason' => 'already_paid'];
@@ -113,6 +118,9 @@ final class Approval
         }
         if (trim($reason) === '') {
             return ['ok' => false, 'reason' => 'reason_required'];
+        }
+        if (GatewayScope::unresolved($runtimePdo, $orderId, null)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
         }
         try {
             $out = \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($orderId, $actor, $receivedToman, $reason) {
@@ -178,6 +186,9 @@ final class Approval
             return ['ok' => false, 'reason' => 'not_verify'];
         }
         $csp = $summary['csp'];
+        if (GatewayScope::recordScope($csp) === null) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
         if (in_array((string) $csp['state'], ['approved', 'credited'], true)) {
             return ['ok' => false, 'reason' => 'already_paid'];
         }

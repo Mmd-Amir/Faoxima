@@ -39,6 +39,13 @@ final class PaymentPolicy
             && (string) ($payment['tonpay_gateway_mode'] ?? '') === 'custom') {
             return $created > 0 && $created <= $now;
         }
+        if ((string) ($payment['Payment_Method'] ?? '') === 'blufox'
+            && in_array((string) ($payment['payment_Status'] ?? ''), ['Unpaid', 'expire', 'processing', 'reconciling', 'paid'], true)) {
+            return $created > 0 && $created <= $now && $created >= $now - \Faoxima\Payments\Gateways\Blufox\Settings::RECOVERY_WINDOW_SECONDS;
+        }
+        if ((int) ($payment['fulfillment_recovery'] ?? 0) === 1) {
+            return $created > 0 && $created <= $now && $created >= $now - \Faoxima\Payments\Recovery\RecoveryStore::RECOVERY_WINDOW_SECONDS;
+        }
         if ((string) ($payment['Payment_Method'] ?? '') === 'tetraminator' && defined('TETRAMINATOR_RECONCILE_SECONDS')) {
             $tetraminatorCreated = (int) ($payment['tetraminator_created_at'] ?? 0);
             if ($tetraminatorCreated <= 0) {

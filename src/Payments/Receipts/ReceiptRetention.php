@@ -159,6 +159,9 @@ final class ReceiptRetention
         if ($depositId <= 0) {
             return ['ok' => false, 'reason' => 'deposit_not_found'];
         }
+        if (GatewayScope::unresolved($runtimePdo, null, $depositId)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
+        }
         $identityLocks = [];
         try {
             $identityDeposit = \Faoxima\Payments\Receipts\ReceiptOrders::deposit($runtimePdo, $depositId);
@@ -308,6 +311,9 @@ final class ReceiptRetention
         }
         if ($actor === '') {
             return ['ok' => false, 'reason' => 'not_authorized'];
+        }
+        if (GatewayScope::unresolved($runtimePdo, $orderId, $depositId)) {
+            return ['ok' => false, 'reason' => 'gateway_unknown'];
         }
         try {
             $out = \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($runtimePdo, $orderId, $actor, $depositId) {

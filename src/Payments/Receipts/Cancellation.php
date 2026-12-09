@@ -40,6 +40,7 @@ final class Cancellation
         if (!in_array($targetStatus, ['cancelled', 'expire'], true)) {
             $targetStatus = 'cancelled';
         }
+        $allowedMethods = isset($opts['methods']) && is_array($opts['methods']) && $opts['methods'] !== [] ? array_map('strval', $opts['methods']) : self::cardPaymentMethods();
         $requiredSource = isset($opts['source']) ? (string) $opts['source'] : null;
         $preserveKey = isset($opts['preserve_invoice_key']) ? trim((string) $opts['preserve_invoice_key']) : '';
         $marker = substr(($targetStatus === 'expire' ? 'expired:' : 'cancelled:') . $reason, 0, 190);
@@ -59,7 +60,7 @@ final class Cancellation
                 $refuse = 'not_found';
             } elseif ((string) ($row['id_user'] ?? '') !== $userId) {
                 $refuse = 'not_owner';
-            } elseif (!in_array((string) ($row['Payment_Method'] ?? ''), self::cardPaymentMethods(), true)) {
+            } elseif (!in_array((string) ($row['Payment_Method'] ?? ''), $allowedMethods, true)) {
                 $refuse = 'not_card';
             } elseif ($requiredSource !== null && (string) ($row['source'] ?? '') !== $requiredSource) {
                 $refuse = 'source_mismatch';
@@ -141,6 +142,10 @@ final class Cancellation
             \Faoxima\Core\Cache\RedisCache::rx_redis_del(\Faoxima\Core\Cache\RedisCache::rx_payment_status_cache_key($orderId, $userId));
         }
 
+        if ($ownTx && $targetStatus === 'cancelled') {
+            ReceiptRuntime::rx_sbv_refresh_cancelled_order_reports($pdo, $orderId);
+        }
+
         return ['ok' => true, 'status' => $targetStatus, 'invoice_invalidated' => $invoiceInvalidated, 'report' => $row];
     }
 
@@ -196,7 +201,7 @@ final class Cancellation
         $out = ['waiting' => 0, 'unpaid' => 0, 'failed' => 0];
         if (!($pdo instanceof PDO)) return $out;
         $cutoff = date('Y/m/d H:i:s', time() - max(120, $olderThanSeconds));
-        $methods = self::cardPaymentMethods();
+        $methods = array_merge(self::cardPaymentMethods(), [\Faoxima\Payments\Gateways\Blufox\Settings::METHOD]);
 
         try {
             $stmt = $pdo->prepare(

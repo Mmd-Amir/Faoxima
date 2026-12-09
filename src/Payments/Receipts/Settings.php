@@ -82,6 +82,7 @@ final class Settings
             'card_sms_deposit' => "CREATE TABLE IF NOT EXISTS card_sms_deposit (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 event_id VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                scope VARCHAR(32) NOT NULL DEFAULT 'global',
                 fingerprint CHAR(64) NULL,
                 is_test TINYINT(1) NOT NULL DEFAULT 0,
                 is_deposit TINYINT(1) NOT NULL DEFAULT 0,
@@ -108,6 +109,7 @@ final class Settings
                 UNIQUE KEY uniq_csd_fp (fingerprint),
                 KEY idx_csd_state (state, stored_at),
                 KEY idx_csd_amount (amount_rial, state),
+                KEY idx_csd_scope (scope, state),
                 KEY idx_csd_order (id_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             'card_sms_audit' => "CREATE TABLE IF NOT EXISTS card_sms_audit (
@@ -158,7 +160,7 @@ final class Settings
         }
     }
 
-    public static function hasSchema($runtimePdo): bool
+    public static function hasSchema($runtimePdo, bool $strict = false): bool
     {
         static $known = null;
         if ($known === true) {
@@ -171,6 +173,9 @@ final class Settings
         try {
             $known = $pdo->query("SHOW TABLES LIKE 'card_sms_payment'")->fetchColumn() !== false;
         } catch (Throwable $e) {
+            if ($strict) {
+                throw $e;
+            }
             $known = false;
         }
         return $known;
@@ -342,6 +347,9 @@ final class Settings
     {
         if (!self::ensureSchema($runtimePdo)) {
             return ['ok' => false, 'reason' => 'schema_unavailable'];
+        }
+        if (!AccountSeparation::configurationAllowed($runtimePdo, ['forapp_on' => true])) {
+            return ['ok' => false, 'reason' => AccountSeparation::REASON];
         }
         $generated = false;
         if (self::apiKey($runtimePdo) === '') {

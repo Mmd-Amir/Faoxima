@@ -310,6 +310,11 @@ final class PaymentFollowup
             sendmessage($from_id, '✅ ' . ($tpcResult['message'] ?? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_tonpay_refund_registered_default')), null, 'HTML');
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotRefreshOriginal($from_id, $tpcOrder, 0);
             break;
+        case 'blufox_action':
+            if ($pdo instanceof \PDO) {
+                \Faoxima\Payments\Gateways\Blufox\BotRuntime::handleCallback($pdo, $from_id, $message_id, $callback_query_id ?? null, (string) $datain);
+            }
+            break;
         case 'checkout_wallet':
             \Faoxima\Orders\Checkout\CheckoutRuntime::rx_ck_bot_callback($user, (string) $datain, $message_id, $callback_query_id ?? null);
             break;

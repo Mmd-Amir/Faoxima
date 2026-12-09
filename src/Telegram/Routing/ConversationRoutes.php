@@ -21,6 +21,7 @@ final class ConversationRoutes
             (bool) (preg_match('/^tm_(cancel|abandon|retry)_[A-Za-z0-9_\-]{1,64}$/', (string) $datain)) => 'tetraminator_action',
             (bool) ($datain === 'tm_check_active') => 'tetraminator_check_active',
             (bool) (preg_match('/^tm_view_[A-Za-z0-9_\-]{1,64}$/', (string) $datain)) => 'tetraminator_view',
+            (bool) (preg_match('/^bfx_(view|chk|cancel|cny|rcpt)_[A-Za-z0-9_\-]{1,64}$/', (string) $datain)) => 'blufox_action',
             (bool) (preg_match('/^apc_(chk|can|cny|view)_(\w+)$/', (string) $datain, $apcMatch)) => 'atlaspay_action',
             (bool) (preg_match('/^tpc_(chk|chg|rcp|can|cny|view|rfd)_(\w+)$/', (string) $datain, $tpcMatch)) => 'tonpay_action',
             (bool) ($user['step'] == "tpc_receipt" && $datain === '' && isset($update['message'])) => 'tonpay_receipt',

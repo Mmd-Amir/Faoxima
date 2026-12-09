@@ -8,14 +8,14 @@ use Throwable;
 
 final class ReceiptOrders
 {
-    public static function audit($runtimePdo, ?string $orderId, ?int $depositId, ?string $actor, string $action, array $data = []): void
+    public static function audit($runtimePdo, ?string $orderId, ?int $depositId, ?string $actor, string $action, array $data = [], bool $strict = false): void
     {
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
         if ($pdo === null) {
             return;
         }
         try {
-            $pdo->prepare(
+            $saved = $pdo->prepare(
                 "INSERT INTO card_sms_audit (id_order, deposit_id, actor, action, principal_toman, fee_toman, expected_rial, received_rial, credit_toman, outcome, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             )->execute([
                 $orderId,
@@ -31,7 +31,13 @@ final class ReceiptOrders
                 isset($data['reason']) ? (string) $data['reason'] : null,
                 time(),
             ]);
+            if (!$saved && $strict) {
+                throw new \RuntimeException('receipt_audit_not_persisted');
+            }
         } catch (Throwable $e) {
+            if ($strict) {
+                throw $e;
+            }
             \Faoxima\Payments\Receipts\Settings::log('SBV_AUDIT_FAILED', $e->getMessage(), ['id_order' => $orderId, 'action' => $action]);
         }
     }
@@ -101,19 +107,20 @@ final class ReceiptOrders
         return (int) $s;
     }
 
-    public static function allocate(PDO $pdo, string $orderId, int $principal, int $now): ?array
+    public static function allocate(PDO $pdo, string $orderId, int $principal, int $now, string $scope = RX_SBV_SCOPE, int $feeMin = RX_SBV_FEE_MIN, int $feeMax = RX_SBV_FEE_MAX): ?array
     {
-        $scope = RX_SBV_SCOPE;
-        $lo = ($principal + RX_SBV_FEE_MIN) * 10;
-        $hi = ($principal + RX_SBV_FEE_MAX) * 10;
+        $feeMin = max(RX_SBV_FEE_MIN, min(RX_SBV_FEE_MAX, $feeMin));
+        $feeMax = max($feeMin, min(RX_SBV_FEE_MAX, $feeMax));
+        $lo = ($principal + $feeMin) * 10;
+        $hi = ($principal + $feeMax) * 10;
         $taken = [];
-        $stmt = $pdo->prepare("SELECT payable_rial FROM card_sms_amount WHERE scope = ? AND payable_rial BETWEEN ? AND ? AND (reusable_after IS NULL OR reusable_after > ?)");
-        $stmt->execute([$scope, $lo, $hi, $now]);
+        $stmt = $pdo->prepare("SELECT payable_rial FROM card_sms_amount WHERE payable_rial BETWEEN ? AND ? AND (reusable_after IS NULL OR reusable_after > ?)");
+        $stmt->execute([$lo, $hi, $now]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rial) {
             $taken[(string) $rial] = true;
         }
         $fees = [];
-        for ($fee = RX_SBV_FEE_MIN; $fee <= RX_SBV_FEE_MAX; $fee++) {
+        for ($fee = $feeMin; $fee <= $feeMax; $fee++) {
             if (!isset($taken[(string) (($principal + $fee) * 10)])) {
                 $fees[] = $fee;
             }
@@ -154,7 +161,7 @@ final class ReceiptOrders
             ->execute([$after, (string) $csp['scope'], (int) $csp['payable_rial'], (string) $csp['id_order'], $after]);
     }
 
-    public static function prepare($runtimePdo, string $orderId, $userId, $principalRaw): array
+    public static function prepare($runtimePdo, string $orderId, $userId, $principalRaw, array $options = []): array
     {
         $principal = self::parsePrincipal($principalRaw);
         $userId = trim((string) $userId);
@@ -173,22 +180,25 @@ final class ReceiptOrders
             return ['ok' => false, 'reason' => 'busy'];
         }
         try {
-            return self::prepareLocked($runtimePdo, $pdo, $orderId, $userId, $principal);
+            return self::prepareLocked($runtimePdo, $pdo, $orderId, $userId, $principal, $options);
         } finally {
             self::userUnlock($runtimePdo, $userId);
         }
     }
 
-    public static function prepareLocked($runtimePdo, PDO $pdo, string $orderId, string $userId, int $principal): array
+    public static function prepareLocked($runtimePdo, PDO $pdo, string $orderId, string $userId, int $principal, array $options = []): array
     {
         $active = self::activePayment($runtimePdo, $userId);
         if ($active !== null) {
             return ['ok' => false, 'reason' => 'active_exists', 'active' => $active];
         }
+        $scope = isset($options['scope']) && is_string($options['scope']) && preg_match('/^[A-Za-z0-9_]{1,32}$/', $options['scope']) ? $options['scope'] : RX_SBV_SCOPE;
+        $feeMin = isset($options['fee_min']) ? (int) $options['fee_min'] : RX_SBV_FEE_MIN;
+        $feeMax = isset($options['fee_max']) ? (int) $options['fee_max'] : RX_SBV_FEE_MAX;
         $nowMs = (int) floor(microtime(true) * 1000);
         $now = intdiv($nowMs, 1000);
         try {
-            $alloc = self::allocate($pdo, $orderId, $principal, $now);
+            $alloc = self::allocate($pdo, $orderId, $principal, $now, $scope, $feeMin, $feeMax);
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_ALLOCATE_FAILED', $e->getMessage(), ['id_order' => $orderId]);
             return ['ok' => false, 'reason' => 'db_error'];
@@ -197,8 +207,8 @@ final class ReceiptOrders
             \Faoxima\Payments\Receipts\Settings::log('SBV_AMOUNT_RANGE_EXHAUSTED', 'No free identification fee for principal', ['principal' => $principal]);
             return ['ok' => false, 'reason' => 'exhausted'];
         }
-        $lifetime = \Faoxima\Payments\Receipts\Settings::lifetimeMinutes($runtimePdo) * 60;
-        $receiptDelay = \Faoxima\Payments\Receipts\Settings::receiptDelayMinutes($runtimePdo) * 60;
+        $lifetime = isset($options['lifetime_sec']) && (int) $options['lifetime_sec'] > 0 ? (int) $options['lifetime_sec'] : \Faoxima\Payments\Receipts\Settings::lifetimeMinutes($runtimePdo) * 60;
+        $receiptDelay = isset($options['receipt_delay_sec']) ? max(0, (int) $options['receipt_delay_sec']) : \Faoxima\Payments\Receipts\Settings::receiptDelayMinutes($runtimePdo) * 60;
         $fee = (int) $alloc['fee'];
         $row = [
             'id_order' => $orderId,
@@ -477,7 +487,7 @@ final class ReceiptOrders
         $expires = (int) $csp['expires_at'];
         $state = (string) $csp['state'];
         $live = in_array($state, ['open', 'matched'], true);
-        $receiptEnabled = \Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo);
+        $receiptEnabled = self::receiptEnabledFor($runtimePdo, $csp);
         $receiptOpen = $receiptEnabled && $state === 'open' && $now >= $receiptAfter && $now < $expires;
         if ($state === 'matched' || $state === 'review') {
             $verifyStatus = 'detected';
@@ -546,9 +556,25 @@ final class ReceiptOrders
         );
     }
 
+    public static function receiptEnabledFor($runtimePdo, array $csp): bool
+    {
+        return GatewayScope::isBlufox((string) ($csp['scope'] ?? RX_SBV_SCOPE))
+            ? \Faoxima\Payments\Gateways\Blufox\Settings::receiptEnabled($runtimePdo)
+            : \Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo);
+    }
+
     public static function receiptSubmissionDisabled($runtimePdo, string $orderId): bool
     {
-        return self::isVerifyOrder($runtimePdo, $orderId) && !\Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo);
+        $csp = self::get($runtimePdo, $orderId);
+        return $csp !== null && !self::receiptEnabledFor($runtimePdo, $csp);
+    }
+
+    public static function receiptDisabledMessage($runtimePdo, string $orderId): string
+    {
+        $csp = self::get($runtimePdo, $orderId);
+        return $csp !== null && GatewayScope::isBlufox((string) ($csp['scope'] ?? RX_SBV_SCOPE))
+            ? \Faoxima\Payments\Gateways\Blufox\Messages::html('gate_disabled')
+            : \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_gate_disabled');
     }
 
     public static function receiptGate($runtimePdo, string $orderId): array
@@ -559,20 +585,26 @@ final class ReceiptOrders
         }
         $now = time();
         $state = (string) $csp['state'];
+        $blufox = GatewayScope::isBlufox((string) ($csp['scope'] ?? RX_SBV_SCOPE));
+        $message = static function (string $code, array $vars = []) use ($blufox): string {
+            return $blufox
+                ? \Faoxima\Payments\Gateways\Blufox\Messages::plain('gate_' . $code, $vars)
+                : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_' . $code, $vars);
+        };
         if (in_array($state, ['approved', 'credited'], true)) {
-            return ['ok' => false, 'verify' => true, 'code' => 'already_paid', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_already_paid')];
+            return ['ok' => false, 'verify' => true, 'code' => 'already_paid', 'message' => $message('already_paid')];
         }
         if ($state === 'matched' || $state === 'review') {
-            return ['ok' => false, 'verify' => true, 'code' => 'verifying', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_verifying')];
+            return ['ok' => false, 'verify' => true, 'code' => 'verifying', 'message' => $message('verifying')];
         }
         if ($state !== 'open') {
-            return ['ok' => false, 'verify' => true, 'code' => 'closed', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_closed')];
+            return ['ok' => false, 'verify' => true, 'code' => 'closed', 'message' => $message('closed')];
         }
         if ($now >= (int) $csp['expires_at']) {
-            return ['ok' => false, 'verify' => true, 'code' => 'expired', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_expired')];
+            return ['ok' => false, 'verify' => true, 'code' => 'expired', 'message' => $message('expired')];
         }
-        if (!\Faoxima\Payments\Receipts\Settings::receiptEnabled($runtimePdo)) {
-            return ['ok' => false, 'verify' => true, 'code' => 'receipt_disabled', 'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_disabled')];
+        if (!self::receiptEnabledFor($runtimePdo, $csp)) {
+            return ['ok' => false, 'verify' => true, 'code' => 'receipt_disabled', 'message' => $message('disabled')];
         }
         if ($now < (int) $csp['receipt_after']) {
             $wait = (int) $csp['receipt_after'] - $now;
@@ -582,7 +614,7 @@ final class ReceiptOrders
                 'code' => 'too_early',
                 'available_at' => (int) $csp['receipt_after'],
                 'wait_sec' => $wait,
-                'message' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_forapp_gate_too_early', [
+                'message' => $message('too_early', [
                     'receipt_after' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock((int) $csp['receipt_after']),
                     'minutes' => (string) (int) ceil($wait / 60),
                 ]),

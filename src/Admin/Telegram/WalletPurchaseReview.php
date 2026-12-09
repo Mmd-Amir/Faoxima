@@ -85,6 +85,7 @@ final class WalletPurchaseReview
                 return true;
             }
             $result = '';
+            $strict = \Faoxima\Payments\Recovery\RecoveryStore::walletEligible($pdo, (string) $order['id_user'], $invoice);
             if (self::isOpen($order) && in_array($action, ['check', 'confirm'], true)) {
                 $panel = Db::select('marzban_panel', '*', 'name_panel', $order['Service_location'], 'select');
                 if (is_array($panel)) {
@@ -96,6 +97,8 @@ final class WalletPurchaseReview
                         ? ProviderState::panelSnapshot($provider, $order['Service_location'], $order['username'], (string) $panel['type']) : [];
                     if (!empty($snapshot['ok']) && !empty($snapshot['exists'])) {
                         $result = 'سرویس در پنل پیدا شد. مشخصات آن را با سفارش تطبیق دهید.';
+                    } elseif ($strict && empty($snapshot['ok'])) {
+                        $result = 'وضعیت سرویس در پنل قطعی نیست؛ بازگشت وجه انجام نشد و پرونده باز می‌ماند.';
                     } else {
                         $refund = Purchase::refundReviewedWalletInvoice($pdo, $invoice, $sender);
                         if ($refund === 'failed') {
@@ -112,7 +115,7 @@ final class WalletPurchaseReview
             telegram('editMessageText', [
                 'chat_id' => $chat,
                 'message_id' => $message['message_id'],
-                'text' => self::content($invoice, $order, $result, $action === 'refund'),
+                'text' => self::content($invoice, $order, $result, $action === 'refund', $strict),
                 'parse_mode' => 'HTML',
                 'reply_markup' => self::isOpen($order) ? self::keyboard($invoice, $action === 'refund') : json_encode(['inline_keyboard' => []]),
             ]);
@@ -142,7 +145,7 @@ final class WalletPurchaseReview
         return json_encode(['inline_keyboard' => [$buttons]], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
-    private static function content(string $invoice, array $order, string $result = '', bool $confirm = false): string
+    private static function content(string $invoice, array $order, string $result = '', bool $confirm = false, bool $destination = false): string
     {
         $esc = static fn ($value) => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $status = match ($order['invoice_status']) {
@@ -165,6 +168,9 @@ final class WalletPurchaseReview
             . "\n<blockquote>مبلغ " . number_format((float) $order['price']) . " تومان</blockquote>";
         if ($confirm && self::isOpen($order)) {
             $text .= "\n\nاگر در پنل بررسی کرده‌اید و مطمئنید اشتراکی برای این سفارش ساخته نشده، برگشت وجه را تأیید کنید.";
+            if ($destination) {
+                $text .= "\n<blockquote>💸 مبلغ " . number_format((float) $order['price']) . " تومان · مقصد کیف پول مشتری در ربات</blockquote>";
+            }
         }
         return $result === '' ? $text : $text . "\n\n" . $esc($result);
     }

@@ -183,6 +183,14 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'kind'  => 'form',
             ];
         }
+        if (\Faoxima\Payments\Gateways\Blufox\PaymentOrders::available(\Faoxima\Api\Runtime\Db::pdo())) {
+            $methods[] = [
+                'id'    => 'blufox',
+                'label' => \Faoxima\Payments\Gateways\Blufox\Settings::displayName(\Faoxima\Api\Runtime\Db::pdo()),
+                'icon'  => '🦊',
+                'kind'  => 'form',
+            ];
+        }
         if ($cubepayActive === 'oncubepay') {
             $methods[] = [
                 'id'    => 'cubepay',
@@ -274,6 +282,9 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             if ($mid === 'tetraminator') {
                 [$mMin, $mMax] = \Faoxima\Payments\Gateways\Tetraminator\Client::amountRange(\Faoxima\Api\Runtime\Db::pdo());
+            }
+            if ($mid === 'blufox') {
+                [$mMin, $mMax] = \Faoxima\Payments\Gateways\Blufox\Settings::amountRange(\Faoxima\Api\Runtime\Db::pdo());
             }
             $m['min'] = $mMin;
             $m['max'] = $mMax;

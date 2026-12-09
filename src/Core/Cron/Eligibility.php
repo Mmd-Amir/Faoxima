@@ -37,6 +37,7 @@ final class Eligibility
         'statusday' => [['unit' => 'day', 'value' => 1], 'همیشه فعال؛ روزی یک‌بار در ساعت اجرای تنظیم‌شده'],
         'pin_expire' => [['unit' => 'minute', 'value' => 5], 'همیشه فعال؛ هر 5 دقیقه'],
         'notification_expire' => [['unit' => 'minute', 'value' => 5], 'همیشه فعال؛ هر 5 دقیقه'],
+        'fulfillment_recovery' => [['unit' => 'minute', 'value' => 1], 'همیشه فعال؛ هر 1 دقیقه'],
     ];
 
     public static function isManaged(string $jobKey): bool

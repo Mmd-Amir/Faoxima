@@ -7,30 +7,54 @@ use Throwable;
 
 final class Recovery
 {
-    public static function finalize($runtimePdo, string $orderId, string $state, string $resolution, ?string $actor, ?string $note): void
+    public static function finalize($runtimePdo, string $orderId, string $state, string $resolution, ?string $actor, ?string $note, ?array $audit = null): ?bool
     {
+        $changed = false;
         try {
-            \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($orderId, $state, $resolution, $actor, $note) {
+            $changed = \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($orderId, $state, $resolution, $actor, $note, $audit): bool {
                 $now = time();
                 $stmt = $pdo->prepare("SELECT * FROM card_sms_payment WHERE id_order = ? LIMIT 1 FOR UPDATE");
                 $stmt->execute([$orderId]);
                 $csp = $stmt->fetch(PDO::FETCH_ASSOC);
                 if ($csp === false) {
-                    return;
+                    if ($audit !== null) {
+                        throw new \RuntimeException('receipt_missing');
+                    }
+                    return false;
                 }
                 if (in_array((string) $csp['state'], ['approved', 'credited'], true)) {
-                    return;
+                    return false;
                 }
-                $pdo->prepare("UPDATE card_sms_payment SET state = ?, resolution = ?, resolved_by = ?, resolved_at = ?, resolution_note = ?, updated_at = ? WHERE id = ?")
+                $saved = $pdo->prepare("UPDATE card_sms_payment SET state = ?, resolution = ?, resolved_by = ?, resolved_at = ?, resolution_note = ?, updated_at = ? WHERE id = ?")
                     ->execute([$state, $resolution, $actor, $now, $note, $now, (int) $csp['id']]);
+                if (!$saved && $audit !== null) {
+                    throw new \RuntimeException('receipt_not_persisted');
+                }
                 if ($csp['deposit_id'] !== null) {
-                    $pdo->prepare("UPDATE card_sms_deposit SET state = 'applied', id_order = ?, updated_at = ? WHERE id = ? AND state IN ('matched', 'linked')")
-                        ->execute([$orderId, $now, (int) $csp['deposit_id']]);
+                    $deposit = $pdo->prepare("UPDATE card_sms_deposit SET state = 'applied', id_order = ?, updated_at = ? WHERE id = ? AND state IN ('matched', 'linked')");
+                    $saved = $deposit->execute([$orderId, $now, (int) $csp['deposit_id']]);
+                    if ($audit !== null && (!$saved || $deposit->rowCount() !== 1)) {
+                        $recorded = $pdo->prepare("SELECT 1 FROM card_sms_deposit WHERE id = ? AND id_order = ? AND state = 'applied'");
+                        $recorded->execute([(int) $csp['deposit_id'], $orderId]);
+                        if ($recorded->fetchColumn() === false) {
+                            throw new \RuntimeException('receipt_deposit_not_persisted');
+                        }
+                    }
                 }
                 \Faoxima\Payments\Receipts\ReceiptOrders::releaseAmount($pdo, $csp, false);
+                if ($audit !== null) {
+                    \Faoxima\Payments\Receipts\ReceiptOrders::audit($pdo, $orderId, $csp['deposit_id'] !== null ? (int) $csp['deposit_id'] : null,
+                        $actor, $audit['action'], $audit['data'], true);
+                }
+                return true;
             });
         } catch (Throwable $e) {
+            if ($audit !== null) {
+                throw $e;
+            }
             \Faoxima\Payments\Receipts\Settings::log('SBV_FINALIZE_FAILED', $e->getMessage(), ['id_order' => $orderId]);
+            \Faoxima\Payments\Recovery\RecoveryFlow::retryCompletedFollowup($runtimePdo, $orderId);
+            $changed = null;
         }
         if (method_exists(\Faoxima\Core\Cache\RedisCache::class, 'rx_redis_del')) {
             $pr = \Faoxima\Payments\Receipts\ReceiptOrders::paymentReport($runtimePdo, $orderId);
@@ -38,6 +62,7 @@ final class Recovery
                 \Faoxima\Core\Cache\RedisCache::rx_redis_del(\Faoxima\Core\Cache\RedisCache::rx_payment_status_cache_key($orderId, $pr['id_user']));
             }
         }
+        return $changed;
     }
 
     public static function runClaimed($runtimePdo, string $orderId, string $token, string $image, string $releaseTo): array
@@ -129,8 +154,9 @@ final class Recovery
         if ($retryable) {
             return;
         }
+        $held = null;
         try {
-            \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($orderId, $result, $settle) {
+            \Faoxima\Payments\Receipts\DepositMatching::tx($runtimePdo, function (PDO $pdo) use ($orderId, $result, $settle, &$held) {
                 $s = $pdo->prepare("SELECT * FROM card_sms_payment WHERE id_order = ? LIMIT 1 FOR UPDATE");
                 $s->execute([$orderId]);
                 $csp = $s->fetch(PDO::FETCH_ASSOC);
@@ -144,7 +170,12 @@ final class Recovery
                     $pdo->prepare("UPDATE card_sms_deposit SET state = 'linked', note = 'auto_apply_failed', updated_at = ? WHERE id = ? AND state = 'matched'")
                         ->execute([$now, (int) $csp['deposit_id']]);
                 }
+                $held = $csp;
             });
+            if (is_array($held) && $held['deposit_id'] !== null && GatewayScope::isBlufox((string) ($held['scope'] ?? RX_SBV_SCOPE))) {
+                \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_report_unmatched_deposit((int) $held['deposit_id']);
+                return;
+            }
             \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_report("⚠️ <b>واریز شناسایی شد اما تکمیل خودکار سفارش ناموفق بود</b>\n\n<blockquote>کد پیگیری: <code>" . htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8') . "</code></blockquote>\nواریز به این پرداخت متصل ماند و برای تصمیم ادمین نگه داشته شد. از دکمه «🔎 بررسی تطبیق» روی رسید یا بخش «🔐 تأیید رسید با بررسی» اقدام کنید.");
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_HOLD_FAILED', $e->getMessage(), ['id_order' => $orderId]);
@@ -262,7 +293,7 @@ final class Recovery
         return $out;
     }
 
-    public static function processDeposit($runtimePdo, int $depositId, string $image): array
+    public static function processDeposit($runtimePdo, int $depositId, string $image, ?string $expectedOrderId = null): array
     {
         $out = ['status' => 'skipped', 'deposit_id' => $depositId, 'deposit_state' => null, 'order_id' => null];
         if ($depositId <= 0) {
@@ -275,6 +306,9 @@ final class Recovery
             return $out;
         }
         $state = (string) ($deposit['state'] ?? '');
+        if ($expectedOrderId !== null && ($state !== 'matched' || (string) ($deposit['id_order'] ?? '') !== $expectedOrderId)) {
+            return $out;
+        }
         if ($state === 'pending') {
             $match = \Faoxima\Payments\Receipts\DepositMatching::matchDeposit($runtimePdo, $depositId);
             $out['match'] = $match;
@@ -530,7 +564,7 @@ final class Recovery
                 $r = \Faoxima\Payments\Receipts\DepositMatching::matchDeposit($runtimePdo, (int) $depositId);
                 if ($r === 'matched') {
                     $out['matched']++;
-                } elseif ($r !== 'skip' && $r !== 'error') {
+                } elseif ($r !== 'skip' && $r !== 'error' && GatewayScope::gatewayOf(GatewayScope::depositScope($runtimePdo, (int) $depositId)) === GatewayScope::FORAPP) {
                     $out['unmatched']++;
                 }
             }
@@ -545,7 +579,7 @@ final class Recovery
             }
             $out['swept'] = self::sweep($runtimePdo);
             if ($out['unmatched'] > 0) {
-                $total = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE state IN ('unmatched', 'ambiguous', 'late')")->fetchColumn();
+                $total = (int) $pdo->query("SELECT COUNT(*) FROM card_sms_deposit WHERE state IN ('unmatched', 'ambiguous', 'late') AND " . GatewayScope::depositSql($runtimePdo, GatewayScope::FORAPP, ''))->fetchColumn();
                 \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_report("⚠️ <b>واریز تطبیق‌نیافته</b>\n\n" . (int) $out['unmatched'] . " واریز جدید با هیچ پرداخت فعالی تطبیق داده نشد و برای بررسی ادمین نگه داشته شد.\n📥 تعداد کل در صف بررسی: " . $total . "\n\nمسیر: مالی و گزارشات ← کارت به کارت ← 🔐 تأیید رسید با بررسی ← واریزهای تطبیق‌نیافته");
             }
         } catch (Throwable $e) {

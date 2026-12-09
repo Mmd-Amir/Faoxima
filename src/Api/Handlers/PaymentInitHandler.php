@@ -131,7 +131,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 CardInvoiceState::releaseExpired($pdo, (string) $this->user['id'], $keepInvoiceKey);
                 $this->guardActiveCardInvoice();
             } else {
-                if ($method !== 'rialit' && $method !== 'tetraminator') {
+                if ($method !== 'rialit' && $method !== 'tetraminator' && $method !== 'blufox') {
                     $this->purgeStaleGatewayOrders((int)$this->user['id'], $method);
 
                     $botMethod = PendingInvoices::rx_gateway_payment_method_map()[$method] ?? null;
@@ -256,6 +256,10 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
 
                 case 'tetraminator':
                     $this->handleTetraminator($amount);
+                    return;
+
+                case 'blufox':
+                    $this->handleBlufox($amount);
                     return;
 
                 case 'cubepay':
@@ -533,6 +537,9 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
         if ($method === 'tetraminator') {
             [$min, $max] = \Faoxima\Payments\Gateways\Tetraminator\Client::amountRange(\Faoxima\Api\Runtime\Db::pdo());
+        }
+        if ($method === 'blufox') {
+            [$min, $max] = \Faoxima\Payments\Gateways\Blufox\Settings::amountRange(\Faoxima\Api\Runtime\Db::pdo());
         }
         return [$min, $max];
     }
@@ -1023,6 +1030,66 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         ]);
     }
 
+
+    private function handleBlufox(int $amount): void
+    {
+        $pdo = \Faoxima\Api\Runtime\Db::pdo();
+        $userId = (string) $this->user['id'];
+        $invoiceKey = (string) ($this->user['Processing_value_tow'] ?? '') . '|' . (string) ($this->user['Processing_value_one'] ?? '');
+        $message = '🦊 دقیقاً مبلغ نمایش‌داده‌شده را با کارت‌به‌کارت واریز کنید؛ پرداخت پس از ثبت در حساب به‌صورت خودکار تأیید می‌شود.';
+        $existing = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::findOpenForUser($pdo, $userId, $invoiceKey, $amount);
+        if ($existing !== null) {
+            \Faoxima\Api\Runtime\Response::ok([
+                'kind' => 'blufox',
+                'order_id' => (string) $existing['id_order'],
+                'view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $existing),
+                'message' => $message,
+            ]);
+        }
+        $res = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::create($pdo, $userId, $amount, $invoiceKey, [
+            'source' => 'miniapp',
+            'checkout_id' => (string) ($this->checkoutId ?? ''),
+            'charge_bonus' => $this->chargeBonus,
+            'discount_code' => $this->chargeDiscountCode,
+            'discount_amount' => $this->chargeDiscountAmount,
+            'price_before_discount' => $this->chargePriceBeforeDiscount,
+        ]);
+        if (empty($res['ok'])) {
+            $reason = (string) ($res['reason'] ?? 'error');
+            if ($reason === 'active_exists' && is_array($res['active'] ?? null)) {
+                $activeReport = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::report($pdo, (string) $res['active']['id_order']);
+                if ($activeReport !== null && (string) $activeReport['id_user'] === $userId) {
+                    \Faoxima\Api\Runtime\Response::ok([
+                        'kind' => 'blufox',
+                        'order_id' => (string) $activeReport['id_order'],
+                        'view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $activeReport),
+                        'message' => '⏳ شما یک فاکتور بلو فاکس فعال دارید؛ همان فاکتور نمایش داده شد.',
+                    ]);
+                }
+                $this->failVerifyPending($res['active']);
+            }
+            if ($reason === 'amount_out_of_range') {
+                \Faoxima\Api\Runtime\Response::fail(422, \Faoxima\Payments\Gateways\Blufox\Messages::strip(\Faoxima\Payments\Gateways\Blufox\BotRuntime::createReason($reason, $res)));
+            }
+            if ($reason === 'exhausted') {
+                \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Payments\Gateways\Blufox\Messages::strip(\Faoxima\Payments\Gateways\Blufox\BotRuntime::createReason($reason, $res)), ['code' => 'verify_amount_exhausted']);
+            }
+            if ($reason === 'disabled' || $reason === 'paused' || $reason === 'busy') {
+                \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Payments\Gateways\Blufox\Messages::strip(\Faoxima\Payments\Gateways\Blufox\BotRuntime::createReason($reason, $res)));
+            }
+            \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Payments\Gateways\Blufox\Messages::strip(\Faoxima\Payments\Gateways\Blufox\BotRuntime::createReason($reason, $res)));
+        }
+        $report = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::report($pdo, (string) $res['order_id']);
+        if ($report === null) {
+            \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_record_failed', '❌ ثبت درخواست پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
+        }
+        \Faoxima\Api\Runtime\Response::ok([
+            'kind' => 'blufox',
+            'order_id' => (string) $res['order_id'],
+            'view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $report),
+            'message' => $message,
+        ]);
+    }
 
     private function handleTetraminator(int $amount): void
     {

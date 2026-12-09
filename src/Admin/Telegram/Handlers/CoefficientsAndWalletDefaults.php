@@ -211,6 +211,11 @@ final class CoefficientsAndWalletDefaults
                     $valuenew = "onatlaspay";
                 }
                 \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $valuenew, "NamePay", "statusatlaspay");
+            } elseif ($type == "blufox") {
+                $valuenew = $value == "onblufox" ? "offblufox" : "onblufox";
+                if (!\Faoxima\Payments\Gateways\Blufox\Settings::setEnabled(null, $valuenew === "onblufox") && $valuenew === "onblufox") {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, null, 'HTML');
+                }
             }
             $Bot_Status = \Faoxima\Admin\Keyboard\AdminBuildersHelpers::buildPaymentGatewayKeyboard($textbotlang);
             Editmessagetext($from_id, $message_id, "📌 از لیست زیر میتوانید درگاه ها را مدیریت کنید.

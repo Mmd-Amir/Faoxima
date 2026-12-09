@@ -243,7 +243,7 @@ final class TextbotRequest
         }
 
         $categories = \Faoxima\Admin\Web\Pages\TextbotRequestHelpers::faoxima_text_categories();
-        $tabOrder = ['sys', 'srv', 'help', 'fin', 'custom_pricing', 'ref', 'err_general', 'err_purchase', 'tickets', 'wallet_ext', 'tonpay', 'msg_checkout', 'msg_pay_card', 'msg_pay_crypto', 'msg_pay_forapp', 'msg_pay_gateways', 'msg_pay_refund', 'msg_service_buy', 'msg_service_renew', 'msg_service_manage', 'ref_ext', 'misc', 'cron', 'jsontext_users', 'jsontext_admin', 'other'];
+        $tabOrder = ['sys', 'srv', 'help', 'fin', 'custom_pricing', 'ref', 'err_general', 'err_purchase', 'tickets', 'wallet_ext', 'tonpay', 'msg_checkout', 'msg_pay_card', 'msg_pay_crypto', 'msg_pay_forapp', 'msg_pay_blufox', 'msg_pay_gateways', 'msg_pay_refund', 'msg_service_buy', 'msg_service_renew', 'msg_service_manage', 'ref_ext', 'misc', 'cron', 'jsontext_users', 'jsontext_admin', 'other'];
         $orderedGrouped = [];
         foreach ($tabOrder as $g) {
             if (isset($grouped[$g])) { $orderedGrouped[$g] = $grouped[$g]; unset($grouped[$g]); }

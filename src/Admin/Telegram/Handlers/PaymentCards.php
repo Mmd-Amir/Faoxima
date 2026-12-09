@@ -64,6 +64,12 @@ final class PaymentCards
                     return;
                 }
 
+                if (!\Faoxima\Payments\Receipts\AccountSeparation::cardAllowed($pdo, $card_num)) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, $CartManage, 'HTML');
+                    \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                    break;
+                }
+
                 $stmt = $pdo->prepare("INSERT INTO card_number (cardnumber, namecard, is_active, is_visible, created_at) VALUES (?, ?, 1, 1, ?)");
                 $stmt->execute([$card_num, $card_name, time()]);
 
@@ -110,6 +116,10 @@ final class PaymentCards
 
             if ($card) {
                 $new_status = ($card['is_active'] == 1) ? 0 : 1;
+                if ($new_status === 1 && !\Faoxima\Payments\Receipts\AccountSeparation::cardAllowed($pdo, (string) $card['cardnumber'])) {
+                    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => '❌ این کارت متعلق به حساب دریافت بلو فاکس است و با تأیید خودکار هر دو درگاه قابل فعال‌سازی نیست.', 'show_alert' => true]);
+                    break;
+                }
                 $stmt = $pdo->prepare("UPDATE card_number SET is_active = ? WHERE id = ?");
                 $stmt->execute([$new_status, $card_id]);
 
@@ -182,6 +192,14 @@ final class PaymentCards
             $user_ids = array_filter(array_map('trim', explode(',', $text)));
             $added = 0;
             $failed = 0;
+
+            $stmt = $pdo->prepare("SELECT cardnumber FROM card_number WHERE id = ?");
+            $stmt->execute([$card_id]);
+            if (!\Faoxima\Payments\Receipts\AccountSeparation::cardAllowed($pdo, (string) $stmt->fetchColumn())) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, $CartManage, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                break;
+            }
 
             foreach ($user_ids as $uid) {
                 if (!ctype_digit($uid)) {

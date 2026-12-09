@@ -3947,6 +3947,17 @@ try {
     }
 
     try {
+        if (is_callable([\Faoxima\Payments\Recovery\RecoveryStore::class, 'ddl'])) {
+            $connect->query(\Faoxima\Payments\Recovery\RecoveryStore::ddl());
+            rxSafeAddColumn($connect, "Payment_report", "fulfillment_recovery", "TINYINT NULL");
+            $connect->query(\Faoxima\Payments\Recovery\RecoveryStore::cutoffSql(\Faoxima\Payments\Recovery\RecoveryStore::PAYMENT_CUTOFF_KEY, 'Payment_report'));
+            $connect->query(\Faoxima\Payments\Recovery\RecoveryStore::cutoffSql(\Faoxima\Payments\Recovery\RecoveryStore::WALLET_CUTOFF_KEY, 'service_other'));
+        }
+    } catch (Throwable $e) {
+        error_log('[table.php] fulfillment_recovery create: ' . $e->getMessage());
+    }
+
+    try {
         if (is_callable([\Faoxima\Payments\Receipts\Settings::class, 'ddl'])) {
             foreach (\Faoxima\Payments\Receipts\Settings::ddl() as $sbvTable => $sbvDdl) {
                 if (!$connect->query($sbvDdl)) {
@@ -3954,6 +3965,7 @@ try {
                 }
             }
             rxSafeAddColumn($connect, "card_sms_payment", "created_at_ms", "BIGINT UNSIGNED NULL");
+            rxSafeAddColumn($connect, "card_sms_deposit", "scope", "VARCHAR(32) NOT NULL DEFAULT 'global'");
         }
     } catch (Throwable $e) {
         error_log('[table.php] card_sms tables create: ' . $e->getMessage());

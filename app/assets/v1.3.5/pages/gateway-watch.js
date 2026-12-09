@@ -355,6 +355,20 @@ export function startGatewayWatch(view, opts) {
             }
 
             if (status === 'paid') {
+                const fulfillmentState = String(obj.fulfillment_state || '');
+                if (fulfillmentState === 'pending' || fulfillmentState === 'manual_review') {
+                    serviceBuilding = true;
+                    setSubtitle(obj.fulfillment_message || 'پرداخت تأیید شد؛ تکمیل سفارش در حال پیگیری است.');
+                    return;
+                }
+                if (fulfillmentState === 'refunded') {
+                    cleanup();
+                    hapticNotify('error');
+                    if (typeof onFail === 'function') {
+                        onFail(Object.assign({}, obj, { reason: obj.fulfillment_message || obj.reason, order_id: obj.order_id || orderId }));
+                    }
+                    return;
+                }
                 if (isRialit && meta && !meta.fulfillment_done) {
                     serviceBuilding = true;
                     setSubtitle(finalizingMsg);
@@ -402,8 +416,18 @@ export function startGatewayWatch(view, opts) {
             const status = String(obj.payment_status || '');
             updateAtlaspayReceipt(obj);
 
-            const isReady = (!isRialit || !linkMeta(obj) || !!linkMeta(obj).fulfillment_done)
+            const fulfillmentState = String(obj.fulfillment_state || '');
+            const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
+            const isReady = !fulfillmentOpen
+                && (!isRialit || !linkMeta(obj) || !!linkMeta(obj).fulfillment_done)
                 && ((mode === 'recharge' || mode === 'pending_action') ? true : !!obj.is_service_ready);
+            if (status === 'paid' && fulfillmentOpen) {
+                finalCheckInFlight = false;
+                if ($check) $check.disabled = false;
+                if ($label) $label.textContent = oldLabel || 'بررسی نهایی';
+                toast(obj.fulfillment_message || 'پرداخت تأیید شد؛ تکمیل سفارش در حال پیگیری است.', 'warn', 6000);
+                return;
+            }
             if (status === 'paid' && isReady) {
                 cleanup();
                 hapticNotify('success');

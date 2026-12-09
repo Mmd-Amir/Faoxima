@@ -119,6 +119,10 @@ final class RechargePayment
                 if (\Faoxima\Telegram\Handlers\Gateways\Tetraminator::handle(__chargeBonus: $__chargeBonus ?? null, connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, from_id: $from_id ?? null, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, pdo: $pdo ?? null, randomString: $randomString, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null) !== true) {
                     return;
                 }
+            } elseif ($datain == "blufox") {
+                if (\Faoxima\Telegram\Handlers\Gateways\Blufox::handle(__chargeBonus: $__chargeBonus ?? 0, from_id: $from_id ?? null, keyboard: $keyboard ?? null, message_id: $message_id, pdo: $pdo ?? null, randomString: $randomString, textbotlang: $textbotlang ?? null, user: $user ?? null) !== true) {
+                    return;
+                }
             } elseif ($datain == "blupal") {
                 if (\Faoxima\Telegram\Handlers\Gateways\Blupal::handle(connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, errorreport: $errorreport ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, randomString: $randomString, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null, username: $username ?? null) !== true) {
                     return;

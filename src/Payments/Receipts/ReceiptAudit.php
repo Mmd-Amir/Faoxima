@@ -4,10 +4,13 @@ namespace Faoxima\Payments\Receipts;
 
 use PDO;
 use Throwable;
+use Faoxima\Cashback\Eligibility;
+use Faoxima\Payments\Gateways\Blufox\Settings as BlufoxSettings;
+use Faoxima\Payments\Settlement\Cashback;
 
 final class ReceiptAudit
 {
-    public static function cashback($runtimePdo, array $report): int
+    public static function cashback($runtimePdo, array $report, bool $retryOnFailure = false): int
     {
         if (!method_exists(\Faoxima\Payments\Settlement\SettlementRuntime::class, 'rx_cashback_credit_once') || !\Faoxima\Core\Database\Db::runtimeReady()) {
             return 0;
@@ -15,15 +18,32 @@ final class ReceiptAudit
         try {
             $user = \Faoxima\Core\Database\Db::select('user', '*', 'id', $report['id_user'], 'select', ['cache' => false]);
             if (!is_array($user)) {
+                if ($retryOnFailure) {
+                    throw new \RuntimeException('cashback_user_unavailable');
+                }
                 return 0;
             }
-            $row = \Faoxima\Core\Database\Db::select('PaySetting', 'ValuePay', 'NamePay', 'chashbackcart', 'select');
-            $pct = is_array($row) ? (string) ($row['ValuePay'] ?? '0') : '0';
+            $isBlufox = ($report['Payment_Method'] ?? '') === BlufoxSettings::METHOD;
+            if ($isBlufox) {
+                $config = BlufoxSettings::cashback($runtimePdo, true);
+                $pct = (string) $config['percent'];
+            } elseif ($retryOnFailure) {
+                $pct = Cashback::recoverySetting($runtimePdo, 'chashbackcart') ?? '0';
+            } else {
+                $row = \Faoxima\Core\Database\Db::select('PaySetting', 'ValuePay', 'NamePay', 'chashbackcart', 'select');
+                $pct = is_array($row) ? (string) ($row['ValuePay'] ?? '0') : '0';
+            }
             if ($pct === '0' || $pct === '' || !is_numeric($pct)) {
                 return 0;
             }
-            $eligible = !method_exists(\Faoxima\Admin\Telegram\AgentCashbackKeyboards::class, 'rx_cashbackEligibleForKey')
-                || \Faoxima\Cashback\Eligibility::cashbackEligibleForKey($runtimePdo, 'chashbackcart', $user['register'] ?? null, $report['id_invoice'] ?? null, $user['id'] ?? null, $report['id_order'] ?? null);
+            if ($isBlufox) {
+                $eligible = Eligibility::cashbackTargetEligible($runtimePdo, $config['target'], $user['register'] ?? null, $user['id'], $report['id_order'])
+                    && Eligibility::cashbackScopeEligible(implode(',', $config['scopes']), $report['id_invoice'] ?? null);
+            } else {
+                $eligible = !method_exists(\Faoxima\Admin\Telegram\AgentCashbackKeyboards::class, 'rx_cashbackEligibleForKey')
+                    || ($retryOnFailure ? Cashback::recoveryEligible($runtimePdo, $report, $user, 'chashbackcart')
+                        : Eligibility::cashbackEligibleForKey($runtimePdo, 'chashbackcart', $user['register'] ?? null, $report['id_invoice'] ?? null, $user['id'] ?? null, $report['id_order'] ?? null));
+            }
             if (!$eligible) {
                 return 0;
             }
@@ -31,7 +51,13 @@ final class ReceiptAudit
             if ($amount <= 0) {
                 return 0;
             }
-            if (\Faoxima\Cashback\Credits::creditOnce($runtimePdo, $report['id_order'], $user['id'], $amount, 'chashbackcart', 'هدیه بازگشت وجه کارت به کارت (تأیید با بررسی)') !== 'credited') {
+            // Retain the original ledger key so retries cannot credit an order paid before Blu Fox had its own settings.
+            $description = $isBlufox ? 'هدیه بازگشت وجه بلو فاکس' : 'هدیه بازگشت وجه کارت به کارت (تأیید با بررسی)';
+            $credit = \Faoxima\Cashback\Credits::creditOnce($runtimePdo, $report['id_order'], $user['id'], $amount, 'chashbackcart', $description);
+            if ($credit === 'failed') {
+                throw new \RuntimeException('cashback_credit_failed');
+            }
+            if ($credit !== 'credited') {
                 return 0;
             }
             if (function_exists('sendmessage')) {
@@ -39,7 +65,11 @@ final class ReceiptAudit
             }
             return $amount;
         } catch (Throwable $e) {
+            if ($retryOnFailure) {
+                throw $e;
+            }
             \Faoxima\Payments\Receipts\Settings::log('SBV_CASHBACK_FAILED', $e->getMessage(), ['id_order' => $report['id_order'] ?? null]);
+            \Faoxima\Payments\Recovery\RecoveryFlow::retryCompletedFollowup($runtimePdo, (string) ($report['id_order'] ?? ''), 'chashbackcart');
             return 0;
         }
     }

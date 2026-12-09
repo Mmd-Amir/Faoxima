@@ -274,7 +274,7 @@ function renderCryptoOfflineForm(view, limits, randomWallet) {
             return;
         }
         try {
-            const mod = await import( './crypto-offline.js?v=5');
+            const mod = await import( './crypto-offline.js?v=6');
             if (mod && typeof mod.renderCryptoOffline === 'function') {
                 mod.renderCryptoOffline(view, {
                     amount,
@@ -293,7 +293,7 @@ function renderMethodCard(m) {
     return `
         <button type="button" class="pay-card" data-method="${escapeHtml(m.id)}">
             ${methodVisualHtml(m, 'ico-accent')}
-            <span class="pay-method-copy"><span class="pay-label">${escapeHtml(stripEmoji(m.label))}</span><small>${m.id === 'tonpay' ? 'واریز به کارت با بررسی خودکار' : String(m.id).startsWith('carttocart') ? 'واریز به کارت و ارسال رسید' : m.kind === 'crypto_offline' || m.id === 'digitaltron' ? 'واریز ارز دیجیتال' : 'ادامه از طریق این روش پرداخت'}</small></span>
+            <span class="pay-method-copy"><span class="pay-label">${escapeHtml(stripEmoji(m.label))}</span><small>${m.id === 'tonpay' || m.id === 'blufox' ? 'واریز به کارت با بررسی خودکار' : String(m.id).startsWith('carttocart') ? 'واریز به کارت و ارسال رسید' : m.kind === 'crypto_offline' || m.id === 'digitaltron' ? 'واریز ارز دیجیتال' : 'ادامه از طریق این روش پرداخت'}</small></span>
             ${icon('chevronLeft', 'class="ico pay-arrow"')}
         </button>`;
 }
@@ -477,6 +477,12 @@ function handleInitResult(view, methodId, obj) {
     if (obj.kind === 'atlaspay_custom') {
         if ($form) $form.innerHTML = '';
         startAtlaspayCustomForRecharge(view, obj);
+        return;
+    }
+
+    if (obj.kind === 'blufox') {
+        if ($form) $form.innerHTML = '';
+        startBlufoxForRecharge(view, obj);
         return;
     }
 
@@ -965,10 +971,23 @@ async function startAtlaspayCustomForRecharge(view, obj) {
     }
 }
 
+async function startBlufoxForRecharge(view, obj) {
+    try {
+        const mod = await import('./blufox-pay.js?v=0.0.4');
+        mod.startBlufoxPay(view, String(obj.order_id || ''), {
+            mode: 'recharge',
+            initialView: obj.view || null,
+        });
+    } catch (err) {
+        console.warn('[recharge] blufox-pay load failed', err);
+        toast('بارگذاری صفحه پرداخت ناموفق بود. صفحه را رفرش کنید.', 'error', 4000);
+    }
+}
+
 async function startGatewayWatchForRecharge(view, methodId, obj) {
     if (obj.url) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=4');
+        const mod = await import( './gateway-watch.js?v=5');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {

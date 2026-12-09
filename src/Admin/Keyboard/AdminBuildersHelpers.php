@@ -35,6 +35,12 @@ final class AdminBuildersHelpers
     $abangateway_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusabangateway', 'offabangateway');
     $abangatewaystatus = $abangateway_status_raw === 'onabangateway' ? $statusOn : $statusOff;
     $atlaspaystatus = $atlaspay_status_raw === 'onatlaspay' ? $statusOn : $statusOff;
+    $blufox_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusblufox', 'offblufox');
+    $blufoxstatus = $blufox_status_raw === 'onblufox' ? $statusOn : $statusOff;
+    $blufoxHost = rtrim(preg_replace('#^https?://#', '', (string) ($GLOBALS['domainhosts'] ?? '')), '/');
+    $blufoxAction = $blufoxHost !== ''
+        ? ['text' => '⚙️ تنظیمات', 'web_app' => ['url' => 'https://' . $blufoxHost . '/app/blufox/index.php']]
+        : ['text' => '⚙️ تنظیمات', 'callback_data' => 'none'];
     $zarinpalstatus = $zarinpal === 'onzarinpal' ? $statusOn : $statusOff;
     $affilnecurrencystatus = $affilnecurrency === 'ondigi' ? $statusOn : $statusOff;
     $paymentstar = (string)$paymentsstartelegram === '1' ? $statusOn : $statusOff;
@@ -105,6 +111,11 @@ final class AdminBuildersHelpers
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'atlaspaysetting'],
             ['text' => $atlaspaystatus, 'callback_data' => "editpayment-atlaspay-$atlaspay_status_raw"],
             ['text' => '🌐 اطلس‌پی', 'callback_data' => 'atlaspay'],
+        ],
+        [
+            $blufoxAction,
+            ['text' => $blufoxstatus, 'callback_data' => "editpayment-blufox-$blufox_status_raw"],
+            ['text' => '🦊 بلو فاکس', 'callback_data' => 'bfxa_home'],
         ],
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'zarinpalsetting'],

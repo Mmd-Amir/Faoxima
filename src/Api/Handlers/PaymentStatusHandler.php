@@ -204,9 +204,15 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             ];
         }
 
+        $recoveryView = (string) ($report['id_user'] ?? '') === (string) $this->user['id']
+            ? \Faoxima\Payments\Recovery\RecoveryFlow::publicState(\Faoxima\Api\Runtime\Db::pdo(), $report)
+            : null;
+
         $payload = [
             'order_id'         => $orderId,
             'payment_status'   => $paymentStatus,
+            'fulfillment_state'   => $recoveryView['state'] ?? null,
+            'fulfillment_message' => ($recoveryView['message'] ?? '') !== '' ? $recoveryView['message'] : null,
             'invoice_status'   => $invoiceStatus !== '' ? $invoiceStatus : null,
             'is_service_ready' => $isServiceReady,
             'service'          => $service,

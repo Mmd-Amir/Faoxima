@@ -27,7 +27,10 @@ final class Recovery
             return ['status' => 'finalized', 'report' => $payment];
         }
         $record = \Faoxima\Payments\Fulfillment\Store::lockRecord($pdo, $orderId);
-        if ($record === null && $paidUndelivered && defined('RX_CRON_INIT_LOADED')) {
+        if ($record === null && $paidUndelivered && defined('RX_CRON_INIT_LOADED')
+            && !((int) ($payment['fulfillment_recovery'] ?? 0) === 1
+                && in_array((string) ($payment['Payment_Method'] ?? ''), \Faoxima\Payments\Recovery\RecoveryStore::CALLBACK_METHODS, true)
+                && \Faoxima\Payments\Recovery\RecoveryStore::eligible($pdo, $payment))) {
             if (!\Faoxima\Payments\Fulfillment\PaymentPolicy::cronPaymentRecent($payment, $now)) {
                 return ['status' => 'not_eligible', 'reason' => 'cron_window_elapsed'];
             }

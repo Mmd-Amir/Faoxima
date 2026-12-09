@@ -189,10 +189,14 @@ final class Claims
         if (!\Faoxima\Payments\Fulfillment\Schema::ensureSchema($runtimePdo)) {
             return $deny(self::result('retryable', 'fulfillment_schema_unavailable'));
         }
+        \Faoxima\Payments\Recovery\RecoveryStore::ensure($runtimePdo);
         try {
             $out = \Faoxima\Payments\Fulfillment\Store::tx($runtimePdo, function (PDO $pdo) use ($orderId, $token, $deny) {
                 $now = time();
                 $payment = \Faoxima\Payments\Fulfillment\Store::lockPayment($pdo, $orderId);
+                $track = static function () use ($pdo, &$payment): void {
+                    \Faoxima\Payments\Recovery\RecoveryStore::track($pdo, $payment);
+                };
                 if ($payment === null) {
                     return $deny(self::result('failed', 'payment_not_found'));
                 }
@@ -223,6 +227,7 @@ final class Claims
                     }
                     $stmt = $pdo->prepare("UPDATE payment_fulfillment SET lease_expires_at = ?, updated_at = ? WHERE id_order = ?");
                     $stmt->execute([$now + RX_PF_LEASE_SECONDS, $now, $orderId]);
+                    $track();
                     return ['proceed' => true, 'phase' => $state === 'claimed' ? 'fresh' : 'reconcile', 'token' => $token, 'record' => $record];
                 }
                 if ($leaseActive && in_array($state, ['claimed', 'applying', 'reconciling'], true)) {
@@ -238,9 +243,11 @@ final class Claims
                     self::writeClaim($pdo, $record, $orderId, $payment, 'reconciling', $newToken, $now, false);
                     $record['state'] = 'reconciling';
                     $record['processing_token'] = $newToken;
+                    $track();
                     return ['proceed' => true, 'phase' => 'reconcile', 'token' => $newToken, 'record' => $record];
                 }
                 self::writeClaim($pdo, $record, $orderId, $payment, 'claimed', $newToken, $now, true);
+                $track();
                 return ['proceed' => true, 'phase' => 'fresh', 'token' => $newToken, 'record' => ['state' => 'claimed', 'processing_token' => $newToken]];
             });
         } catch (Throwable $e) {

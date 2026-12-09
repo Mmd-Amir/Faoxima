@@ -17,6 +17,7 @@ export function iconForMethod(m) {
     if (id === 'variza')               return 'tronado';
     if (id === 'abangateway')          return 'tronado';
     if (id === 'atlaspay')             return 'tronado';
+    if (id === 'blufox')               return 'creditCard';
     if (id.startsWith('iranpay'))      return 'flower';
     if (id === 'zarinpal')             return 'coin';
     if (id === 'plisio')               return 'exchange';
@@ -38,6 +39,9 @@ export function methodLabel(m) {
     if (id === 'tonpay')                    return 'تون‌پی';
     if (id === 'rialit')                    return '💚 ریالیت';
     if (id === 'tetraminator')              return '💎 تترامیناتور';
+    if (id === 'blufox') {
+        try { return window.localStorage.getItem('faoxima_blufox_name') || '🦊 بلو فاکس'; } catch (_) { return '🦊 بلو فاکس'; }
+    }
     if (id === 'cubepay')                   return 'کیوب‌پی';
     if (id === 'blupal')                    return 'بلوپال';
     if (id === 'variza')                    return 'واریزا';
@@ -292,7 +296,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=4');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=5');
     return _gatewayWatchModulePromise;
 }
 
@@ -495,6 +499,31 @@ function loadAtlaspayCustom() {
     if (_atlaspayCustomModulePromise) return _atlaspayCustomModulePromise;
     _atlaspayCustomModulePromise = import('./pages/atlaspay-custom.js?v=0.0.3');
     return _atlaspayCustomModulePromise;
+}
+
+let _blufoxModulePromise = null;
+function loadBlufoxPay() {
+    if (_blufoxModulePromise) return _blufoxModulePromise;
+    _blufoxModulePromise = import('./pages/blufox-pay.js?v=0.0.4');
+    return _blufoxModulePromise;
+}
+
+export function startBlufoxFlow(rootView, obj, opts = {}) {
+    const orderId = String(obj.order_id || '');
+    if (!rootView || !orderId) return;
+    loadBlufoxPay().then((mod) => {
+        if (!mod || typeof mod.startBlufoxPay !== 'function') return;
+        const cleanup = mod.startBlufoxPay(rootView, orderId, {
+            mode: opts.purchaseUsername ? 'direct_buy' : 'recharge',
+            initialView: obj.view || null,
+            onSuccess: (statusObj) => renderGatewaySuccess(rootView, statusObj, opts),
+            onFail: (statusObj) => renderGatewayFail(rootView, statusObj, opts),
+        });
+        if (typeof cleanup === 'function' && opts.onCleanup) opts.onCleanup(cleanup);
+    }).catch((err) => {
+        console.warn('[payment-ui] blufox-pay load failed', err);
+        toast('بارگذاری صفحه پرداخت ناموفق بود. صفحه را رفرش کنید.', 'error', 4000);
+    });
 }
 
 export function startAtlaspayCustomFlow(rootView, obj, opts = {}) {
@@ -814,6 +843,13 @@ export function handleInitResult(view, methodId, obj, opts = {}) {
         if ($form) $form.innerHTML = '';
         const customRoot = opts.rootView && opts.rootView instanceof HTMLElement ? opts.rootView : view;
         startAtlaspayCustomFlow(customRoot, obj, opts);
+        return;
+    }
+
+    if (obj.kind === 'blufox') {
+        if ($form) $form.innerHTML = '';
+        const blufoxRoot = opts.rootView && opts.rootView instanceof HTMLElement ? opts.rootView : view;
+        startBlufoxFlow(blufoxRoot, obj, opts);
         return;
     }
 

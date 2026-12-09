@@ -930,7 +930,26 @@ final class Purchase
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             \Faoxima\Core\Database\Db::update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
-        \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, successMedia: true);
+        $deliveryResult = null;
+        \Faoxima\Services\Delivery\ServiceDelivery::sendMessageService($deliveryPanel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, deliveryResult: $deliveryResult, successMedia: true);
+        if (!empty($deliveryResult['ok']) && ($Payment_report['source'] ?? '') !== 'miniapp') {
+            $recipient = (string) $get_invoice['id_user'];
+            try {
+                $menu = \Faoxima\Telegram\Keyboard\MainMenu::configured(
+                    $setting,
+                    $datatextbot,
+                    $textbotlang,
+                    $Balance_id,
+                    in_array($recipient, array_map('strval', (array) $admin_ids), true),
+                    (string) ($GLOBALS['domainhosts'] ?? '')
+                );
+                if (!empty($menu)) {
+                    sendmessage($recipient, $textbotlang['users']['selectoption'] ?? 'یک گزینه را انتخاب کنید', $menu, 'HTML');
+                }
+            } catch (Throwable $e) {
+                error_log('[purchase] Main menu could not be sent after service delivery: ' . get_class($e));
+            }
+        }
         if ($discountCode !== '') {
             $safeDiscountCode = htmlspecialchars($discountCode, ENT_QUOTES, 'UTF-8');
             $text_report = "⭕️ یک کاربر با نام کاربری @{$Balance_id['username']}  و آیدی عددی {$Balance_id['id']} از کد تخفیف {$safeDiscountCode} استفاده کرد.";

@@ -199,6 +199,9 @@ final class CardReceiptSweep
     private function openReceiptJob(array $job): ?array
     {
         if ($job['mode'] === 'recover') {
+            if (\Faoxima\Payments\Recovery\RecoveryFlow::scheduledLater((string) $job['id_order'])) {
+                return null;
+            }
             $recovered = FulfillmentRuntime::rx_pf_recover($job['id_order']);
             $status = (string) ($recovered['status'] ?? '');
             if ($status === 'claimed' || $status === 'reconcile') {

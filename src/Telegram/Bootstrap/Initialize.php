@@ -89,6 +89,10 @@ final class Initialize
             return;
         }
 
+        if (\Faoxima\Admin\Telegram\FulfillmentRecoveryReview::handle($update, $setting, $ManagePanel)) {
+            return;
+        }
+
         if (isset($update['message']['successful_payment']) && method_exists(\Faoxima\Payments\Gateways\Tronado\Runtime::class, 'rxStarsHandleSuccessfulPayment') && \Faoxima\Payments\Gateways\Tronado\Runtime::rxStarsHandleSuccessfulPayment($update)) {
             return;
         }

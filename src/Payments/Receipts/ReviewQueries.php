@@ -106,6 +106,15 @@ final class ReviewQueries
         if ($csp['deposit_id'] !== null) {
             return 'order_has_deposit';
         }
+        if (!GatewayScope::available($runtimePdo) || GatewayScope::unresolved($runtimePdo, $orderId, $depositId > 0 ? $depositId : null)) {
+            return 'gateway_unknown';
+        }
+        if ($depositId > 0) {
+            $depositScope = GatewayScope::depositScope($runtimePdo, $depositId);
+            if ($depositScope !== null && $depositScope !== (string) ($csp['scope'] ?? RX_SBV_SCOPE)) {
+                return 'scope_mismatch';
+            }
+        }
         $allowed = $expired ? ['Unpaid', 'waiting', 'pending', 'expire'] : ['Unpaid', 'waiting', 'pending'];
         if (!in_array($status, $allowed, true)) {
             return 'not_eligible';
@@ -115,7 +124,10 @@ final class ReviewQueries
 
     public static function reportCandidates($runtimePdo, int $depositId, int $limit = 8, int $page = 0, ?string $orderId = null): array
     {
-        $deposit = \Faoxima\Payments\Receipts\ReceiptOrders::deposit($runtimePdo, $depositId);
+        if (GatewayScope::unresolved($runtimePdo, null, $depositId)) {
+            return ['ok' => false, 'rows' => [], 'active' => [], 'expired' => [], 'has_more' => false, 'blocked' => 'gateway_unknown'];
+        }
+        $deposit =\Faoxima\Payments\Receipts\ReceiptOrders::deposit($runtimePdo, $depositId);
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
         if (!is_array($deposit) || $pdo === null || $deposit['amount_rial'] === null) {
             return ['ok' => false, 'rows' => [], 'active' => [], 'expired' => [], 'has_more' => false];
@@ -135,7 +147,8 @@ final class ReviewQueries
                 $eventAt = $eventSec;
             }
         }
-        $rangeToman = \Faoxima\Payments\Receipts\Settings::suggestionRangeToman($runtimePdo);
+        $depositScope = (string) ($deposit['scope'] ?? RX_SBV_SCOPE);
+        $rangeToman = GatewayScope::suggestionRangeToman($runtimePdo, $depositScope);
         $rangeRial = $rangeToman * 10;
         $principalLow = max(0, $amountToman - $rangeToman);
         $principalHigh = $amountToman + $rangeToman;
@@ -153,6 +166,7 @@ final class ReviewQueries
                    JOIN Payment_report pr ON pr.id_order = csp.id_order
                    LEFT JOIN user u ON u.id = csp.id_user
                   WHERE csp.deposit_id IS NULL
+                    AND csp.scope = ?" . (GatewayScope::isBlufox($depositScope) ? " AND pr.Payment_Method = 'blufox'" : '') . "
                     AND csp.state IN ('open', 'review', 'closed')
                     AND (csp.state <> 'closed' OR csp.resolution IS NULL OR csp.resolution = '' OR csp.resolution = 'expired')
                     AND pr.payment_Status IN ('Unpaid', 'waiting', 'pending', 'expire')
@@ -163,7 +177,7 @@ final class ReviewQueries
             if ($orderId !== '') {
                 $base .= " AND csp.id_order = ?";
             }
-            $params = [$from, $eventHiMs, $principalLow, $principalHigh, $payableLow, $payableHigh, $now];
+            $params = [$depositScope, $from, $eventHiMs, $principalLow, $principalHigh, $payableLow, $payableHigh, $now];
             if ($orderId !== '') {
                 $params[] = $orderId;
             }
@@ -224,7 +238,8 @@ final class ReviewQueries
             return $empty;
         }
         $csp = $summary['csp'];
-        $rangeToman = \Faoxima\Payments\Receipts\Settings::suggestionRangeToman($runtimePdo);
+        $orderScope = (string) ($csp['scope'] ?? RX_SBV_SCOPE);
+        $rangeToman = GatewayScope::suggestionRangeToman($runtimePdo, $orderScope);
         $rangeRial = $rangeToman * 10;
         $payable = (int) $csp['payable_rial'];
         $principal = (int) $csp['principal_toman'];
@@ -242,6 +257,7 @@ final class ReviewQueries
         if ($depositId !== null) {
             $base .= " AND d.id = ?";
         }
+        $base .= " AND d.scope = ?";
         $params = [
             max(0, $payable - $rangeRial),
             $payable + $rangeRial,
@@ -253,6 +269,7 @@ final class ReviewQueries
         if ($depositId !== null) {
             $params[] = $depositId;
         }
+        $params[] = $orderScope;
         $page = max(0, $page);
         try {
             $count = $pdo->prepare('SELECT COUNT(*)' . $base);

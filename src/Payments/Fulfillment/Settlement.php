@@ -135,6 +135,9 @@ final class Settlement
             if (!\Faoxima\Core\Database\Db::runtimeReady() || !function_exists('telegram')) {
                 return;
             }
+            if (\Faoxima\Payments\Recovery\RecoveryFlow::escalate($orderId, $reason, $ctx)) {
+                return;
+            }
             $setting = \Faoxima\Core\Database\Db::select('setting', '*');
             $channel = is_array($setting) ? trim((string) ($setting['Channel_Report'] ?? '')) : '';
             if ($channel === '') {

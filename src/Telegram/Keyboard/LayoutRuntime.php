@@ -262,18 +262,13 @@ final class LayoutRuntime
             );
         }
         $admin_idss = \Faoxima\Core\Database\Db::select("admin", "*", "id_admin", $from_id,"count");
-        $keyboard = \Faoxima\Telegram\Keyboard\MainMenu::build(
+        $keyboard = \Faoxima\Telegram\Keyboard\MainMenu::configured(
             $setting,
             $datatextbot,
             $textbotlang,
             $users,
-            $admin_idss,
+            (bool) $admin_idss,
             (string) ($domainhosts ?? ($GLOBALS['domainhosts'] ?? '')),
-            method_exists(\Faoxima\Telegram\Presentation\Sections::class, 'rx_richSectionActive') ? [\Faoxima\Telegram\Presentation\Sections::class, 'rx_richSectionActive'] : null,
-            method_exists(\Faoxima\Admin\Keyboard\ProviderMenuRenderingHelpers::class, 'rx_finalizeInlineAdminKb') ? [\Faoxima\Admin\Keyboard\ProviderMenuRenderingHelpers::class, 'rx_finalizeInlineAdminKb'] : null,
-            function_exists('rx_sanitizeKeyboardButtons') ? 'rx_sanitizeKeyboardButtons' : null,
-            method_exists(\Faoxima\Telegram\Presentation\Sections::class, 'rx_ui_mark_keyboard') ? [\Faoxima\Telegram\Presentation\Sections::class, 'rx_ui_mark_keyboard'] : null,
-            function_exists('rx_log_event') ? 'rx_log_event' : null,
         );
 
         global $_rx_acc_styles, $_rx_tx_styles, $_rx_pay_styles, $_rx_payrcpt_styles, $_rx_adm_styles, $_rx_set_styles, $_rx_shp_styles, $_rx_nav_styles, $_rx_rol_styles, $_rx_gw_styles, $_rx_svc_styles, $_rx_feat_styles, $_rx_chan_styles, $_rx_helpa_styles, $_rx_cat_styles, $_rx_prod_styles, $_rx_pedit_styles;

@@ -14,6 +14,7 @@ final class Confirmation
             if (!\Faoxima\Payments\Fulfillment\Schema::ensureSchema($runtimePdo)) {
                 return ['ok' => false, 'reason' => 'schema_unavailable'];
             }
+            \Faoxima\Payments\Recovery\RecoveryStore::ensure($pdo);
         }
         $report = null;
         $transitioned = false;
@@ -84,6 +85,7 @@ final class Confirmation
                         throw new RuntimeException('delivery_claim_not_persisted');
                     }
                 }
+                \Faoxima\Payments\Recovery\RecoveryStore::track($pdo, $report);
             }
 
             if ($own) {
@@ -182,6 +184,7 @@ final class Confirmation
             }
         }
 
+        \Faoxima\Payments\Recovery\RecoveryFlow::rememberCashback($orderId, $cashbackKey);
         [$deliveryStatus, $delivered] = self::attemptDelivery($orderId, $report, $wasDelivered);
 
         $userId = (string)($report['id_user'] ?? '');

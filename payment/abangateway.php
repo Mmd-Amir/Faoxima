@@ -108,12 +108,22 @@ if ($state === 'waiting' && ($resumeDelivery || is_callable([\Faoxima\Payments\G
     }
 }
 
+$fulfillmentView = null;
+if ($state === 'paid' && is_array($payment)) {
+    $fulfillmentView = \Faoxima\Payments\Recovery\RecoveryFlow::publicState($pdo, $payment);
+}
+$fulfillmentOpen = is_array($fulfillmentView) && in_array((string) ($fulfillmentView['state'] ?? ''), ['pending', 'manual_review', 'refunded'], true);
+
 if (!$wantsPage) {
     // The gateway retries on anything but a 2xx, so "not paid yet" is a 200
     // with an honest body, and only an unknown order is a 404.
     http_response_code($state === 'missing' ? 404 : 200);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['status' => $state === 'missing' ? 'order not found' : $state], JSON_UNESCAPED_UNICODE);
+    $body = ['status' => $state === 'missing' ? 'order not found' : $state];
+    if (is_array($fulfillmentView)) {
+        $body['fulfillment'] = (string) $fulfillmentView['state'];
+    }
+    echo json_encode($body, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -155,7 +165,14 @@ if ($state === 'waiting' && $tries < 120) {
     $refreshUrl = '?order=' . rawurlencode($order) . '&n=' . ($tries + 1);
 }
 
-if ($state === 'paid') {
+if ($state === 'paid' && $fulfillmentOpen) {
+    $emoji = (string) $fulfillmentView['state'] === 'refunded' ? '↩️' : '⏳';
+    $titleFa = 'پرداخت شما تایید شد';
+    $hintFa = trim((string) ($fulfillmentView['message'] ?? '')) !== ''
+        ? (string) $fulfillmentView['message']
+        : 'پرداخت شما تایید شد و تکمیل سفارش در حال پیگیری است. نیازی به پرداخت دوباره نیست؛ نتیجه از طریق ربات به شما خبر داده میشود.';
+    $isFail = false;
+} elseif ($state === 'paid') {
     $emoji = '✅';
     $titleFa = 'پرداخت موفق بود';
     $hintFa = 'واریز شما تایید شد. موجودی کیف پول یا سفارش شما خودکار به روز شده و از طریق ربات به شما خبر داده میشود.';

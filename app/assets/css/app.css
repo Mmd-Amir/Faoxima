@@ -4332,6 +4332,9 @@ div.card-body.info-card > div.info-card-body:nth-of-type(2) > div.info-stats:nth
 .tpc-actions{ display:flex; flex-direction:column; gap:9px; }
 .tpc-action-row{ display:flex; flex-wrap:wrap; gap:9px; }
 .tpc-action-row > .btn{ flex:1 1 140px !important; }
+.bfx-page .bfx-action-success{ background:#08744f; border-color:#08744f; color:#fff; }
+.bfx-page .bfx-action-danger{ background:#b33444; border-color:#b33444; color:#fff; }
+.bfx-page .bfx-action-success:hover:not(:disabled), .bfx-page .bfx-action-danger:hover:not(:disabled){ filter:brightness(1.1); }
 .tpc-page .tpc-action-cancel_transaction.btn-ghost{ color:var(--red); background:var(--red-soft); border-color:color-mix(in srgb,var(--red) 25%,var(--border)); }
 .tpc-page .tpc-action-send_receipt.btn-ghost{ color:var(--accent-bright); background:var(--accent-soft); border-color:var(--border-strong); }
 .tpc-tracking{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:0 3px; margin:0; color:var(--text-muted); font-size:10px; }

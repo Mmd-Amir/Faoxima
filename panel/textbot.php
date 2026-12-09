@@ -993,11 +993,13 @@ unset($adminWebPage);
                         <?php foreach ($items as $row):
                             $k = (string)$row['id_text'];
                             $v = (string)$row['text'];
+                            $label = \Faoxima\Telegram\Support\MessageTemplates::label($k);
                             $richEligibility = \Faoxima\Admin\Web\Support\TextbotEdge::fx_textbot_rich_eligibility($k);
                             $richJson = isset($richStates[$k]) ? \Faoxima\Admin\Web\Support\TextbotEdge::fx_textbot_rich_state_decode_storage((string)$richStates[$k]) : '';
                         ?>
                             <div class="text-row"
                                  data-search-key="<?php echo htmlspecialchars($k . ($k === 'text_custom_price_summary' ? ' خلاصه قیمت سرویس دلخواه مبلغ کل قیمت هر گیگ افزایش قیمت بر اساس مدت خرید تمدید تحویل' : ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                 data-search-label="<?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?>"
                                  data-search-text="<?php echo htmlspecialchars($v, ENT_QUOTES, 'UTF-8'); ?>"
                                  data-search-category="<?php echo htmlspecialchars(\Faoxima\Admin\Web\Pages\TextbotRequestHelpers::faoxima_tab_title($tabKey, $categories), ENT_QUOTES, 'UTF-8'); ?>">
                                 <code class="text-key">
@@ -1019,8 +1021,8 @@ unset($adminWebPage);
                                         <span class="text-key__hint">برای نمایش تخفیف ویژه، متغیرهای زیر را کنار جملهٔ آمادهٔ پرداخت (در همان خانهٔ جدول) بنویسید؛ در خرید بدون تخفیف ویژه، کل سطری که این متغیرها در آن است حذف می‌شود:</span>
                                         <span class="text-key__hint" dir="ltr">{base_price}, {discount_percent}</span>
                                     <?php endif; ?>
-                                    <?php if (\Faoxima\Telegram\Support\MessageTemplates::has($k)): ?>
-                                        <span class="text-key__hint"><?php echo htmlspecialchars(\Faoxima\Telegram\Support\MessageTemplates::label($k), ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <?php if ($label !== ''): ?>
+                                        <span class="text-key__hint"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></span>
                                         <?php $rxMsgVars = array_keys(\Faoxima\Telegram\Support\MessageTemplates::variables($k)); if ($rxMsgVars): ?>
                                             <span class="text-key__hint" dir="ltr"><?php echo htmlspecialchars(implode(", ", array_map(static function ($n) { return "{" . $n . "}"; }, $rxMsgVars)), ENT_QUOTES, 'UTF-8'); ?></span>
                                         <?php endif; ?>
@@ -1063,6 +1065,12 @@ unset($adminWebPage);
 <?php echo htmlspecialchars($v, ENT_QUOTES, 'UTF-8'); ?></textarea>
                                 <input type="hidden" id="rich-<?php echo htmlspecialchars($k, ENT_QUOTES); ?>" data-rich-key="<?php echo htmlspecialchars($k, ENT_QUOTES); ?>" data-orig="<?php echo htmlspecialchars($richJson, ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($richJson, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div style="display:flex; flex-direction:column; gap:6px;">
+                                    <?php if ($tabKey === 'msg_pay_blufox'): ?>
+                                        <button type="button" class="btn btn-sm btn-outline"
+                                                onclick='openTextEditor(<?php echo json_encode($k, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT); ?>)'>
+                                            ویرایش متن
+                                        </button>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-sm btn-soft-danger text-row__delete" aria-pressed="false"
                                             onclick='deleteKey(<?php echo json_encode($k, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_QUOT); ?>)'
                                             title="حذف این کلید">
@@ -3939,8 +3947,6 @@ function richApplyInline(command) {
         if (search) applySearch();
     }
 
-    if (items.length) selectCategory(items[0]);
-
     catSelectBox.addEventListener('click', function (ev) {
         ev.stopPropagation();
         catSelect.classList.toggle('open');
@@ -3972,7 +3978,9 @@ function richApplyInline(command) {
     rows.forEach(function (r) {
         r._searchFields = [
             normalizeSearchText(r.dataset.searchKey),
-            normalizeSearchText(r.dataset.searchText)
+            normalizeSearchText(r.dataset.searchText),
+            normalizeSearchText(r.dataset.searchLabel),
+            normalizeSearchText(r.dataset.searchCategory)
         ];
     });
     function applySearch() {
@@ -4017,6 +4025,11 @@ function richApplyInline(command) {
             applySearch();
         });
     });
+    if (items.length) {
+        var requestedTab = window.location.hash.slice(1);
+        var initialItem = Array.from(items).find(function (item) { return item.dataset.tab === requestedTab; });
+        selectCategory(initialItem || items[0]);
+    }
 })();
 </script>
 <script>window.FX_TEXTBOT_TEMP = <?php echo json_encode($tempStatus, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;</script>

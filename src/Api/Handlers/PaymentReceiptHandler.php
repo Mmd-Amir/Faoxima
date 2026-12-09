@@ -48,6 +48,7 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
         if ($payment === null) {
             \Faoxima\Api\Runtime\Response::notFound('Payment record not found');
         }
+        $isBlufox = (string) ($payment['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\Blufox\Settings::METHOD;
         $currentStatus = strtolower((string)($payment['payment_Status'] ?? ''));
         $receiptMarker = trim((string)($payment['dec_not_confirmed'] ?? ''));
         if ($currentStatus === 'paid') {
@@ -120,7 +121,7 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
         $name     = trim((string)($this->user['first_name'] ?? '') . ' ' . (string)($this->user['last_name'] ?? ''));
         $balance  = (int)($this->user['Balance'] ?? 0);
         $amount   = (int)($payment['price'] ?? 0);
-        $method   = (string)($payment['Payment_Method'] ?? 'cart to cart');
+        $method   = $isBlufox ? \Faoxima\Payments\Gateways\Blufox\Settings::displayName() : (string)($payment['Payment_Method'] ?? 'cart to cart');
 
 
         $captionTemplate = \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_receipt_admin_caption_tpl', "💳 رسید پرداخت کارت‌به‌کارت\n\n🆔 کد پیگیری: <code>{order_id}</code>\n💰 مبلغ: {amount} تومان\n👤 کاربر: {user_link}\n🪪 شناسه عددی: <code>{user_id}</code>\n💎 موجودی فعلی: {balance} تومان\n📌 روش: {method}");
@@ -189,7 +190,7 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
         $reqCardMime = 'image/jpeg';
         $reqLast4    = '';
 
-        if (isset($_FILES['card_photo']) && is_array($_FILES['card_photo'])) {
+        if (!$isBlufox && isset($_FILES['card_photo']) && is_array($_FILES['card_photo'])) {
             $cf = $_FILES['card_photo'];
             if ((int)($cf['error'] ?? 99) === UPLOAD_ERR_OK
                 && (int)($cf['size'] ?? 0) > 0
@@ -203,7 +204,7 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
         $rawL4 = trim((string)(isset($_POST['card_last4']) ? $_POST['card_last4'] : ''));
-        if (preg_match('/^\d{4}$/', $rawL4)) $reqLast4 = $rawL4;
+        if (!$isBlufox && preg_match('/^\d{4}$/', $rawL4)) $reqLast4 = $rawL4;
 
         $receiptSentSuccessfully = false;
         $fileId = null;
@@ -409,6 +410,15 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         }
 
+        if ($statusUpdated && $isBlufox && is_string($fileId) && $fileId !== '') {
+            try {
+                \Faoxima\Api\Runtime\Db::pdo()->prepare('UPDATE Payment_report SET card_photo_file_id = ? WHERE id_order = ? AND id_user = ?')
+                    ->execute([$fileId, $orderId, $this->user['id']]);
+            } catch (Throwable $e) {
+                \Faoxima\Api\Runtime\Logger::warn('blufox receipt file save failed', ['err' => $e->getMessage()]);
+            }
+        }
+
         if (!$statusUpdated) {
             \Faoxima\Api\Runtime\Response::fail(502, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_receipt_status_update_failed', '❌ رسید برای ادمین ارسال شد اما ثبت وضعیت آن ناموفق بود. لطفاً دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.'));
         }
@@ -423,7 +433,9 @@ final class PaymentReceiptHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         \Faoxima\Api\Runtime\Response::ok([
             'order_id' => $orderId,
-            'message'  => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_receipt_submitted_success', '✅ رسید شما برای ادمین ارسال شد. پس از تأیید، حساب شما شارژ می‌شود.'),
+            'message'  => $isBlufox
+                ? \Faoxima\Payments\Gateways\Blufox\Messages::plain('receipt_submitted')
+                : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_receipt_submitted_success', '✅ رسید شما برای ادمین ارسال شد. پس از تأیید، حساب شما شارژ می‌شود.'),
         ]);
     }
 

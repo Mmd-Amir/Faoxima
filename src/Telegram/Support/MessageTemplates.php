@@ -13,6 +13,7 @@ final class MessageTemplates
             'msg_pay_card' => ['پیام‌های کارت‌به‌کارت', 'wallet'],
             'msg_pay_crypto' => ['پیام‌های ارز دیجیتال و هش', 'coins'],
             'msg_pay_forapp' => ['تأیید خودکار واریز (ForApp)', 'wallet'],
+            'msg_pay_blufox' => ['بلو فاکس', 'credit-card'],
             'msg_pay_gateways' => ['پیام‌های درگاه‌ها (ریالیت و اطلس‌پی)', 'wallet'],
             'msg_pay_atlaspay' => ['اطلس‌پی: صفحهٔ پرداخت و وضعیت‌ها', 'credit-card'],
             'msg_pay_tonpay' => ['تون‌پی: وضعیت‌ها و هشدارها', 'wallet'],
@@ -25,6 +26,7 @@ final class MessageTemplates
             'msg_pay_followup' => ['پیگیری، لغو و هشدارهای تراکنش', 'wallet'],
             'msg_btn_payment' => ['برچسب دکمه‌های پرداخت', 'wallet'],
             'msg_pay_refund' => ['بازگشت وجه و اعتبار کیف پول', 'coins'],
+            'msg_pay_recovery' => ['پیگیری تحویل سفارش پس از پرداخت', 'wallet'],
             'msg_support' => ['پشتیبانی و تیکت', 'ticket'],
             'msg_service_info' => ['اطلاعات تکمیلی سرویس', 'circle-info'],
             'msg_btn_common' => ['برچسب دکمه‌های عمومی', 'gear'],
@@ -191,7 +193,88 @@ final class MessageTemplates
         $d['payment_crypto_receipt_photo_required'] = self::def('msg_pay_crypto', 'الزام ارسال عکس رسید', "❌ عکس دریافت نشد. لطفاً <b>عکس رسید تراکنش</b> را ارسال کنید (اجباری — فاکتور بدون عکس رسید برای ادمین ثبت نمی‌شود).");
         $d['payment_invoice_canceled'] = self::def('msg_pay_crypto', 'لغو فاکتور', "✅ فاکتور لغو شد.");
 
-        $d['payment_forapp_pending_exists'] = self::def('msg_pay_forapp', 'وجود پرداخت ناتمام', "شما یک پرداخت ناتمام دارید. برای ایجاد پرداخت جدید، ابتدا پرداخت قبلی را تکمیل یا لغو کنید.");
+        $bfx = static function (string $label, string $default, array $vars = []): array {
+            return self::def('msg_pay_blufox', $label, $default, $vars);
+        };
+        $bfxTitle = ['title' => 'نام نمایشی درگاه'];
+        $bfxOrder = ['order_id' => 'کد پیگیری پرداخت'];
+        $d['payment_blufox_invoice'] = $bfx('قالب فاکتور پرداخت', "<b>{title}</b>\n\n💳 کارت مقصد ({bank_name}):\n<code>{card_number}</code>\n👤 به نام: {card_holder}\n\n💰 مبلغ دقیق قابل پرداخت:\n<code>{payable_rial}</code> ریال ({payable} تومان)\n🧾 مبلغ سفارش: {order_amount} تومان\n🏷 کارمزد شناسایی: {fee} تومان\n⏳ مهلت پرداخت تا ساعت {deadline} ({minutes} دقیقه)\n\n{instructions}\n⚠️ {amount_warning}\nℹ️ {card_only_warning}\n{receipt_hint}\n\n🛒 کد پیگیری: <code>{order_id}</code>", $bfxTitle + [
+            'bank_name' => 'نام بانک مقصد',
+            'card_number' => 'شماره کارت مقصد',
+            'card_holder' => 'نام صاحب کارت',
+            'payable_rial' => 'مبلغ دقیق به ریال',
+            'payable' => 'مبلغ دقیق به تومان',
+            'order_amount' => 'مبلغ سفارش به تومان',
+            'fee' => 'کارمزد شناسایی به تومان',
+            'deadline' => 'ساعت پایان مهلت',
+            'minutes' => 'دقیقه باقی‌مانده',
+            'order_id' => 'کد پیگیری پرداخت',
+            'instructions' => 'متن راهنمای پرداخت',
+            'amount_warning' => 'هشدار مبلغ دقیق',
+            'card_only_warning' => 'هشدار کارت‌به‌کارت',
+            'receipt_hint' => 'راهنمای ارسال رسید (فقط وقتی فعال باشد)',
+        ]);
+        $d['payment_blufox_instructions'] = $bfx('راهنمای پرداخت', "دقیقاً همین مبلغ را کارت‌به‌کارت کنید؛ پرداخت پس از ثبت در حساب بانکی خودکار بررسی می‌شود.");
+        $d['payment_blufox_amount_warning'] = $bfx('هشدار مبلغ دقیق', "مبلغ را دقیق و بدون گرد کردن واریز کنید؛ مبلغ متفاوت ممکن است خودکار تأیید نشود.");
+        $d['payment_blufox_card_only_warning'] = $bfx('هشدار روش واریز', "فقط از روش کارت‌به‌کارت استفاده کنید. واریز پایا، ساتنا یا شبا به‌صورت خودکار شناسایی نمی‌شود.");
+        $d['payment_blufox_receipt_hint'] = $bfx('راهنمای ارسال رسید در فاکتور', "📤 اگر تأیید نشد، از ساعت {receipt_after} می‌توانید رسید ارسال کنید.", ['receipt_after' => 'ساعت امکان ارسال رسید']);
+        $d['payment_blufox_status_view'] = $bfx('قالب پیام وضعیت فاکتور', "<b>{title}</b>\n\n{status}\n\n💰 مبلغ: {payable} تومان\n🛒 کد پیگیری: <code>{order_id}</code>", $bfxTitle + [
+            'status' => 'متن وضعیت',
+            'payable' => 'مبلغ به تومان',
+            'order_id' => 'کد پیگیری پرداخت',
+        ]);
+        $d['payment_blufox_status_deadline'] = $bfx('وضعیت: پایان مهلت و بررسی نهایی', "مهلت پرداخت به پایان رسیده است. در حال بررسی نهایی تراکنش‌های بانکی هستیم؛ اگر در مهلت واریز کرده‌اید، پرداخت شما تأیید می‌شود.");
+        $d['payment_blufox_status_confirming'] = $bfx('وضعیت: در حال تکمیل', "واریز شما شناسایی شد و در حال تکمیل سفارش است.");
+        $d['payment_blufox_status_under_review'] = $bfx('وضعیت: در انتظار تأیید پشتیبانی', "واریز شما شناسایی شد و برای تأیید نهایی در انتظار بررسی پشتیبانی است.");
+        $d['payment_blufox_status_receipt_review'] = $bfx('وضعیت: رسید در حال بررسی', "رسید شما ثبت شد و در انتظار بررسی است؛ بررسی خودکار تراکنش بانک هم ادامه دارد.");
+        $d['payment_blufox_status_paid'] = $bfx('وضعیت: تأیید شده', "پرداخت با موفقیت تأیید شد.");
+        $d['payment_blufox_status_expired'] = $bfx('وضعیت: منقضی', "مهلت این فاکتور به پایان رسید. اگر مبلغی واریز کرده‌اید، با پشتیبانی تماس بگیرید.");
+        $d['payment_blufox_status_canceled'] = $bfx('وضعیت: لغو شده', "این فاکتور لغو شد.");
+        $d['payment_blufox_status_rejected'] = $bfx('وضعیت: رد شده', "این پرداخت تأیید نشد. برای پیگیری با پشتیبانی تماس بگیرید.");
+        $d['payment_blufox_check_footer'] = $bfx('قالب نتیجه بررسی زیر فاکتور', "{message}\n🕒 آخرین بررسی: {checked_at}", ['message' => 'نتیجه بررسی', 'checked_at' => 'تاریخ و ساعت آخرین بررسی']);
+        $d['payment_blufox_check_running'] = $bfx('بررسی: در حال انجام', "🔎 در حال بررسی تراکنش‌های بانک…");
+        $d['payment_blufox_check_confirmed'] = $bfx('بررسی: تأیید شد', "✅ پرداخت شما تأیید شد.");
+        $d['payment_blufox_check_processing'] = $bfx('بررسی: واریز پیدا شد', "✅ واریز شما در تراکنش‌های بانک پیدا شد و سفارش در حال تکمیل است.");
+        $d['payment_blufox_check_review'] = $bfx('بررسی: منتظر پشتیبانی', "🔎 واریز شما پیدا شد و در انتظار بررسی و تأیید پشتیبانی است.");
+        $d['payment_blufox_check_pending'] = $bfx('بررسی: واریز مطابقی پیدا نشد', "⏳ تراکنش‌های بانک در بازه این فاکتور بررسی شد و واریز مطابقی پیدا نشد. اگر همین الان واریز کرده‌اید چند دقیقه دیگر دوباره بررسی کنید؛ بررسی خودکار هم ادامه دارد.");
+        $d['payment_blufox_check_incomplete'] = $bfx('بررسی: ناتمام ماند', "⏳ بررسی کامل نشد و هنوز همه تراکنش‌های بازه این فاکتور خوانده نشده است. فاکتور شما در انتظار می‌ماند و تأیید خودکار ادامه دارد.");
+        $d['payment_blufox_check_unavailable'] = $bfx('بررسی: تأیید موقتاً ممکن نیست', "⚠️ تأیید پرداخت موقتاً در دسترس نیست. فاکتور شما در انتظار می‌ماند و پرداخت به‌صورت خودکار دوباره بررسی می‌شود.");
+        $d['payment_blufox_check_ambiguous'] = $bfx('بررسی: واریز مشترک بین چند فاکتور', "🔎 یک واریز در محدوده مبلغ فاکتور شما دریافت شد. در آن زمان چند فاکتور باز بود، به همین دلیل واریز برای بررسی مدیر ارسال شد.");
+        $d['payment_blufox_check_deposit_conflict'] = $bfx('بررسی: چند واریز هم‌مبلغ برای یک فاکتور', "🔎 چند واریز هم‌مبلغ برای فاکتور شما پیدا شد. انتخاب واریز درست در انتظار بررسی مدیر است.");
+        $d['payment_blufox_check_busy'] =$bfx('بررسی: مشغول', "⏳ بررسی تراکنش‌های بانک در حال انجام است؛ چند لحظه دیگر دوباره امتحان کنید.");
+        $d['payment_blufox_check_rate_limited'] = $bfx('بررسی: محدودیت زمانی', "⏳ لطفاً {seconds} ثانیه دیگر دوباره بررسی کنید.", ['seconds' => 'ثانیه باقی‌مانده']);
+        $d['payment_blufox_not_found'] = $bfx('فاکتور پیدا نشد', "فاکتور پیدا نشد.");
+        $d['payment_blufox_active_exists'] = $bfx('فاکتور فعال قبلی', "⏳ شما یک فاکتور {title} فعال دارید. ابتدا آن را پرداخت یا لغو کنید.", $bfxTitle);
+        $d['payment_blufox_cancel_confirm'] = $bfx('تأیید لغو فاکتور', "⚠️ آیا از لغو این فاکتور اطمینان دارید؟\n\nاگر مبلغ را واریز کرده‌اید فاکتور را لغو نکنید؛ پرداخت به‌صورت خودکار شناسایی می‌شود.", $bfxOrder);
+        $d['payment_blufox_cancel_done'] = $bfx('لغو انجام شد', "فاکتور {title} لغو شد.", $bfxTitle);
+        $d['payment_blufox_cancel_locked'] = $bfx('لغو ممکن نیست: واریز شناسایی شده', "واریز شما شناسایی شده و امکان لغو فاکتور وجود ندارد.");
+        $d['payment_blufox_cancel_unavailable'] = $bfx('لغو ممکن نیست', "لغو این فاکتور در وضعیت فعلی ممکن نیست.");
+        $d['payment_blufox_expired_notice'] = $bfx('اعلان پایان مهلت فاکتور', "⌛️ مهلت فاکتور {title} به پایان رسید.\n\n🛒 کد پیگیری: <code>{order_id}</code>\nاگر در مهلت مبلغ را واریز کرده‌اید، با پشتیبانی تماس بگیرید.", $bfxTitle + $bfxOrder);
+        $d['payment_blufox_error_amount_range'] = $bfx('خطا: مبلغ خارج از بازه', "❌ مبلغ پرداخت با {title} باید بین {min} و {max} تومان باشد.", $bfxTitle + ['min' => 'حداقل مبلغ', 'max' => 'حداکثر مبلغ']);
+        $d['payment_blufox_error_disabled'] = $bfx('خطا: درگاه غیرفعال', "❌ درگاه {title} در حال حاضر فعال نیست.", $bfxTitle);
+        $d['payment_blufox_error_paused'] = $bfx('خطا: توقف موقت', "⏳ ساخت فاکتور جدید {title} موقتاً متوقف است تا ارتباط با بانک پایدار شود. چند دقیقه دیگر دوباره تلاش کنید یا روش دیگری انتخاب کنید.", $bfxTitle);
+        $d['payment_blufox_error_exhausted'] = $bfx('خطا: ظرفیت مبلغ یکتا', "❌ در حال حاضر امکان ساخت مبلغ یکتا برای این مبلغ وجود ندارد. چند دقیقه دیگر دوباره تلاش کنید یا روش دیگری انتخاب کنید.");
+        $d['payment_blufox_error_busy'] = $bfx('خطا: درخواست قبلی در حال پردازش', "⏳ درخواست قبلی شما در حال پردازش است. چند لحظه دیگر دوباره تلاش کنید.");
+        $d['payment_blufox_error_failed'] = $bfx('خطا: ساخت فاکتور ناموفق', "❌ ساخت فاکتور {title} ناموفق بود. لطفاً دوباره تلاش کنید.", $bfxTitle);
+        $d['payment_blufox_receipt_ask'] = $bfx('درخواست تصویر رسید', "🖼 تصویر رسید واریز فاکتور <code>{order_id}</code> را ارسال کنید.", $bfxOrder);
+        $d['payment_blufox_receipt_submitted'] = $bfx('رسید ثبت شد', "✅ رسید شما ثبت شد. پرداخت پس از تطبیق بانکی یا بررسی پشتیبانی تأیید می‌شود.");
+        $d['payment_blufox_gate_already_paid'] = $bfx('رسید: پرداخت قبلاً تأیید شده', "✅ این پرداخت قبلاً تأیید شده است.");
+        $d['payment_blufox_gate_verifying'] = $bfx('رسید: واریز در حال تأیید', "🔎 واریز شما شناسایی شده است؛ نیازی به ارسال رسید نیست.");
+        $d['payment_blufox_gate_submitted'] = $bfx('رسید: قبلاً ارسال شده', "⏳ رسید این فاکتور قبلاً ارسال شده و در انتظار بررسی است.");
+        $d['payment_blufox_gate_closed'] = $bfx('رسید: فاکتور فعال نیست', "❌ این فاکتور دیگر فعال نیست و امکان ارسال رسید برای آن وجود ندارد.");
+        $d['payment_blufox_gate_expired'] = $bfx('رسید: مهلت تمام شده', "⏳ مهلت این فاکتور به پایان رسیده است و امکان ارسال رسید وجود ندارد.");
+        $d['payment_blufox_gate_disabled'] = $bfx('رسید: ارسال رسید غیرفعال', "🤖 ارسال رسید برای این روش پرداخت غیرفعال است؛ واریز شما به‌صورت خودکار بررسی می‌شود.");
+        $d['payment_blufox_gate_too_early'] = $bfx('رسید: هنوز زمان آن نرسیده', "⏳ ارسال رسید از ساعت {receipt_after} (حدود {minutes} دقیقه دیگر) امکان‌پذیر است.", ['receipt_after' => 'ساعت امکان ارسال رسید', 'minutes' => 'دقیقه باقی‌مانده']);
+        $d['payment_blufox_btn_check'] = $bfx('دکمه: بررسی وضعیت پرداخت', "🔄 بررسی وضعیت پرداخت");
+        $d['payment_blufox_btn_receipt'] = $bfx('دکمه: ارسال رسید', "📤 ارسال رسید");
+        $d['payment_blufox_btn_receipt_later'] = $bfx('دکمه: ارسال رسید (پیش از زمان مجاز)', "📤 ارسال رسید (از ساعت {receipt_after})", ['receipt_after' => 'ساعت امکان ارسال رسید']);
+        $d['payment_blufox_btn_cancel'] = $bfx('دکمه: لغو فاکتور', "❌ لغو فاکتور");
+        $d['payment_blufox_btn_cancel_confirm'] = $bfx('دکمه: تأیید لغو', "✅ بله، فاکتور لغو شود");
+        $d['payment_blufox_btn_cancel_back'] = $bfx('دکمه: بازگشت از لغو', "🔙 بازگشت");
+        $d['payment_blufox_btn_copy_amount'] = $bfx('دکمه: کپی مبلغ به ریال', "کپی مبلغ به ریال");
+        $d['payment_blufox_btn_copy_card'] = $bfx('دکمه: کپی شماره کارت', "کپی شماره کارت");
+
+        $d['payment_forapp_pending_exists'] = self::def('msg_pay_forapp', 'وجود پرداخت ناتمام',"شما یک پرداخت ناتمام دارید. برای ایجاد پرداخت جدید، ابتدا پرداخت قبلی را تکمیل یا لغو کنید.");
         $d['payment_forapp_auto_verification'] = self::def('msg_pay_forapp', 'راهنمای پرداخت با تأیید خودکار', "🔐 <b>تأیید خودکار واریز فعال است</b>\n\n💰 مبلغ سفارش/شارژ: {principal} تومان\n🏷 کارمزد شناسایی: {fee} تومان\n✅ مبلغ دقیق قابل واریز: <b>{payable} تومان</b>\n🔢 معادل ریالی: {payable_rial} ریال\n\n⚠️ دقیقاً همین مبلغ را یکجا واریز کنید؛ مبلغ کمتر، بیشتر یا چند واریز جداگانه به‌صورت خودکار تأیید نمی‌شود.\nℹ️ کارمزد شناسایی جزو شارژ کیف پول یا مبلغ سفارش نیست و بازگردانده نمی‌شود.\n⏳ مهلت پرداخت تا ساعت <b>{expires_at}</b>\n🤖 پس از واریز، پرداخت به‌صورت خودکار بررسی و تأیید می‌شود.\n📤 اگر تا ساعت {receipt_after} تأیید نشد، می‌توانید رسید را ارسال کنید.", [
             'principal' => 'مبلغ اصلی سفارش یا شارژ (تومان)',
             'fee' => 'کارمزد شناسایی (تومان)',
@@ -262,6 +345,13 @@ final class MessageTemplates
         $d['service_renewal_failed_refund_failed'] = self::def('msg_pay_refund', 'تمدید: ناموفق؛ بازگشت ناموفق', "❌ تمدید سرویس با خطا مواجه شد و بازگشت وجه نیز انجام نشد؛ لطفاً با پشتیبانی در ارتباط باشید.");
         $d['service_renewal_cashback_gift'] = self::def('msg_pay_refund', 'هدیهٔ بازگشت وجه تمدید', "تبریک 🎉\n📌 به عنوان هدیه تمدید مبلغ {amount} تومان حساب شما شارژ گردید", $amount);
         $d['wallet_transfer_canceled'] = self::def('msg_pay_refund', 'انتقال موجودی لغو شد', "❌ انتقال موجودی لغو شد.");
+        $rxRecoveryOrder = ['order_id' => 'کد سفارش'];
+        $d['payment_recovery_purchase_pending'] = self::def('msg_pay_recovery', 'خرید: پرداخت تأیید شد، تحویل در حال پیگیری', "✅ پرداخت شما تأیید شد. تحویل سرویس در حال پیگیری است و نیازی به پرداخت دوباره نیست.\n\n🛒 کد سفارش: <code>{order_id}</code>", $rxRecoveryOrder);
+        $d['payment_recovery_renewal_pending'] = self::def('msg_pay_recovery', 'تمدید: پرداخت تأیید شد، تمدید در حال بررسی', "✅ پرداخت شما تأیید شد. وضعیت تمدید سرویس در حال بررسی است و نیازی به پرداخت دوباره نیست.\n\n🛒 کد سفارش: <code>{order_id}</code>", $rxRecoveryOrder);
+        $d['payment_recovery_extension_pending'] = self::def('msg_pay_recovery', 'حجم یا زمان اضافه: پرداخت تأیید شد، اعمال در حال پیگیری', "✅ پرداخت شما تأیید شد. اعمال تغییر روی سرویس در حال پیگیری است و نیازی به پرداخت دوباره نیست.\n\n🛒 کد سفارش: <code>{order_id}</code>", $rxRecoveryOrder);
+        $d['payment_recovery_topup_pending'] = self::def('msg_pay_recovery', 'شارژ کیف پول: پرداخت تأیید شد، شارژ در حال پیگیری', "✅ پرداخت شما تأیید شد. شارژ کیف پول در حال پیگیری است و نیازی به پرداخت دوباره نیست.\n\n🛒 کد سفارش: <code>{order_id}</code>", $rxRecoveryOrder);
+        $d['payment_recovery_manual_review'] = self::def('msg_pay_recovery', 'ارجاع سفارش به پشتیبانی', "🔎 سفارش <code>{order_id}</code> برای بررسی به پشتیبانی ارجاع شد. نتیجه را از همین‌جا به شما اطلاع می‌دهیم.", $rxRecoveryOrder);
+        $d['payment_recovery_refunded_wallet'] = self::def('msg_pay_recovery', 'سفارش تکمیل نشد؛ وجه به کیف پول برگشت', "↩️ سفارش <code>{order_id}</code> تکمیل نشد. مبلغ {amount} تومان به کیف پول شما برگشت داده شد.", $rxRecoveryOrder + ['amount' => 'مبلغ به تومان']);
 
         $d['service_select_category'] = self::def('msg_service_buy', 'انتخاب دسته‌بندی', "📌 دسته بندی خود را انتخاب نمایید!");
         $d['service_provisioning_progress'] = self::def('msg_service_buy', 'در حال ساخت سرویس', "♻️ در حال ساختن سرویس شما...");

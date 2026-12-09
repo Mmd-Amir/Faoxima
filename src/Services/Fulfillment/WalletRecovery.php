@@ -54,6 +54,9 @@ final class WalletRecovery
                 }
                 $update = $pdo->prepare('UPDATE service_other SET output = ? WHERE id = ? AND status = ? AND output <=> ?');
                 $update->execute([json_encode($output, JSON_THROW_ON_ERROR), $cursor, $row['status'], $row['output']]);
+                if ($attempt >= 12 && $update->rowCount() === 1 && $row['type'] !== 'wallet_purchase' && $row['type'] !== 'wallet_purchase_effect') {
+                    \Faoxima\Payments\Recovery\WalletOperationReview::escalate($pdo, $row, 'recovery_attempts_exhausted');
+                }
                 if ($row['type'] === 'wallet_purchase' && empty($output['review_notice_at'])
                     && ($attempt >= 12 || $row['invoice_status'] === 'manual_review')) {
                     \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, (string) $row['value']);
