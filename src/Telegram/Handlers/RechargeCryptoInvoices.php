@@ -140,10 +140,10 @@ final class RechargeCryptoInvoices
             $rccResubmitStyle = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_manual_action_style') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_manual_action_style('rcc_resubmit') : null;
             if ($rccResubmitStyle) $rccResubmitBtn['style'] = $rccResubmitStyle;
             $rccVKb = json_encode([
-                'inline_keyboard' => [
-                    [$rccResubmitBtn],
-                    [['text' => '🔙 بازگشت به لیست', 'callback_data' => 'recheckcrypto', '_rxcolor' => 'navigation:crypto_back', '_rxkeep' => true]],
-                ],
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('crypto_manual_detail', [
+                    'resubmit' => $rccResubmitBtn,
+                    'back' => ['text' => '🔙 بازگشت به لیست', 'callback_data' => 'recheckcrypto', '_rxcolor' => 'navigation:crypto_back', '_rxkeep' => true],
+                ], [['resubmit'], ['back']]),
             ], JSON_UNESCAPED_UNICODE);
             if ($message_id) {
                 Editmessagetext($from_id, $message_id, $rccVText, $rccVKb);

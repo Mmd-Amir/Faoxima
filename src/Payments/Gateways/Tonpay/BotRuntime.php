@@ -271,16 +271,17 @@ final class BotRuntime
 
     public static function tonpayCustomFollowUpKeyboard(array $state)
     {
-        $rows = [[rx_payment_button('tonpay', 'view_details', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'tpc_view_' . $state['order_id']])]];
+        $buttons = ['view_details' => rx_payment_button('tonpay', 'view_details', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'tpc_view_' . $state['order_id']])];
         $supportUrl = self::tonpayCustomSupportUrl();
         if ($supportUrl !== '') {
-            $rows[] = [rx_payment_button('tonpay', 'support', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_support'), 'url' => $supportUrl])];
+            $buttons['support'] = rx_payment_button('tonpay', 'support', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_support'), 'url' => $supportUrl]);
         }
         $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $state['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
         if ($followRow) {
-            $rows[] = $followRow;
+            $buttons['follow_link'] = $followRow[0];
         }
-        $rows[] = [rx_payment_button('tonpay', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_pending_list'), 'callback_data' => 'tpc_list'])];
+        $buttons['pending_list'] = rx_payment_button('tonpay', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_pending_list'), 'callback_data' => 'tpc_list']);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tonpay_followup', $buttons, [['view_details'], ['support'], ['follow_link'], ['pending_list']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 
@@ -289,45 +290,38 @@ final class BotRuntime
         $orderId = $state['order_id'];
         $open = in_array($state['phase'], ['awaiting_payment', 'receipt_available'], true);
         $less = $state['phase'] === 'action_required_less';
-        $rows = [];
+        $buttons = [];
         if ($open) {
-            $copyRow = [];
             if ($state['card_complete']) {
-                $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_card'), 'copy_text' => ['text' => preg_replace('/[\s\-]/', '', $state['card_number'])], '_rxck' => 'card_num'], 'copy_card');
+                $buttons['copy_card'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_card'), 'copy_text' => ['text' => preg_replace('/[\s\-]/', '', $state['card_number'])], '_rxck' => 'card_num'], 'copy_card');
             }
-            $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_amount'), 'copy_text' => ['text' => (string) $state['payable_rial']], '_rxck' => 'card_amount'], 'copy_amount');
-            $rows[] = $copyRow;
+            $buttons['copy_amount'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_amount'), 'copy_text' => ['text' => (string) $state['payable_rial']], '_rxck' => 'card_amount'], 'copy_amount');
         } elseif ($less) {
-            $copyRow = [];
             if ($state['remaining_card_complete']) {
-                $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_remaining_card'), 'copy_text' => ['text' => preg_replace('/[\s\-]/', '', $state['remaining_card_number'])], '_rxck' => 'remaining_card_num'], 'copy_card');
+                $buttons['copy_card'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_remaining_card'), 'copy_text' => ['text' => preg_replace('/[\s\-]/', '', $state['remaining_card_number'])], '_rxck' => 'remaining_card_num'], 'copy_card');
             }
-            $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_remaining_amount'), 'copy_text' => ['text' => (string) $state['remaining_payable_rial']], '_rxck' => 'remaining_card_amount'], 'copy_amount');
-            $rows[] = $copyRow;
+            $buttons['copy_amount'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_remaining_amount'), 'copy_text' => ['text' => (string) $state['remaining_payable_rial']], '_rxck' => 'remaining_card_amount'], 'copy_amount');
         }
         if ($open && !$state['change_card_exhausted'] && $state['show_change_card'] !== 0) {
             $changeLabel = $state['change_card_wait'] > 0
                 ? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_change_card_wait', ['seconds' => $state['change_card_wait']])
                 : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_change_card');
-            $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => $changeLabel, 'callback_data' => 'tpc_chg_' . $orderId], 'change_card')];
+            $buttons['change_card'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => $changeLabel, 'callback_data' => 'tpc_chg_' . $orderId], 'change_card');
         }
         if ($state['can_refund']) {
-            $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_refund_card'), 'callback_data' => 'tpc_rfd_' . $orderId], 'refund_card')];
+            $buttons['refund_card'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_refund_card'), 'callback_data' => 'tpc_rfd_' . $orderId], 'refund_card');
         }
-        $actionRow = [];
         if (!$state['terminal'] && $state['phase'] !== 'confirming') {
-            $actionRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_check_status'), 'callback_data' => 'tpc_chk_' . $orderId], 'check_status');
+            $buttons['check_status'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_check_status'), 'callback_data' => 'tpc_chk_' . $orderId], 'check_status');
         }
         if ($state['can_submit_receipt']) {
-            $actionRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => $less ? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_remaining') : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_payment'), 'callback_data' => 'tpc_rcp_' . $orderId], 'send_receipt');
-        }
-        if (!empty($actionRow)) {
-            $rows[] = $actionRow;
+            $buttons['send_receipt'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => $less ? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_remaining') : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_payment'), 'callback_data' => 'tpc_rcp_' . $orderId], 'send_receipt');
         }
         if ($state['can_cancel']) {
-            $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'tpc_can_' . $orderId], 'cancel_transaction')];
+            $buttons['cancel_transaction'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'tpc_can_' . $orderId], 'cancel_transaction');
         }
-        $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_main'), 'callback_data' => 'backuser'], 'back_main')];
+        $buttons['back_main'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_main'), 'callback_data' => 'backuser'], 'back_main');
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange($less ? 'tonpay_page_remaining' : 'tonpay_page', $buttons, [['copy_card', 'copy_amount'], ['change_card'], ['refund_card'], ['check_status', 'send_receipt'], ['cancel_transaction'], ['back_main']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 
@@ -372,17 +366,19 @@ final class BotRuntime
                     $lines[] = \Faoxima\Telegram\Support\MessageTemplates::get('payment_tonpay_line_receipt_wait', ['remaining' => self::tonpayCustomFormatClock($state['receipt_wait_remaining'])]);
                 }
                 $lines[] = '';
-                $buttons = [rx_payment_button('tonpay', 'list_view', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'tpc_view_' . $state['order_id']])];
+                $buttons = ['list_view' => rx_payment_button('tonpay', 'list_view', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'tpc_view_' . $state['order_id']])];
                 if ($state['can_submit_receipt']) {
-                    $buttons[] = rx_payment_button('tonpay', 'list_receipt', ['text' => $state['phase'] === 'action_required_less' ? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_remaining') : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_payment'), 'callback_data' => 'tpc_rcp_' . $state['order_id']]);
+                    $buttons['list_receipt'] = rx_payment_button('tonpay', 'list_receipt', ['text' => $state['phase'] === 'action_required_less' ? \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_remaining') : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_send_receipt_payment'), 'callback_data' => 'tpc_rcp_' . $state['order_id']]);
                 }
                 if ($state['can_refund']) {
-                    $buttons[] = rx_payment_button('tonpay', 'list_refund', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_refund_card_short'), 'callback_data' => 'tpc_rfd_' . $state['order_id']]);
+                    $buttons['list_refund'] = rx_payment_button('tonpay', 'list_refund', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_refund_card_short'), 'callback_data' => 'tpc_rfd_' . $state['order_id']]);
                 }
                 if ($state['can_cancel']) {
-                    $buttons[] = rx_payment_button('tonpay', 'list_cancel', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'tpc_can_' . $state['order_id']]);
+                    $buttons['list_cancel'] = rx_payment_button('tonpay', 'list_cancel', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'tpc_can_' . $state['order_id']]);
                 }
-                $rows[] = $buttons;
+                foreach (\Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tonpay_pending_actions', $buttons, [['list_view', 'list_receipt', 'list_refund', 'list_cancel']]) as $row) {
+                    $rows[] = $row;
+                }
             }
             $text = implode("\n", $lines);
         }
@@ -393,10 +389,10 @@ final class BotRuntime
     public static function tonpayCustomBotCancelConfirmView($orderId, $backData)
     {
         $text = \Faoxima\Telegram\Support\MessageTemplates::get('payment_tonpay_cancel_confirm');
-        $keyboard = json_encode(['inline_keyboard' => [
-            [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_confirm_yes'), 'callback_data' => 'tpc_cny_' . $orderId], 'cancel_confirm_approve')],
-            [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => $backData], 'cancel_confirm_back')],
-        ]], JSON_UNESCAPED_UNICODE);
+        $keyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tonpay_cancel_confirm', [
+            'approve' => \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_confirm_yes'), 'callback_data' => 'tpc_cny_' . $orderId], 'cancel_confirm_approve'),
+            'back' => \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => $backData], 'cancel_confirm_back'),
+        ], [['approve'], ['back']])], JSON_UNESCAPED_UNICODE);
         return ['text' => $text, 'keyboard' => $keyboard];
     }
 

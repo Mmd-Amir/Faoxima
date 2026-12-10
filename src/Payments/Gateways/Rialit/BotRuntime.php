@@ -57,19 +57,20 @@ final class BotRuntime
         if ((int) ($report['rialit_payer_fee'] ?? 0) > 0) {
             $text .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_rialit_line_payer_amount', ['amount' => number_format((int) $report['rialit_payer_amount'])]);
         }
-        $rows = [];
+        $buttons = [];
         if (\Faoxima\Payments\Gateways\Rialit\PaymentOrders::linkAvailable($report)) {
-            $rows[] = [rx_payment_button('rialit', 'continue_link', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_continue'), 'url' => \Faoxima\Payments\Gateways\Rialit\Client::paymentUrl($report['rialit_token'])])];
+            $buttons['continue_link'] = rx_payment_button('rialit', 'continue_link', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_continue'), 'url' => \Faoxima\Payments\Gateways\Rialit\Client::paymentUrl($report['rialit_token'])]);
         }
-        $rows[] = [rx_payment_button('rialit', 'check_status', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_check_status'), 'callback_data' => 'rl_view_' . $orderId])];
+        $buttons['check_status'] = rx_payment_button('rialit', 'check_status', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_check_status'), 'callback_data' => 'rl_view_' . $orderId]);
         if ((int) ($report['rialit_abandoned_at'] ?? 0) === 0 && in_array($localStatus, ['unpaid','pending','waiting','expire','cancelled'], true) && $remoteStatus !== 'paid') {
-            $rows[] = [rx_payment_button('rialit', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_cancel_new'), 'callback_data' => 'rl_cancel_' . $orderId])];
+            $buttons['cancel_transaction'] = rx_payment_button('rialit', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_cancel_new'), 'callback_data' => 'rl_cancel_' . $orderId]);
         }
         $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $orderId, 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
         if ($followRow) {
-            $rows[] = $followRow;
+            $buttons['follow_link'] = $followRow[0];
         }
-        $rows[] = [rx_payment_button('rialit', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_pending_list'), 'callback_data' => 'tpc_list'])];
+        $buttons['pending_list'] = rx_payment_button('rialit', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_pending_list'), 'callback_data' => 'tpc_list']);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('rialit_followup', $buttons, [['continue_link'], ['check_status'], ['cancel_transaction'], ['follow_link'], ['pending_list']]);
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }
 

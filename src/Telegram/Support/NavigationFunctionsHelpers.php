@@ -44,6 +44,15 @@ final class NavigationFunctionsHelpers
 
     public static function rxBotServiceUsernameButtons(array $services, int $requestedPage, string $callbackPrefix, bool $showNotes, array $pageLabels, string $serviceCallbackPrefix = 'quickview_'): array
     {
+        [$rows, $pagination] = self::rxBotServiceUsernameButtonRows($services, $requestedPage, $callbackPrefix, $showNotes, $pageLabels, $serviceCallbackPrefix);
+        if ($pagination !== []) {
+            $rows[] = $pagination;
+        }
+        return $rows;
+    }
+
+    public static function rxBotServiceUsernameButtonRows(array $services, int $requestedPage, string $callbackPrefix, bool $showNotes, array $pageLabels, string $serviceCallbackPrefix = 'quickview_'): array
+    {
         $perPage = 5;
         $totalPages = (int) ceil(count($services) / $perPage);
         $page = max(1, min($requestedPage, $totalPages));
@@ -72,10 +81,7 @@ final class NavigationFunctionsHelpers
                 '_rxcolor' => 'subscription_list:next',
             ];
         }
-        if ($pagination !== []) {
-            $buttons[] = $pagination;
-        }
-        return $buttons;
+        return [$buttons, $pagination];
     }
 
     public static function rxBotResetPendingTransfer($pdo, $fromId, array &$user): void

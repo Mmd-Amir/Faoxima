@@ -85,6 +85,8 @@ if (\Faoxima\Admin\Web\Pages\ServiceKeyboardLayout::handle(
         kmRaw: $kmRaw ?? null,
         kmRows: $kmRows ?? null,
         label: $label,
+        layoutGroup: $layoutGroup,
+        layoutState: $layoutState,
         mkBtn: $mkBtn,
         mkCfgHead: $mkCfgHead,
         mkIndividual: $mkIndividual,
@@ -112,6 +114,7 @@ if (\Faoxima\Admin\Web\Pages\ServiceKeyboardScreenRegistry::handle(
         adminWebPage: $adminWebPage ?? null,
         catalogSamples: $catalogSamples ?? null,
         label: $label,
+        layoutGroup: $layoutGroup ?? null,
         mkBtn: $mkBtn ?? null,
         mkCfgHead: $mkCfgHead ?? null,
         mkIndividual: $mkIndividual ?? null,
@@ -132,6 +135,7 @@ if (\Faoxima\Admin\Web\Pages\ServiceKeyboardServiceScreens::handle(
         SCREENS: $SCREENS ?? null,
         addScreen: $addScreen ?? null,
         adminWebPage: $adminWebPage ?? null,
+        catalogSamples: $catalogSamples ?? null,
         factoryDefaultsMap: $factoryDefaultsMap ?? null,
         firstScreenId: $firstScreenId,
         gateway: $gateway,
@@ -139,6 +143,7 @@ if (\Faoxima\Admin\Web\Pages\ServiceKeyboardServiceScreens::handle(
         gatewayInternalSamples: $gatewayInternalSamples,
         key: $key,
         label: $label,
+        layoutGroup: $layoutGroup ?? null,
         mkBtn: $mkBtn ?? null,
         mkIndividual: $mkIndividual ?? null,
         role: $role,
@@ -152,6 +157,72 @@ if (\Faoxima\Admin\Web\Pages\ServiceKeyboardServiceScreens::handle(
 }
 
 unset($adminWebPage);
+$skbGripIcon = \Faoxima\Admin\Web\Support\Icons::icon('grip-vertical', 'svg-icon svg-sm');
+$skbRenderKey = static function (array $btn, bool $movable) use ($skbGripIcon): string {
+    $kind = (string) ($btn['kind'] ?? 'family');
+    if ($kind === 'static') {
+        return '<div class="skb-key is-static"><span class="skb-key__label">' . htmlspecialchars((string) ($btn['label'] ?? '')) . '</span></div>';
+    }
+    $attrs = [
+        'type' => 'button',
+        'class' => 'skb-key' . (!empty($btn['header']) ? ' skb-key--head' : ''),
+        'data-kind' => $kind,
+        'data-menu' => (string) ($btn['menu'] ?? ''),
+        'data-key' => (string) ($btn['key'] ?? ''),
+        'data-fallback-key' => (string) ($btn['fallback_key'] ?? ''),
+        'data-fallback-menu' => (string) ($btn['fallback_menu'] ?? ''),
+        'data-fallback-secondary' => (string) ($btn['fallback_secondary'] ?? ''),
+        'data-auto' => (string) ($btn['auto'] ?? ''),
+        'data-style' => (string) ($btn['style'] ?? 'default'),
+        'data-scopes' => implode(',', (array) ($btn['scopes'] ?? [])),
+        'data-sample' => !empty($btn['sample']) ? '1' : '',
+    ];
+    if (!empty($btn['token'])) { $attrs['data-token'] = (string) $btn['token']; }
+    if (!empty($btn['item'])) { $attrs['data-item'] = (string) $btn['item']; }
+    if (!empty($btn['role'])) { $attrs['data-role'] = (string) $btn['role']; }
+    if (!empty($btn['family_label'])) { $attrs['data-family-label'] = (string) $btn['family_label']; }
+    if (!empty($btn['cond'])) { $attrs['title'] = (string) $btn['cond']; }
+    if (isset($btn['lid'])) { $attrs['data-lid'] = (string) $btn['lid']; }
+    if (!empty($btn['follow'])) { $attrs['data-follow'] = '1'; }
+    if ($movable) { $attrs['aria-describedby'] = 'skb-move-help'; }
+    $attrs['aria-label'] = 'ویرایش رنگ «' . (string) ($btn['label'] ?? '') . '»';
+    $html = '<button';
+    foreach ($attrs as $attrName => $attrVal) {
+        $html .= ' ' . $attrName . '="' . htmlspecialchars((string) $attrVal, ENT_QUOTES, 'UTF-8') . '"';
+    }
+    $html .= '>';
+    if ($movable) {
+        $html .= '<span class="skb-key__grip" title="کشیدن برای جابه‌جایی" aria-hidden="true">' . $skbGripIcon . '</span>';
+    }
+    $html .= '<span class="skb-key__label">' . htmlspecialchars((string) ($btn['label'] ?? '')) . '</span>';
+    if (!empty($btn['badge'])) {
+        $html .= '<span class="skb-key__badge ' . htmlspecialchars((string) ($btn['badge_class'] ?? '')) . '">' . htmlspecialchars((string) $btn['badge']) . '</span>';
+    }
+    if (!empty($btn['cond'])) {
+        $html .= '<span class="skb-key__cond" aria-hidden="true"></span>';
+    }
+    return $html . '</button>';
+};
+$skbRenderItem = static function (array $item) use ($skbGripIcon, $skbRenderKey): string {
+    $grip = '<span class="skb-key__grip" title="کشیدن برای جابه‌جایی" aria-hidden="true">' . $skbGripIcon . '</span>';
+    $lid = htmlspecialchars((string) ($item['lid'] ?? ''), ENT_QUOTES, 'UTF-8');
+    if (isset($item['block']) && is_array($item['block'])) {
+        $html = '<div class="skb-block" data-lid="' . $lid . '" data-block="1" role="group" tabindex="0" aria-label="' . htmlspecialchars((string) ($item['block_label'] ?? ''), ENT_QUOTES, 'UTF-8') . '" aria-describedby="skb-move-help">' . $grip;
+        if (!empty($item['block_label'])) {
+            $html .= '<span class="skb-block__label">' . htmlspecialchars((string) $item['block_label']) . '</span>';
+        }
+        foreach ($item['block'] as $inner) {
+            $html .= ($inner['kind'] ?? '') === 'static'
+                ? '<div class="skb-key is-static"><span class="skb-key__label">' . htmlspecialchars((string) ($inner['label'] ?? '')) . '</span></div>'
+                : $skbRenderKey($inner, false);
+        }
+        return $html . '</div>';
+    }
+    if (($item['kind'] ?? '') === 'static') {
+        return '<div class="skb-key is-static is-movable" data-lid="' . $lid . '" tabindex="0" aria-describedby="skb-move-help">' . $grip . '<span class="skb-key__label">' . htmlspecialchars((string) ($item['label'] ?? '')) . '</span></div>';
+    }
+    return $skbRenderKey($item, true);
+};
 ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl" data-theme="dark" data-color="blue">
@@ -290,7 +361,7 @@ unset($adminWebPage);
         .skb-key[data-style="success"] .skb-key__cond,
         .skb-key[data-style="danger"] .skb-key__cond { background:#fff; opacity:.75; }
         .skb-kb--table .skb-kb-scroll { overflow-x:auto; overscroll-behavior-x:contain; padding-bottom:2px; }
-        .skb-kb--table .skb-row { display:grid; grid-template-columns:1fr 1fr 1.15fr; min-width:520px; }
+        .skb-kb--table .skb-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); min-width:520px; }
         .skb-legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:10px 2px 0; font-size:11px; color:var(--text-dim); }
         .skb-legend span.item { display:inline-flex; align-items:center; gap:6px; }
         .skb-legend .dot { width:7px; height:7px; border-radius:50%; background:#f59e0b; display:inline-block; }
@@ -347,6 +418,54 @@ unset($adminWebPage);
             background: var(--surface-1);
             border-color: var(--border-soft);
         }
+        .skb-group { position:relative; margin:0 0 10px; padding:10px; border:1px dashed var(--accent-mid); border-radius:var(--radius-lg); background:color-mix(in srgb, var(--accent-soft) 45%, transparent); }
+        .skb-group:last-child { margin-bottom:0; }
+        .skb-group-head { direction:rtl; display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:12px; }
+        .skb-group-title { font-weight:800; color:var(--text-main); }
+        .skb-group-tag { font-size:10.5px; color:var(--accent); border:1px solid var(--accent-mid); border-radius:100px; padding:1px 8px; white-space:nowrap; }
+        .skb-group-note { direction:rtl; margin:0 0 8px; font-size:11px; line-height:1.8; color:var(--text-muted); }
+        .skb-group.is-pending { border-style:solid; border-color:#f59e0b; }
+        .skb-group.is-failed { border-style:solid; border-color:#ef4444; }
+        .skb-group.drop-deny { border-color:#ef4444; }
+        .skb-group .skb-row { min-height:50px; }
+        .skb-block { direction:rtl; display:flex; flex:1 1 0; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; padding:5px; border:1px dashed var(--border-mid); border-radius:var(--radius-md); background:var(--surface-2); }
+        .skb-block > .skb-key { flex:1 1 0; min-height:42px; }
+        .skb-block__label { flex:0 0 100%; font-size:10.5px; font-weight:700; color:var(--text-dim); }
+        .skb-group[data-layout="services_results"] .skb-block[data-lid="pagination"] { direction:ltr; }
+        .skb-group[data-layout="services_results"] .skb-block[data-lid="pagination"] .skb-block__label { direction:rtl; }
+        .skb-block.is-dragging { opacity:.35; }
+        .skb-block.drop-before { box-shadow:-4px 0 0 0 var(--accent); }
+        .skb-block.drop-after { box-shadow:4px 0 0 0 var(--accent); }
+        .skb-key.is-static.is-movable { opacity:.85; cursor:default; }
+        .skb-fixed-label { direction:rtl; margin:12px 2px 8px; font-size:11px; font-weight:700; color:var(--text-dim); }
+        .skb-key__grip { display:inline-grid; place-items:center; width:22px; height:28px; border-radius:6px; color:inherit; opacity:.7; cursor:grab; touch-action:none; flex-shrink:0; }
+        .skb-key__grip:hover { opacity:1; background:color-mix(in srgb, currentColor 14%, transparent); }
+        .skb-row__grip { display:grid; place-items:center; width:24px; flex:0 0 24px; border-radius:var(--radius-md); color:var(--text-dim); cursor:grab; touch-action:none; }
+        .skb-row__grip:hover { color:var(--text-main); background:var(--surface-2); }
+        .skb-key.is-dragging, .skb-row.is-dragging { opacity:.35; }
+        .skb-drag-ghost { position:fixed; z-index:5000; pointer-events:none; opacity:.92; margin:0; box-shadow:0 12px 30px rgba(0,0,0,.4); transform:rotate(1.5deg); }
+        .skb-key.drop-before { box-shadow:-4px 0 0 0 var(--accent); }
+        .skb-key.drop-after { box-shadow:4px 0 0 0 var(--accent); }
+        .skb-row.drop-into { outline:2px dashed var(--accent); outline-offset:2px; border-radius:var(--radius-md); }
+        .skb-row.drop-above { box-shadow:0 -4px 0 0 var(--accent); }
+        .skb-row.drop-below { box-shadow:0 4px 0 0 var(--accent); }
+        .skb-gap { height:12px; margin:-4px 0 4px; border-radius:6px; }
+        .skb-gap.drop-gap { background:var(--accent); opacity:.6; }
+        .skb-layout-state { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); }
+        .skb-layout-state[hidden] { display:none; }
+        .skb-layout-state.is-error { color:#ef4444; }
+        .skb-layout-state.is-saving { color:#f59e0b; }
+        .skb-layout-state.is-saved { color:#22c55e; }
+        .skb-kb--table .skb-group { min-width:542px; }
+        .skb-kb--table .skb-group[data-mode="free"] .skb-row { display:flex; min-width:0; }
+        @media (max-width:640px) {
+            .skb-kb--table .skb-group { min-width:482px; }
+        }
+        .skb-legend .svg-icon { width:13px; height:13px; vertical-align:middle; }
+        body.skb-dragging { user-select:none; -webkit-user-select:none; cursor:grabbing; }
+        @media (prefers-reduced-motion: reduce) {
+            .skb-drag-ghost { transform:none; }
+        }
     </style>
 </head>
 <body class="fx-service-keyboard">
@@ -363,7 +482,9 @@ echo json_encode([
     'mainStyles'      => empty($keyboardMain) ? new stdClass() : $keyboardMain,
     'mainTokens'      => array_keys($MAIN_TOKEN_MAP),
     'useDefaults'     => $useBuiltinDefaults,
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    'layouts'         => $layoutState,
+    'csrf'            => \Faoxima\Admin\Web\Support\Csrf::fx_csrf_token(),
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
 ?>
 </script>
 
@@ -382,6 +503,14 @@ echo json_encode([
         <button type="button" class="btn btn-outline btn-sm" id="skb-reset-screen" title="حذف رنگ همه دکمه‌های بخش نمایش‌داده‌شده">
             <?php echo \Faoxima\Admin\Web\Support\Icons::icon('rotate-left', 'svg-icon svg-sm'); ?>
             <span>حذف رنگ این بخش</span>
+        </button>
+        <div class="skb-layout-state" id="skb-layout-state" role="status" aria-live="polite" hidden>
+            <span id="skb-layout-state-text"></span>
+            <button type="button" class="btn btn-outline btn-sm" id="skb-layout-retry" hidden>تلاش دوباره</button>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="skb-reset-layouts" aria-label="بازگردانی همه چیدمان‌های پیش‌فرض" title="چیدمان همه کیبوردهای این صفحه را به پیش‌فرض برمی‌گرداند؛ رنگ‌ها حفظ می‌شوند">
+            <?php echo \Faoxima\Admin\Web\Support\Icons::icon('grip-horizontal', 'svg-icon svg-sm'); ?>
+            <span>بازگردانی همه چیدمان‌های پیش‌فرض</span>
         </button>
         <a class="btn btn-outline btn-sm" href="keyboard.php">
             <?php echo \Faoxima\Admin\Web\Support\Icons::icon('keyboard', 'svg-icon svg-sm'); ?>
@@ -469,49 +598,35 @@ echo json_encode([
                 <div class="skb-kb<?php echo !empty($screen['table']) ? ' skb-kb--table' : ''; ?>" role="group" aria-label="<?php echo htmlspecialchars($screen['title']); ?>" <?php echo $sid === 'lists' ? 'data-list-panel="general" data-list-label="دکمه‌های عمومی"' : ''; ?> <?php echo $sid === 'gateway_internals' ? 'data-gateway-buttons' : ''; ?>>
                     <?php if (!empty($screen['table'])): ?><div class="skb-kb-scroll"><?php endif; ?>
                     <?php foreach ($screen['rows'] as $row): ?>
+                    <?php if (isset($row['_label'])): ?>
+                    <div class="skb-fixed-label"><?php echo htmlspecialchars((string) $row['_label']); ?></div>
+                    <?php continue; endif; ?>
+                    <?php if (isset($row['_group'])): $layoutBlock = $row['_group']; ?>
+                    <div class="skb-group" data-layout="<?php echo htmlspecialchars((string) $layoutBlock['keyboard']); ?>" data-mode="<?php echo htmlspecialchars((string) $layoutBlock['mode']); ?>" data-max="<?php echo (int) $layoutBlock['max']; ?>" data-default="<?php echo htmlspecialchars((string) json_encode($layoutBlock['default'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>" role="group" aria-label="<?php echo htmlspecialchars('چیدمان ' . $layoutBlock['title']); ?>">
+                        <div class="skb-group-head">
+                            <span class="skb-group-title"><?php echo htmlspecialchars((string) $layoutBlock['title']); ?></span>
+                            <span class="skb-group-tag"><?php echo $layoutBlock['mode'] === 'columns' ? 'ترتیب ستون‌ها قابل تغییر' : 'قابل جابه‌جایی'; ?></span>
+                        </div>
+                        <?php if ($layoutBlock['note'] !== ''): ?>
+                        <p class="skb-group-note"><?php echo htmlspecialchars($layoutBlock['note']); ?></p>
+                        <?php endif; ?>
+                        <div class="skb-group-rows">
+                            <?php foreach ($layoutBlock['rows'] as $layoutRow): ?>
+                            <div class="skb-row" data-layout-row>
+                                <?php if ($layoutBlock['mode'] === 'free'): ?><span class="skb-row__grip" title="کشیدن برای جابه‌جایی ردیف" aria-hidden="true"><?php echo $skbGripIcon; ?></span><?php endif; ?>
+                                <?php foreach ($layoutRow as $btn) { echo $skbRenderItem($btn); } ?>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if (!empty($layoutBlock['follow'])): ?>
+                        <div class="skb-row" data-follow-row>
+                            <?php foreach (($layoutBlock['rows'][0] ?? []) as $headBtn) { if (isset($layoutBlock['follow'][$headBtn['lid']])) { echo $skbRenderKey($layoutBlock['follow'][$headBtn['lid']], false); } } ?>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                    <?php continue; endif; ?>
                     <div class="skb-row">
-                        <?php foreach ($row as $btn): ?>
-                        <?php
-                        $kind = (string) ($btn['kind'] ?? 'family');
-                        if ($kind === 'static') {
-                            echo '<div class="skb-key is-static"><span class="skb-key__label">' . htmlspecialchars((string) ($btn['label'] ?? '')) . '</span></div>';
-                            continue;
-                        }
-                        $attrs = [
-                            'type' => 'button',
-                            'class' => 'skb-key' . (!empty($btn['header']) ? ' skb-key--head' : ''),
-                            'data-kind' => $kind,
-                            'data-menu' => (string) ($btn['menu'] ?? ''),
-                            'data-key' => (string) ($btn['key'] ?? ''),
-                            'data-fallback-key' => (string) ($btn['fallback_key'] ?? ''),
-                            'data-fallback-menu' => (string) ($btn['fallback_menu'] ?? ''),
-                            'data-fallback-secondary' => (string) ($btn['fallback_secondary'] ?? ''),
-                            'data-auto' => (string) ($btn['auto'] ?? ''),
-                            'data-style' => (string) ($btn['style'] ?? 'default'),
-                            'data-scopes' => implode(',', (array) ($btn['scopes'] ?? [])),
-                            'data-sample' => !empty($btn['sample']) ? '1' : '',
-                        ];
-                        if (!empty($btn['token'])) { $attrs['data-token'] = (string) $btn['token']; }
-                        if (!empty($btn['item'])) { $attrs['data-item'] = (string) $btn['item']; }
-                        if (!empty($btn['role'])) { $attrs['data-role'] = (string) $btn['role']; }
-                        if (!empty($btn['family_label'])) { $attrs['data-family-label'] = (string) $btn['family_label']; }
-                        if (!empty($btn['cond'])) { $attrs['title'] = (string) $btn['cond']; }
-                        $attrs['aria-label'] = 'ویرایش رنگ «' . (string) ($btn['label'] ?? '') . '»';
-                        echo '<button';
-                        foreach ($attrs as $attrName => $attrVal) {
-                            echo ' ' . $attrName . '="' . htmlspecialchars((string) $attrVal, ENT_QUOTES, 'UTF-8') . '"';
-                        }
-                        echo '>';
-                        echo '<span class="skb-key__label">' . htmlspecialchars((string) ($btn['label'] ?? '')) . '</span>';
-                        if (!empty($btn['badge'])) {
-                            echo '<span class="skb-key__badge ' . htmlspecialchars((string) ($btn['badge_class'] ?? '')) . '">' . htmlspecialchars((string) $btn['badge']) . '</span>';
-                        }
-                        if (!empty($btn['cond'])) {
-                            echo '<span class="skb-key__cond" aria-hidden="true"></span>';
-                        }
-                        echo '</button>';
-                        ?>
-                        <?php endforeach; ?>
+                        <?php foreach ($row as $btn) { echo $skbRenderKey($btn, false); } ?>
                     </div>
                     <?php endforeach; ?>
                     <?php if (!empty($screen['table'])): ?></div><?php endif; ?>
@@ -538,6 +653,9 @@ echo json_encode([
                 <div class="skb-legend">
                     <span class="item"><span class="dot"></span> دکمه شرطی</span>
                     <span class="item">برای ویرایش رنگ فقط همان دکمه روی آن بزنید.</span>
+                    <?php if (array_filter($screen['rows'], static fn ($layoutCandidate) => isset($layoutCandidate['_group']))): ?>
+                    <span class="item"><?php echo $skbGripIcon; ?> برای جابه‌جایی، دستگیره دکمه یا ردیف را بکشید.</span>
+                    <?php endif; ?>
                 </div>
             </section>
             <?php endforeach; ?>
@@ -546,6 +664,7 @@ echo json_encode([
 </div>
 
 <div id="skb-toast" class="kb-toast" role="status" aria-live="polite"></div>
+<p id="skb-move-help" hidden>برای جابه‌جایی، دستگیره را بکشید یا با Alt و کلیدهای جهت‌نما دکمه را جابه‌جا کنید.</p>
 
 <div id="skb-modal" class="kb-modal" role="dialog" aria-modal="true" aria-labelledby="skb-modal-title">
     <div class="kb-modal__box">
@@ -1196,6 +1315,582 @@ echo json_encode([
         showToast('رنگ همه دکمه‌های این بخش حذف شد', 'success');
     }
 
+    var layoutData = data.layouts || {};
+    var layoutEpoch = typeof layoutData.epoch === 'number' ? layoutData.epoch : 0;
+    var layoutVersions = layoutData.versions && !Array.isArray(layoutData.versions) ? layoutData.versions : {};
+    var csrfToken = typeof data.csrf === 'string' ? data.csrf : '';
+    var layoutQueue = {};
+    var layoutRetry = null;
+    var layoutConfirmed = {};
+    var layoutBusy = false;
+    var layoutResetting = false;
+    var layoutNeedsToken = false;
+    var layoutStateTimer = null;
+    var rowGripTemplate = null;
+    var layoutDrag = null;
+
+    function layoutGroups(keyboard) {
+        return Array.from(document.querySelectorAll('.skb-group[data-layout]')).filter(function(group) {
+            return !keyboard || group.dataset.layout === keyboard;
+        });
+    }
+
+    function groupRowEls(group) {
+        return Array.from(group.querySelectorAll('.skb-group-rows > [data-layout-row]'));
+    }
+
+    function rowKeys(row) {
+        return Array.from(row.children).filter(function(el) { return el.matches('[data-lid]'); });
+    }
+
+    function rowHasBlock(row) {
+        return rowKeys(row).some(function(el) { return el.dataset.block === '1'; });
+    }
+
+    function groupRows(group) {
+        return groupRowEls(group).map(function(row) {
+            return rowKeys(row).map(function(key) { return key.dataset.lid; });
+        }).filter(function(row) { return row.length > 0; });
+    }
+
+    function groupIds(group) {
+        var ids = [];
+        groupRows(group).forEach(function(row) { ids = ids.concat(row); });
+        return ids;
+    }
+
+    function groupDefault(group) {
+        try {
+            var rows = JSON.parse(group.dataset.default || '[]');
+            return Array.isArray(rows) ? rows : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function groupMax(group) {
+        return Math.max(1, Number(group.dataset.max) || 1);
+    }
+
+    function groupMode(group) {
+        return group.dataset.mode || 'free';
+    }
+
+    function sameRows(a, b) {
+        return JSON.stringify(a) === JSON.stringify(b);
+    }
+
+    function arrangeIds(available, defaultRows, saved) {
+        var availableSet = Object.create(null);
+        available.forEach(function(id) { availableSet[id] = true; });
+        var rank = Object.create(null);
+        var count = 0;
+        var base = [];
+        defaultRows.forEach(function(row) {
+            var clean = [];
+            (Array.isArray(row) ? row : []).forEach(function(id) {
+                if (availableSet[id] && rank[id] === undefined) { rank[id] = count++; clean.push(id); }
+            });
+            if (clean.length) base.push(clean);
+        });
+        available.forEach(function(id) {
+            if (rank[id] === undefined) { rank[id] = count++; base.push([id]); }
+        });
+        if (!Array.isArray(saved)) return base;
+        var rows = [];
+        var placed = Object.create(null);
+        saved.forEach(function(row) {
+            var clean = [];
+            (Array.isArray(row) ? row : []).forEach(function(id) {
+                if (availableSet[id] && !placed[id]) { placed[id] = true; clean.push(id); }
+            });
+            if (clean.length) rows.push(clean);
+        });
+        base.forEach(function(row) {
+            var missing = row.filter(function(id) { return !placed[id]; });
+            if (!missing.length) return;
+            var target = rank[missing[0]];
+            var before = -1, beforeRank = -1, after = -1, afterRank = Infinity;
+            rows.forEach(function(line, index) {
+                line.forEach(function(id) {
+                    var position = rank[id];
+                    if (position === undefined) return;
+                    if (position < target && position > beforeRank) { beforeRank = position; before = index; }
+                    if (position > target && position < afterRank) { afterRank = position; after = index; }
+                });
+            });
+            rows.splice(before >= 0 ? before + 1 : (after >= 0 ? after : rows.length), 0, missing);
+            missing.forEach(function(id) { placed[id] = true; });
+        });
+        return rows;
+    }
+
+    function createLayoutRow(group) {
+        var row = document.createElement('div');
+        row.className = 'skb-row';
+        row.setAttribute('data-layout-row', '');
+        if (groupMode(group) === 'free' && rowGripTemplate) row.appendChild(rowGripTemplate.cloneNode(true));
+        return row;
+    }
+
+    function syncFollow(group) {
+        var follow = group.querySelector('[data-follow-row]');
+        if (!follow) return;
+        (groupRows(group)[0] || []).forEach(function(id) {
+            var cell = Array.from(follow.children).find(function(el) { return el.dataset && el.dataset.lid === id; });
+            if (cell) follow.appendChild(cell);
+        });
+    }
+
+    function normalizeGroup(group) {
+        groupRowEls(group).forEach(function(row) {
+            if (!rowKeys(row).length) row.remove();
+        });
+        syncFollow(group);
+    }
+
+    function renderGroupRows(group, rows) {
+        if (layoutDrag && layoutDrag.group === group) clearLayoutDrag(layoutDrag);
+        var container = group.querySelector('.skb-group-rows');
+        var keys = Object.create(null);
+        container.querySelectorAll('[data-lid]').forEach(function(key) { keys[key.dataset.lid] = key; });
+        container.replaceChildren();
+        rows.forEach(function(row) {
+            var rowEl = createLayoutRow(group);
+            row.forEach(function(id) { if (keys[id]) { rowEl.appendChild(keys[id]); delete keys[id]; } });
+            if (rowKeys(rowEl).length) container.appendChild(rowEl);
+        });
+        Object.keys(keys).forEach(function(id) {
+            var rowEl = createLayoutRow(group);
+            rowEl.appendChild(keys[id]);
+            container.appendChild(rowEl);
+        });
+        syncFollow(group);
+    }
+
+    function markLayoutGroups(keyboard, state) {
+        layoutGroups(keyboard).forEach(function(group) {
+            group.classList.toggle('is-pending', state === 'pending');
+            group.classList.toggle('is-failed', state === 'failed');
+        });
+    }
+
+    function setLayoutState(kind, text, retry) {
+        var box = document.getElementById('skb-layout-state');
+        if (layoutStateTimer) { clearTimeout(layoutStateTimer); layoutStateTimer = null; }
+        box.hidden = false;
+        box.className = 'skb-layout-state' + (kind ? ' is-' + kind : '');
+        document.getElementById('skb-layout-state-text').textContent = text;
+        document.getElementById('skb-layout-retry').hidden = !retry;
+        if (kind === 'saved') {
+            layoutStateTimer = setTimeout(function() { box.hidden = true; }, 2600);
+        }
+    }
+
+    function layoutHasPending() {
+        return layoutBusy || layoutResetting || hasQueuedLayouts();
+    }
+
+    function hasQueuedLayouts() {
+        return layoutRetry !== null || Object.keys(layoutQueue).length > 0;
+    }
+
+    function refreshLayoutToken() {
+        return fetch('service_keyboard.php?action=layout_csrf', {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function(response) { return response.json(); }).then(function(body) {
+            if (!body || !body.ok || typeof body.token !== 'string') throw new Error('csrf_unavailable');
+            csrfToken = body.token;
+            layoutNeedsToken = false;
+        });
+    }
+
+    function layoutRequest(action, body) {
+        var ready = layoutNeedsToken ? refreshLayoutToken() : Promise.resolve();
+        return ready.then(function() {
+            return fetch('service_keyboard.php?action=' + action, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrfToken },
+                body: JSON.stringify(body)
+            });
+        }).then(function(response) {
+            return response.json().catch(function() { return {}; }).then(function(json) {
+                json = json && typeof json === 'object' ? json : {};
+                return { ok: response.ok && json.ok === true, status: response.status, body: json };
+            });
+        }).catch(function() {
+            return { ok: false, status: 0, body: {} };
+        });
+    }
+
+    function adoptServerLayouts(body, force) {
+        if (typeof body.epoch === 'number') layoutEpoch = body.epoch;
+        var layouts = body.layouts && !Array.isArray(body.layouts) ? body.layouts : {};
+        var versions = body.versions && !Array.isArray(body.versions) ? body.versions : {};
+        layoutGroups().forEach(function(group) {
+            var keyboard = group.dataset.layout;
+            if (!force && layoutQueue[keyboard]) return;
+            if (typeof versions[keyboard] === 'string') layoutVersions[keyboard] = versions[keyboard];
+            var rows = arrangeIds(groupIds(group), groupDefault(group), Array.isArray(layouts[keyboard]) ? layouts[keyboard] : null);
+            if (!sameRows(groupRows(group), rows)) renderGroupRows(group, rows);
+            layoutConfirmed[keyboard] = groupRows(group);
+            group.classList.remove('is-pending', 'is-failed');
+        });
+    }
+
+    function afterLayoutResponse(kind, message) {
+        if (layoutResetting) return;
+        if (hasQueuedLayouts()) { pumpLayout(); return; }
+        if (kind) setLayoutState(kind, message, false);
+    }
+
+    function commitLayout(group) {
+        normalizeGroup(group);
+        var keyboard = group.dataset.layout;
+        layoutQueue[keyboard] = groupRows(group);
+        markLayoutGroups(keyboard, 'pending');
+        setLayoutState('saving', 'در حال ذخیره چیدمان…', false);
+        pumpLayout();
+    }
+
+    function pumpLayout() {
+        if (layoutBusy || layoutResetting) return;
+        var keyboard = layoutRetry ? layoutRetry.keyboard : Object.keys(layoutQueue)[0];
+        if (keyboard === undefined) return;
+        var rows = layoutRetry ? layoutRetry.rows : layoutQueue[keyboard];
+        if (!layoutRetry) delete layoutQueue[keyboard];
+        layoutRetry = null;
+        var epoch = layoutEpoch;
+        layoutBusy = true;
+        setLayoutState('saving', 'در حال ذخیره چیدمان…', false);
+        layoutRequest('layout_save', { keyboard: keyboard, rows: rows, epoch: epoch, version: layoutVersions[keyboard] || '' }).then(function(result) {
+            layoutBusy = false;
+            if (epoch !== layoutEpoch) {
+                afterLayoutResponse();
+                return;
+            }
+            if (result.ok) {
+                layoutVersions[keyboard] = result.body.version;
+                layoutConfirmed[keyboard] = rows;
+                markLayoutGroups(keyboard, layoutQueue[keyboard] ? 'pending' : '');
+                afterLayoutResponse('saved', 'چیدمان ذخیره شد ✓');
+                return;
+            }
+            if (result.status === 409) {
+                delete layoutQueue[keyboard];
+                if (result.body.error === 'reset') {
+                    layoutQueue = {};
+                    adoptServerLayouts(result.body, true);
+                } else {
+                    adoptServerLayouts(result.body, false);
+                }
+                markLayoutGroups(keyboard, '');
+                var conflictMessage = result.body.error === 'reset'
+                    ? 'چیدمان‌ها در این فاصله به پیش‌فرض برگشته بودند؛ این جابه‌جایی اعمال نشد.'
+                    : 'این چیدمان در جای دیگری تغییر کرده بود؛ آخرین نسخه ذخیره‌شده نمایش داده شد.';
+                showToast(conflictMessage, 'error');
+                afterLayoutResponse('error', 'جابه‌جایی اعمال نشد');
+                return;
+            }
+            if (result.status === 422) {
+                if (layoutQueue[keyboard]) {
+                    showToast('چیدمان قبلی پذیرفته نشد؛ آخرین جابه‌جایی در حال ذخیره است.', 'error');
+                    afterLayoutResponse();
+                    return;
+                }
+                layoutGroups(keyboard).forEach(function(group) {
+                    renderGroupRows(group, arrangeIds(groupIds(group), groupDefault(group), layoutConfirmed[keyboard] || null));
+                });
+                markLayoutGroups(keyboard, '');
+                showToast('این چیدمان پذیرفته نشد و به آخرین حالت ذخیره‌شده برگشت.', 'error');
+                afterLayoutResponse('error', 'چیدمان پذیرفته نشد');
+                return;
+            }
+            layoutRetry = { keyboard: keyboard, rows: rows };
+            if (result.status === 403) layoutNeedsToken = true;
+            markLayoutGroups(keyboard, 'failed');
+            setLayoutState('error', 'ذخیره چیدمان انجام نشد', true);
+            showToast('ذخیره چیدمان انجام نشد؛ تغییرات شما حفظ شده است. «تلاش دوباره» را بزنید.', 'error');
+        });
+    }
+
+    function retryLayoutSave() {
+        document.querySelectorAll('.skb-group.is-failed').forEach(function(group) {
+            group.classList.remove('is-failed');
+            group.classList.add('is-pending');
+        });
+        pumpLayout();
+    }
+
+    function resetAllLayouts() {
+        if (layoutResetting) return;
+        if (!confirm('چیدمان همه کیبوردهای این بخش، از جمله بخش‌های بسته و ترتیب درگاه‌های پرداخت، به پیش‌فرض برمی‌گردد. رنگ دکمه‌ها حفظ می‌شود.\n\nادامه می‌دهید؟')) return;
+        if (layoutDrag) clearLayoutDrag(layoutDrag);
+        layoutResetting = true;
+        var resetButton = document.getElementById('skb-reset-layouts');
+        resetButton.disabled = true;
+        setLayoutState('saving', 'در حال بازگردانی چیدمان‌ها…', false);
+        layoutRequest('layout_reset', { confirm: 'all' }).then(function(result) {
+            layoutResetting = false;
+            resetButton.disabled = false;
+            if (result.ok) {
+                layoutQueue = {};
+                layoutRetry = null;
+                adoptServerLayouts(result.body, true);
+                showToast('همه چیدمان‌ها به پیش‌فرض برگشت؛ رنگ‌ها حفظ شد', 'success');
+                afterLayoutResponse('saved', 'چیدمان‌ها به پیش‌فرض برگشتند ✓');
+                return;
+            }
+            if (result.status === 403) layoutNeedsToken = true;
+            setLayoutState('error', 'بازگردانی چیدمان‌ها انجام نشد', hasQueuedLayouts());
+            showToast('بازگردانی چیدمان‌ها انجام نشد؛ دوباره تلاش کنید.', 'error');
+        });
+    }
+
+    function insertGaps(group) {
+        var container = group.querySelector('.skb-group-rows');
+        var rows = groupRowEls(group);
+        rows.forEach(function(row, index) {
+            var gap = document.createElement('div');
+            gap.className = 'skb-gap';
+            gap.dataset.gap = String(index);
+            container.insertBefore(gap, row);
+        });
+        var last = document.createElement('div');
+        last.className = 'skb-gap';
+        last.dataset.gap = String(rows.length);
+        container.appendChild(last);
+    }
+
+    function clearDropMarks() {
+        document.querySelectorAll('.drop-before, .drop-after, .drop-into, .drop-above, .drop-below, .drop-gap, .drop-deny').forEach(function(el) {
+            el.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-above', 'drop-below', 'drop-gap', 'drop-deny');
+        });
+    }
+
+    function layoutDropTarget(drag, under, x, y) {
+        var gap = under.closest('.skb-gap');
+        if (drag.isRow) {
+            if (gap) return { type: 'gap', index: Number(gap.dataset.gap), mark: gap, markClass: 'drop-gap', valid: true };
+            var targetRow = under.closest('[data-layout-row]');
+            if (!targetRow || targetRow === drag.el) return null;
+            var rowRect = targetRow.getBoundingClientRect();
+            var below = y > rowRect.top + rowRect.height / 2;
+            return { type: 'rowpos', row: targetRow, below: below, mark: targetRow, markClass: below ? 'drop-below' : 'drop-above', valid: true };
+        }
+        var max = groupMax(drag.group);
+        var sourceRow = drag.el.parentElement;
+        if (gap && drag.mode === 'free') {
+            return { type: 'gap', index: Number(gap.dataset.gap), mark: gap, markClass: 'drop-gap', valid: true };
+        }
+        var key = under.closest('[data-lid]');
+        if (key && key !== drag.el && !key.dataset.follow && drag.group.contains(key)) {
+            var row = key.parentElement;
+            var rect = key.getBoundingClientRect();
+            var after = x > rect.left + rect.width / 2;
+            return { type: 'key', key: key, row: row, after: after, mark: key, markClass: after ? 'drop-after' : 'drop-before', valid: !rowHasBlock(row) && (row === sourceRow || rowKeys(row).length < max) };
+        }
+        var intoRow = under.closest('[data-layout-row]');
+        if (intoRow && intoRow !== sourceRow && drag.mode === 'free') {
+            return { type: 'row', row: intoRow, mark: intoRow, markClass: 'drop-into', valid: !rowHasBlock(intoRow) && rowKeys(intoRow).length < max };
+        }
+        return null;
+    }
+
+    function updateLayoutDrop(x, y) {
+        var drag = layoutDrag;
+        clearDropMarks();
+        drag.target = null;
+        var under = document.elementFromPoint(x, y);
+        if (!under) return;
+        if (!drag.group.contains(under)) {
+            var otherGroup = under.closest('.skb-group');
+            if (otherGroup) otherGroup.classList.add('drop-deny');
+            return;
+        }
+        var target = layoutDropTarget(drag, under, x, y);
+        if (!target) return;
+        if (!target.valid) { drag.group.classList.add('drop-deny'); return; }
+        target.mark.classList.add(target.markClass);
+        drag.target = target;
+    }
+
+    function applyLayoutDrop(drag, target) {
+        var container = drag.group.querySelector('.skb-group-rows');
+        if (drag.isRow) {
+            if (target.type === 'gap') {
+                var rows = groupRowEls(drag.group);
+                var reference = rows[target.index] || null;
+                if (reference !== drag.el) container.insertBefore(drag.el, reference);
+            } else {
+                container.insertBefore(drag.el, target.below ? target.row.nextSibling : target.row);
+            }
+            return;
+        }
+        if (target.type === 'key') {
+            target.row.insertBefore(drag.el, target.after ? target.key.nextSibling : target.key);
+        } else if (target.type === 'row') {
+            target.row.appendChild(drag.el);
+        } else if (target.type === 'gap') {
+            var rowsNow = groupRowEls(drag.group);
+            var newRow = createLayoutRow(drag.group);
+            container.insertBefore(newRow, rowsNow[target.index] || null);
+            newRow.appendChild(drag.el);
+        }
+    }
+
+    function swallowNextClick() {
+        var swallow = function(ev) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            document.removeEventListener('click', swallow, true);
+        };
+        document.addEventListener('click', swallow, true);
+        setTimeout(function() { document.removeEventListener('click', swallow, true); }, 350);
+    }
+
+    function layoutAutoScroll(y) {
+        var edge = 64;
+        if (y < edge) window.scrollBy(0, -14);
+        else if (y > window.innerHeight - edge) window.scrollBy(0, 14);
+    }
+
+    function onLayoutDragMove(ev) {
+        var drag = layoutDrag;
+        if (!drag || ev.pointerId !== drag.pointerId) return;
+        if (!drag.active) {
+            if (Math.abs(ev.clientX - drag.startX) + Math.abs(ev.clientY - drag.startY) < 6) return;
+            drag.active = true;
+            document.body.classList.add('skb-dragging');
+            drag.el.classList.add('is-dragging');
+            var ghost = drag.el.cloneNode(true);
+            ghost.classList.remove('is-dragging');
+            ghost.classList.add('skb-drag-ghost');
+            ghost.setAttribute('aria-hidden', 'true');
+            ghost.style.width = drag.el.offsetWidth + 'px';
+            document.body.appendChild(ghost);
+            drag.ghost = ghost;
+            if (drag.mode === 'free') insertGaps(drag.group);
+            if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+        }
+        ev.preventDefault();
+        drag.ghost.style.left = (ev.clientX - drag.ghost.offsetWidth / 2) + 'px';
+        drag.ghost.style.top = (ev.clientY - 20) + 'px';
+        updateLayoutDrop(ev.clientX, ev.clientY);
+        layoutAutoScroll(ev.clientY);
+    }
+
+    function clearLayoutDrag(drag) {
+        layoutDrag = null;
+        document.removeEventListener('pointermove', onLayoutDragMove);
+        document.removeEventListener('pointerup', onLayoutDragEnd);
+        document.removeEventListener('pointercancel', onLayoutDragEnd);
+        clearDropMarks();
+        drag.group.querySelectorAll('.skb-gap').forEach(function(gap) { gap.remove(); });
+        if (drag.ghost) drag.ghost.remove();
+        drag.el.classList.remove('is-dragging');
+        document.body.classList.remove('skb-dragging');
+        if (drag.active) swallowNextClick();
+    }
+
+    function onLayoutDragEnd(ev) {
+        var drag = layoutDrag;
+        if (!drag || ev.pointerId !== drag.pointerId) return;
+        var target = ev.type === 'pointerup' ? drag.target : null;
+        clearLayoutDrag(drag);
+        if (!drag.active || !target || layoutResetting) return;
+        var before = groupRows(drag.group);
+        applyLayoutDrop(drag, target);
+        normalizeGroup(drag.group);
+        if (!sameRows(before, groupRows(drag.group))) commitLayout(drag.group);
+    }
+
+    function startLayoutDrag(ev, handle) {
+        if (layoutDrag || layoutResetting || modalEl.classList.contains('open')) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        var group = handle.closest('.skb-group[data-layout]');
+        if (!group) return;
+        var mode = groupMode(group);
+        var isRow = handle.classList.contains('skb-row__grip');
+        var el = isRow ? handle.closest('[data-layout-row]') : handle.closest('[data-lid]');
+        if (!el) return;
+        if ((mode === 'vertical' || el.dataset.block === '1') && !isRow) {
+            el = el.closest('[data-layout-row]');
+            isRow = true;
+        }
+        ev.preventDefault();
+        layoutDrag = { group: group, el: el, isRow: isRow, mode: mode, pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, active: false, ghost: null, target: null };
+        document.addEventListener('pointermove', onLayoutDragMove, { passive: false });
+        document.addEventListener('pointerup', onLayoutDragEnd);
+        document.addEventListener('pointercancel', onLayoutDragEnd);
+    }
+
+    function moveKeyByKeyboard(key, direction) {
+        var group = key.closest('.skb-group[data-layout]');
+        if (!group || key.dataset.follow || layoutResetting) return false;
+        var mode = groupMode(group);
+        var row = key.parentElement;
+        var rows = groupRowEls(group);
+        var index = rows.indexOf(row);
+        var before = groupRows(group);
+        var focused = document.activeElement;
+        if (mode === 'vertical' || key.dataset.block === '1') {
+            if (direction === 'up' && index > 0) row.parentElement.insertBefore(row, rows[index - 1]);
+            else if (direction === 'down' && index < rows.length - 1) row.parentElement.insertBefore(rows[index + 1], row);
+        } else if (direction === 'left' || direction === 'right') {
+            var keys = rowKeys(row);
+            var position = keys.indexOf(key);
+            if (direction === 'left' && position > 0) row.insertBefore(key, keys[position - 1]);
+            else if (direction === 'right' && position < keys.length - 1) row.insertBefore(keys[position + 1], key);
+        } else if (mode === 'free') {
+            var targetRow = rows[index + (direction === 'up' ? -1 : 1)];
+            if (targetRow && !rowHasBlock(targetRow) && rowKeys(targetRow).length < groupMax(group)) {
+                targetRow.appendChild(key);
+            } else if (rowKeys(row).length > 1) {
+                var newRow = createLayoutRow(group);
+                row.parentElement.insertBefore(newRow, direction === 'up' ? row : row.nextSibling);
+                newRow.appendChild(key);
+            } else if (targetRow) {
+                row.parentElement.insertBefore(row, direction === 'up' ? targetRow : targetRow.nextSibling);
+            }
+        }
+        normalizeGroup(group);
+        if (focused && key.contains(focused) && typeof focused.focus === 'function') focused.focus();
+        if (sameRows(before, groupRows(group))) return true;
+        commitLayout(group);
+        return true;
+    }
+
+    function initLayouts() {
+        rowGripTemplate = document.querySelector('.skb-group[data-mode="free"] .skb-row__grip');
+        if (rowGripTemplate) rowGripTemplate = rowGripTemplate.cloneNode(true);
+        layoutGroups().forEach(function(group) {
+            layoutConfirmed[group.dataset.layout] = groupRows(group);
+        });
+        var main = document.querySelector('.skb-main');
+        main.addEventListener('pointerdown', function(ev) {
+            var handle = ev.target.closest('.skb-key__grip, .skb-row__grip');
+            if (handle) startLayoutDrag(ev, handle);
+        });
+        main.addEventListener('keydown', function(ev) {
+            if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
+            var key = ev.target.closest('[data-lid]');
+            if (!key || !key.closest('.skb-group-rows')) return;
+            var direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[ev.key];
+            if (!direction) return;
+            if (moveKeyByKeyboard(key, direction)) ev.preventDefault();
+        });
+        document.getElementById('skb-layout-retry').addEventListener('click', retryLayoutSave);
+        document.getElementById('skb-reset-layouts').addEventListener('click', resetAllLayouts);
+        window.addEventListener('beforeunload', function(ev) {
+            if (!layoutHasPending()) return;
+            ev.preventDefault();
+            ev.returnValue = '';
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         styles.config_items = styles.config_items || {};
         currentEl.textContent = '';
@@ -1285,10 +1980,12 @@ echo json_encode([
         }
 
         document.querySelector('.skb-main').addEventListener('click', function(ev) {
+            if (ev.target.closest('.skb-key__grip, .skb-row__grip')) { ev.preventDefault(); return; }
             var key = ev.target.closest('.skb-key[data-kind]');
             if (!key) return;
             openEditor(key);
         });
+        initLayouts();
 
         document.getElementById('skb-cancel').addEventListener('click', closeEditor);
         formEl.addEventListener('submit', function(ev) { ev.preventDefault(); commitEdit(); });
@@ -1311,6 +2008,7 @@ echo json_encode([
 
         document.addEventListener('visibilitychange', function() {
             if (hasChanges()) doSave();
+            if (hasQueuedLayouts() && !document.querySelector('.skb-group.is-failed')) pumpLayout();
         });
         window.addEventListener('beforeunload', sendBeaconSave);
 

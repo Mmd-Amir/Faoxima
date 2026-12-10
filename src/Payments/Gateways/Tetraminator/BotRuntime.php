@@ -35,19 +35,20 @@ final class BotRuntime
         $text = '<b>' . $escape(\Faoxima\Payments\Gateways\Tetraminator\Client::displayName()) . "</b>\n\n" . $status
             . "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_line_tracking', ['order_id' => $orderId])
             . "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_line_amount', ['amount' => number_format((int) $report['price'])]);
-        $rows = [];
+        $buttons = [];
         if (\Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::linkAvailable($report)) {
-            $rows[] = [rx_payment_button('tetraminator', 'continue_link', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_continue'), 'url' => \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::paymentUrl($report)])];
+            $buttons['continue_link'] = rx_payment_button('tetraminator', 'continue_link', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_continue'), 'url' => \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::paymentUrl($report)]);
         }
-        $rows[] = [rx_payment_button('tetraminator', 'check_status', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_check_status'), 'callback_data' => 'tm_view_' . $orderId])];
+        $buttons['check_status'] = rx_payment_button('tetraminator', 'check_status', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_check_status'), 'callback_data' => 'tm_view_' . $orderId]);
         if ((int) ($report['tetraminator_abandoned_at'] ?? 0) === 0 && in_array($localStatus, ['unpaid', 'pending', 'waiting', 'expire', 'cancelled'], true) && strtolower((string) ($report['tetraminator_status'] ?? '')) !== 'paid') {
-            $rows[] = [rx_payment_button('tetraminator', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_cancel_new'), 'callback_data' => 'tm_cancel_' . $orderId])];
+            $buttons['cancel_transaction'] = rx_payment_button('tetraminator', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_cancel_new'), 'callback_data' => 'tm_cancel_' . $orderId]);
         }
         $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $orderId, 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
         if ($followRow) {
-            $rows[] = $followRow;
+            $buttons['follow_link'] = $followRow[0];
         }
-        $rows[] = [rx_payment_button('tetraminator', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_pending_list'), 'callback_data' => 'tpc_list'])];
+        $buttons['pending_list'] = rx_payment_button('tetraminator', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_pending_list'), 'callback_data' => 'tpc_list']);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tetraminator_followup', $buttons, [['continue_link'], ['check_status'], ['cancel_transaction'], ['follow_link'], ['pending_list']]);
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }
 

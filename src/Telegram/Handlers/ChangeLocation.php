@@ -84,14 +84,10 @@ final class ChangeLocation
             $Pricechange = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "code_panel", $dataget[1], "select")['priceChangeloc'];
             $textchange = \Faoxima\Telegram\Support\MessageTemplates::get('service_location_change_confirm', ['price' => \Faoxima\Core\Support\Formatting::rxFormatToman($Pricechange), 'limit_left' => $userlimitlast, 'free_left' => $userlimitlastfree]);
             $keyboardextend = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => $textbotlang['Admin']['change-location']['confirm'], 'callback_data' => "confirmchangeloccha_" . $user['Processing_value']],
-                    ],
-                    [
-                        ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $user['Processing_value']],
-                    ]
-                ]
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service_location_confirm', [
+                    'confirm' => ['text' => $textbotlang['Admin']['change-location']['confirm'], 'callback_data' => "confirmchangeloccha_" . $user['Processing_value']],
+                    'back' => ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $user['Processing_value']],
+                ], [['confirm'], ['back']])
             ]);
             Editmessagetext($from_id, $message_id, $textchange, $keyboardextend);
             break;

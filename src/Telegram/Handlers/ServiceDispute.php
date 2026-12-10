@@ -74,14 +74,10 @@ final class ServiceDispute
             }
             $textdisorder = \Faoxima\Telegram\Support\MessageTemplates::get('service_dispute_confirm');
             $keyboarddisorder = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_send_dispute_confirm'), 'callback_data' => "confirmdisorders-" . $user['Processing_value']],
-                    ],
-                    [
-                        ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $user['Processing_value']],
-                    ]
-                ]
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service_dispute_confirm', [
+                    'confirm' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_send_dispute_confirm'), 'callback_data' => "confirmdisorders-" . $user['Processing_value']],
+                    'back' => ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $user['Processing_value']],
+                ], [['confirm'], ['back']])
             ]);
             sendmessage($from_id, $textdisorder, $keyboarddisorder, 'html');
             \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);

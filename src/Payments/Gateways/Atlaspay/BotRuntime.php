@@ -171,58 +171,54 @@ final class BotRuntime
 
     public static function atlaspayCustomFollowUpKeyboard(array $state)
     {
-        $rows = [[rx_payment_button('atlaspay', 'view_details', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'apc_view_' . $state['order_id']])]];
+        $buttons = ['view_details' => rx_payment_button('atlaspay', 'view_details', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'apc_view_' . $state['order_id']])];
         $supportUrl = self::atlaspayCustomSupportUrl();
         if ($supportUrl !== '') {
-            $rows[] = [rx_payment_button('atlaspay', 'support', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_support'), 'url' => $supportUrl])];
+            $buttons['support'] = rx_payment_button('atlaspay', 'support', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_support'), 'url' => $supportUrl]);
         }
         $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $state['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
         if ($followRow) {
-            $rows[] = $followRow;
+            $buttons['follow_link'] = $followRow[0];
         }
-        $rows[] = [rx_payment_button('atlaspay', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_pending_list'), 'callback_data' => 'tpc_list'])];
+        $buttons['pending_list'] = rx_payment_button('atlaspay', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_pending_list'), 'callback_data' => 'tpc_list']);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('atlaspay_followup', $buttons, [['view_details'], ['support'], ['follow_link'], ['pending_list']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 
     public static function atlaspayCustomBotKeyboard(array $state)
     {
         $orderId = $state['order_id'];
-        $rows = [];
+        $buttons = [];
         if ($state['phase'] === 'awaiting_payment') {
             if (!$state['card_complete'] && $state['payment_url'] !== '') {
-                $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_payment_info'), 'url' => $state['payment_url']], 'pay_link', 'atlaspay')];
+                $buttons['pay_link'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_payment_info'), 'url' => $state['payment_url']], 'pay_link', 'atlaspay');
             }
-            $copyRow = [];
             if ($state['card_complete']) {
-                $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_card'), 'copy_text' => ['text' => preg_replace('/\D/', '', $state['card_number'])], '_rxck' => 'card_num'], 'copy_card', 'atlaspay');
+                $buttons['copy_card'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_card'), 'copy_text' => ['text' => preg_replace('/\D/', '', $state['card_number'])], '_rxck' => 'card_num'], 'copy_card', 'atlaspay');
             }
-            $copyRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_amount'), 'copy_text' => ['text' => (string) $state['payable_rial']], '_rxck' => 'card_amount'], 'copy_amount', 'atlaspay');
-            $rows[] = $copyRow;
+            $buttons['copy_amount'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_copy_amount'), 'copy_text' => ['text' => (string) $state['payable_rial']], '_rxck' => 'card_amount'], 'copy_amount', 'atlaspay');
         }
-        $actionRow = [];
         if (!$state['terminal'] && $state['phase'] !== 'confirming') {
-            $actionRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_check_status'), 'callback_data' => 'apc_chk_' . $orderId], 'check_status', 'atlaspay');
+            $buttons['check_status'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_check_status'), 'callback_data' => 'apc_chk_' . $orderId], 'check_status', 'atlaspay');
         }
         if ($state['receipt_url'] !== '') {
-            $actionRow[] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => self::atlaspayBotReceiptButtonText(), 'url' => $state['receipt_url']], 'send_receipt', 'atlaspay');
-        }
-        if (!empty($actionRow)) {
-            $rows[] = $actionRow;
+            $buttons['send_receipt'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => self::atlaspayBotReceiptButtonText(), 'url' => $state['receipt_url']], 'send_receipt', 'atlaspay');
         }
         if ($state['can_cancel']) {
-            $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'apc_can_' . $orderId], 'cancel_transaction', 'atlaspay')];
+            $buttons['cancel_transaction'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'apc_can_' . $orderId], 'cancel_transaction', 'atlaspay');
         }
-        $rows[] = [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_main'), 'callback_data' => 'backuser'], 'back_main', 'atlaspay')];
+        $buttons['back_main'] = \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_main'), 'callback_data' => 'backuser'], 'back_main', 'atlaspay');
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('atlaspay_page', $buttons, [['pay_link'], ['copy_card', 'copy_amount'], ['check_status', 'send_receipt'], ['cancel_transaction'], ['back_main']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 
     public static function atlaspayCustomBotCancelConfirmView($orderId, $backData)
     {
         $text = \Faoxima\Telegram\Support\MessageTemplates::get('payment_atlaspay_cancel_confirm');
-        $keyboard = json_encode(['inline_keyboard' => [
-            [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_confirm_yes'), 'callback_data' => 'apc_cny_' . $orderId], 'cancel_confirm_approve', 'atlaspay')],
-            [\Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => $backData], 'cancel_confirm_back', 'atlaspay')],
-        ]], JSON_UNESCAPED_UNICODE);
+        $keyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('atlaspay_cancel_confirm', [
+            'approve' => \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_confirm_yes'), 'callback_data' => 'apc_cny_' . $orderId], 'cancel_confirm_approve', 'atlaspay'),
+            'back' => \Faoxima\Payments\Gateways\Tonpay\Templates::tonpayStyledButton(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => $backData], 'cancel_confirm_back', 'atlaspay'),
+        ], [['approve'], ['back']])], JSON_UNESCAPED_UNICODE);
         return ['text' => $text, 'keyboard' => $keyboard];
     }
 
@@ -387,13 +383,15 @@ final class BotRuntime
                 $lines[] = \Faoxima\Telegram\Support\MessageTemplates::get('payment_atlaspay_line_remaining_time', ['remaining' => self::atlaspayCustomFormatClock($state['remaining'])]);
             }
             $lines[] = '';
-            $buttons = [rx_payment_button('atlaspay', 'list_view', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'apc_view_' . $state['order_id']])];
+            $buttons = ['list_view' => rx_payment_button('atlaspay', 'list_view', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_view_details'), 'callback_data' => 'apc_view_' . $state['order_id']])];
             if ($state['receipt_url'] !== '') {
-                $buttons[] = rx_payment_button('atlaspay', 'list_receipt', ['text' => self::atlaspayBotReceiptButtonText(), 'url' => $state['receipt_url']]);
+                $buttons['list_receipt'] = rx_payment_button('atlaspay', 'list_receipt', ['text' => self::atlaspayBotReceiptButtonText(), 'url' => $state['receipt_url']]);
             }
-            $rows[] = $buttons;
             if ($state['can_cancel']) {
-                $rows[] = [rx_payment_button('atlaspay', 'list_cancel', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'apc_can_' . $state['order_id']])];
+                $buttons['list_cancel'] = rx_payment_button('atlaspay', 'list_cancel', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_cancel_transaction'), 'callback_data' => 'apc_can_' . $state['order_id']]);
+            }
+            foreach (\Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('atlaspay_pending_actions', $buttons, [['list_view', 'list_receipt'], ['list_cancel']]) as $row) {
+                $rows[] = $row;
             }
         }
         return ['lines' => $lines, 'rows' => $rows];

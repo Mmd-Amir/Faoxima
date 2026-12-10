@@ -25,14 +25,15 @@ final class CardInvoiceNotice
                 'expires_at' => ReceiptRuntime::rx_sbv_clock((int) $invoice['csp']['expires_at']),
             ]);
         }
-        $rows = [];
+        $buttons = [];
         if ($invoice['resumable']) {
             $label = $invoice['receipt'] ? 'payment_card_btn_invoice_continue' : 'payment_forapp_btn_resume_previous';
-            $rows[] = [['text' => MessageTemplates::plain($label), 'callback_data' => 'ccresume_' . $invoice['order_id'], '_rxsk' => 'pay_resume']];
+            $buttons['resume'] = ['text' => MessageTemplates::plain($label), 'callback_data' => 'ccresume_' . $invoice['order_id'], '_rxsk' => 'pay_resume'];
         }
         if ($invoice['cancellable']) {
-            $rows[] = [ReceiptRuntime::rx_sbv_cancel_button(MessageTemplates::plain('payment_card_btn_invoice_cancel'), $invoice['order_id'], 'pay_cancel_previous', 'ccdrop_')];
+            $buttons['cancel'] = ReceiptRuntime::rx_sbv_cancel_button(MessageTemplates::plain('payment_card_btn_invoice_cancel'), $invoice['order_id'], 'pay_cancel_previous', 'ccdrop_');
         }
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('card_invoice_notice', $buttons, [['resume'], ['cancel']]);
         self::deliver($chatId, $messageId, $text, $rows);
     }
 

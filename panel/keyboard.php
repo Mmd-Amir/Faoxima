@@ -64,7 +64,7 @@ unset($adminWebPage);
     <script src="js/theme.js?v=dark62" defer>
 
 </script>
-    <script src="js/keyboard_editor.js?v=links6" defer>
+    <script src="js/keyboard_editor.js?v=links7" defer>
 
 </script>
     <style>

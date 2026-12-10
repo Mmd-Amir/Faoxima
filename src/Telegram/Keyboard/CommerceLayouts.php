@@ -10,16 +10,18 @@ final class CommerceLayouts
         $discount = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_discount_code'), 'callback_data' => 'aptdc'];
         $back = ['text' => $backLabel, 'callback_data' => 'backuser', '_rxcolor' => 'navigation:confirm_back'];
 
+        $buttons = [
+            'confirm_pay' => $style($pay, 'confirm_pay', $styles),
+            'confirm_discount' => $style($discount, 'confirm_discount', $styles),
+            'confirm_back' => $style($back, 'confirm_back', $styles),
+        ];
+        $default = [['confirm_pay'], ['confirm_discount'], ['confirm_back']];
+        $withoutDiscount = $buttons;
+        unset($withoutDiscount['confirm_discount']);
+
         return [
-            json_encode(['inline_keyboard' => [
-                [$style($pay, 'confirm_pay', $styles)],
-                [$style($discount, 'confirm_discount', $styles)],
-                [$style($back, 'confirm_back', $styles)],
-            ]]),
-            json_encode(['inline_keyboard' => [
-                [$style($pay, 'confirm_pay', $styles)],
-                [$style($back, 'confirm_back', $styles)],
-            ]]),
+            json_encode(['inline_keyboard' => ButtonLayouts::arrange('purchase_confirm', $buttons, $default)]),
+            json_encode(['inline_keyboard' => ButtonLayouts::arrange('purchase_confirm', $withoutDiscount, $default)]),
         ];
     }
 

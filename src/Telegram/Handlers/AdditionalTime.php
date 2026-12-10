@@ -95,17 +95,11 @@ final class AdditionalTime
             $__timeSourceProduct = \Faoxima\Core\Database\Db::select("product", "*", "name_product", $nameloc['name_product'] ?? '', "select");
             $__timeCategory = is_array($__timeSourceProduct) ? (string)($__timeSourceProduct['category'] ?? '') : '';
             $__discEligibleTime = \Faoxima\Orders\Discounts\DiscountRules::hasEligible($pdo, 'time', '', (string)($marzban_list_get['code_panel'] ?? ''), $__timeCategory, $user);
-            $__timeRows = [
-                [
-                    ['text' => $textbotlang['users']['Extra_time']['extratimecheck'], 'callback_data' => 'confirmaextratime-' . $priceextratime],
-                ],
-            ];
+            $__timeButtons = ['confirm' => ['text' => $textbotlang['users']['Extra_time']['extratimecheck'], 'callback_data' => 'confirmaextratime-' . $priceextratime]];
             if ($__discEligibleTime) {
-                $__timeRows[] = [
-                    ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_discount_code'), 'callback_data' => 'discounttime-' . $priceextratime],
-                ];
+                $__timeButtons['discount'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_discount_code'), 'callback_data' => 'discounttime-' . $priceextratime];
             }
-            $keyboardsetting = json_encode(['inline_keyboard' => $__timeRows]);
+            $keyboardsetting = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('extra_time_confirm', $__timeButtons, [['confirm'], ['discount']])]);
             $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('time', $marzban_list_get, 'extra_time', $priceextratime, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($priceextratime, $user['pricediscount']), $marzban_list_get, 'extra_time'), null, (int) $text);
             \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('extra_time', (string) $nameloc['id_invoice']), $autoExtra, $marzban_list_get, 'extra_time');
             $priceextratime = number_format(!empty($autoExtra['applied']) ? $autoExtra['final_price'] : $priceextratime, 0);

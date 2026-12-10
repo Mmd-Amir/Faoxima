@@ -93,17 +93,11 @@ final class AdditionalTraffic
             $__volSourceProduct = \Faoxima\Core\Database\Db::select("product", "*", "name_product", $nameloc['name_product'] ?? '', "select");
             $__volCategory = is_array($__volSourceProduct) ? (string)($__volSourceProduct['category'] ?? '') : '';
             $__discEligibleVolume = \Faoxima\Orders\Discounts\DiscountRules::hasEligible($pdo, 'volume', '', (string)($marzban_list_get['code_panel'] ?? ''), $__volCategory, $user);
-            $__volumeRows = [
-                [
-                    ['text' => $textbotlang['users']['Extra_volume']['extracheck'], 'callback_data' => 'confirmaextra-' . $priceextra],
-                ],
-            ];
+            $__volumeButtons = ['confirm' => ['text' => $textbotlang['users']['Extra_volume']['extracheck'], 'callback_data' => 'confirmaextra-' . $priceextra]];
             if ($__discEligibleVolume) {
-                $__volumeRows[] = [
-                    ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_discount_code'), 'callback_data' => 'discountvolume-' . $priceextra],
-                ];
+                $__volumeButtons['discount'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_discount_code'), 'callback_data' => 'discountvolume-' . $priceextra];
             }
-            $keyboardsetting = json_encode(['inline_keyboard' => $__volumeRows]);
+            $keyboardsetting = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('extra_volume_confirm', $__volumeButtons, [['confirm'], ['discount']])]);
             $autoExtra = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('volume', $marzban_list_get, 'extra_volume', $priceextra, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($priceextra, $user['pricediscount']), $marzban_list_get, 'extra_volume'), null, (int) $text);
             \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('extra_volume', (string) $nameloc['id_invoice']), $autoExtra, $marzban_list_get, 'extra_volume');
             $priceextra = number_format(!empty($autoExtra['applied']) ? $autoExtra['final_price'] : $priceextra, 0);

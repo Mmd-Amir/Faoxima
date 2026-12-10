@@ -3,6 +3,7 @@
 namespace Faoxima\Telegram\Handlers;
 
 use Faoxima\Orders\Pricing\ExchangePricing;
+use Faoxima\Telegram\Keyboard\ButtonLayouts;
 use Faoxima\Telegram\Support\ServiceProductIdentity;
 use PDO;
 
@@ -139,47 +140,41 @@ final class ServiceList
             $day = $DataUserOut['expire'] ? floor($timeDiff / 86400) . $textbotlang['users']['stateus']['day'] : $textbotlang['users']['stateus']['Unlimited'];
 
             $keyboardinfo = [
-                'inline_keyboard' => [
-                    [
-                        ['text' => $DataUserOut['username'], 'callback_data' => "username", '_rxcolor' => 'subscription_field:username:value'],
-                        ['text' => $textbotlang['users']['stateus']['username'], 'callback_data' => 'username', '_rxcolor' => 'subscription_field:username:label'],
-                    ],
-                    [
-                        ['text' => $status_var, 'callback_data' => 'status_var', '_rxsk' => 'Status', '_rxcolor' => 'subscription_field:Status:value'],
-                        ['text' => $textbotlang['users']['stateus']['stateus'], 'callback_data' => 'status_var', '_rxsk' => 'Status', '_rxcolor' => 'subscription_field:Status:label'],
-                    ],
-                    [
-                        ['text' => $expirationDate, 'callback_data' => 'expirationDate', '_rxcolor' => 'subscription_field:expirationDate:value'],
-                        ['text' => $textbotlang['users']['stateus']['expirationDate'], 'callback_data' => 'expirationDate', '_rxcolor' => 'subscription_field:expirationDate:label'],
-                    ],
-                    [],
-                    [
-                        ['text' => $day, 'callback_data' => 'روز', '_rxsk' => 'daysleft', '_rxcolor' => 'subscription_field:daysleft:value'],
-                        ['text' => $textbotlang['users']['stateus']['daysleft'], 'callback_data' => 'day', '_rxsk' => 'daysleft', '_rxcolor' => 'subscription_field:daysleft:label'],
-                    ],
-                    [
-                        ['text' => $LastTraffic, 'callback_data' => 'LastTraffic', '_rxcolor' => 'subscription_field:LastTraffic:value'],
-                        ['text' => $textbotlang['users']['stateus']['LastTraffic'], 'callback_data' => 'LastTraffic', '_rxcolor' => 'subscription_field:LastTraffic:label'],
-                    ],
-                    [
-                        ['text' => $usedTrafficGb, 'callback_data' => 'expirationDate', '_rxsk' => 'usedtraffic', '_rxcolor' => 'subscription_field:usedtraffic:value'],
-                        ['text' => $textbotlang['users']['stateus']['usedTrafficGb'], 'callback_data' => 'expirationDate', '_rxsk' => 'usedtraffic', '_rxcolor' => 'subscription_field:usedtraffic:label'],
-                    ],
-                    [
-                        ['text' => $RemainingVolume, 'callback_data' => 'RemainingVolume', '_rxcolor' => 'subscription_field:RemainingVolume:value'],
-                        ['text' => $textbotlang['users']['stateus']['RemainingVolume'], 'callback_data' => 'RemainingVolume', '_rxcolor' => 'subscription_field:RemainingVolume:label'],
-                    ]
-                ]
+                'field_username' => [[
+                    ['text' => $DataUserOut['username'], 'callback_data' => "username", '_rxcolor' => 'subscription_field:username:value'],
+                    ['text' => $textbotlang['users']['stateus']['username'], 'callback_data' => 'username', '_rxcolor' => 'subscription_field:username:label'],
+                ]],
+                'field_Status' => [[
+                    ['text' => $status_var, 'callback_data' => 'status_var', '_rxsk' => 'Status', '_rxcolor' => 'subscription_field:Status:value'],
+                    ['text' => $textbotlang['users']['stateus']['stateus'], 'callback_data' => 'status_var', '_rxsk' => 'Status', '_rxcolor' => 'subscription_field:Status:label'],
+                ]],
+                'field_expirationDate' => [[
+                    ['text' => $expirationDate, 'callback_data' => 'expirationDate', '_rxcolor' => 'subscription_field:expirationDate:value'],
+                    ['text' => $textbotlang['users']['stateus']['expirationDate'], 'callback_data' => 'expirationDate', '_rxcolor' => 'subscription_field:expirationDate:label'],
+                ]],
+                'field_daysleft' => [[
+                    ['text' => $day, 'callback_data' => 'روز', '_rxsk' => 'daysleft', '_rxcolor' => 'subscription_field:daysleft:value'],
+                    ['text' => $textbotlang['users']['stateus']['daysleft'], 'callback_data' => 'day', '_rxsk' => 'daysleft', '_rxcolor' => 'subscription_field:daysleft:label'],
+                ]],
+                'field_LastTraffic' => [[
+                    ['text' => $LastTraffic, 'callback_data' => 'LastTraffic', '_rxcolor' => 'subscription_field:LastTraffic:value'],
+                    ['text' => $textbotlang['users']['stateus']['LastTraffic'], 'callback_data' => 'LastTraffic', '_rxcolor' => 'subscription_field:LastTraffic:label'],
+                ]],
+                'field_usedtraffic' => [[
+                    ['text' => $usedTrafficGb, 'callback_data' => 'expirationDate', '_rxsk' => 'usedtraffic', '_rxcolor' => 'subscription_field:usedtraffic:value'],
+                    ['text' => $textbotlang['users']['stateus']['usedTrafficGb'], 'callback_data' => 'expirationDate', '_rxsk' => 'usedtraffic', '_rxcolor' => 'subscription_field:usedtraffic:label'],
+                ]],
+                'field_RemainingVolume' => [[
+                    ['text' => $RemainingVolume, 'callback_data' => 'RemainingVolume', '_rxcolor' => 'subscription_field:RemainingVolume:value'],
+                    ['text' => $textbotlang['users']['stateus']['RemainingVolume'], 'callback_data' => 'RemainingVolume', '_rxcolor' => 'subscription_field:RemainingVolume:label'],
+                ]],
             ];
             $marzbanstatusextra = \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($marzban_list_get, 'extravolume') ? "onextra" : "offextra";
+            $keyboardinfo['extend'] = ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extends_' . $DataUserOut['username'] . "_" . $dataget[1]];
             if ($marzbanstatusextra == "onextra") {
-                $keyboardinfo['inline_keyboard'][] = [
-                    ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extends_' . $DataUserOut['username'] . "_" . $dataget[1]],
-                    ['text' => $textbotlang['users']['Extra_volume']['sellextra'], 'callback_data' => 'Extra_volumes_' . $DataUserOut['username'] . '_' . $dataget[1]],
-                ];
-            } else {
-                $keyboardinfo['inline_keyboard'][] = [['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extends_' . $DataUserOut['username'] . "_" . $dataget[1]]];
+                $keyboardinfo['volume'] = ['text' => $textbotlang['users']['Extra_volume']['sellextra'], 'callback_data' => 'Extra_volumes_' . $DataUserOut['username'] . '_' . $dataget[1]];
             }
+            $keyboardinfo = ['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('subscription_info', $keyboardinfo, [['field_username'], ['field_Status'], ['field_expirationDate'], ['field_daysleft'], ['field_LastTraffic'], ['field_usedtraffic'], ['field_RemainingVolume'], ['extend', 'volume']])];
             $keyboardinfo = json_encode($keyboardinfo);
             Editmessagetext($from_id, $message_id, $textbotlang['users']['stateus']['info'], $keyboardinfo);
             sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'html');
@@ -280,6 +275,7 @@ final class ServiceList
             'text' => $language['users']['stateus']['backlist'],
             'callback_data' => $panelKey !== null && $productKey !== null && isset($panels[$panelKey]) ? "ms:$panelKey" : 'ms:home',
         ];
+        $items = ['back_main' => $backToMain];
 
         if ($isHome && $legacyFound) {
             $hasServices = $panels !== [] || $hasCustom;
@@ -291,36 +287,49 @@ final class ServiceList
             if ($isEntry) {
                 \Faoxima\Telegram\Media\SectionMedia::rx_section_media_enter('services', $fromId, $callback, $messageId, ['myservicesbtn'], ['myservicesbtn']);
             }
-            $buttons = [];
+            $panelRows = [];
             asort($panels, SORT_NATURAL | SORT_FLAG_CASE);
             foreach ($panels as $key => $name) {
-                $buttons[] = [['text' => $name, 'callback_data' => "ms:$key"]];
+                $panelRows[] = [['text' => $name, 'callback_data' => "ms:$key"]];
             }
             if ($hasCustom) {
-                $buttons[] = [['text' => $customLabel, 'callback_data' => 'ms:custom:1']];
+                $panelRows[] = [['text' => $customLabel, 'callback_data' => 'ms:custom:1']];
+            }
+            if ($panelRows !== []) {
+                $items['panels'] = $panelRows;
             }
             if ($setting['NotUser'] === 'onnotuser') {
-                $buttons[] = [$lookup];
+                $items['lookup'] = $lookup;
             }
-            $buttons[] = [$search];
+            $items['search'] = $search;
+            $keyboardName = 'services_home';
+            $defaultRows = [['panels'], ['lookup'], ['search'], ['back_main']];
             if ($hasServices || $setting['NotUser'] === 'onnotuser') {
                 $message = "🛍 سرویس‌های من\n\nبرای مشاهده سرویس‌ها، پنل یا سرویس دلخواه را انتخاب کنید.\n\n🔎 برای پیدا کردن سریع سرویس خود می‌توانید از دکمه جستجو سریع استفاده کنید.";
             }
         } elseif ($products !== []) {
-            $buttons = \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxBotServiceProductButtons($products, "ms:$panelKey");
-            $buttons[] = [$back];
+            $items['products'] = \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxBotServiceProductButtons($products, "ms:$panelKey");
+            $items['back'] = $back + ['_rxcolor' => 'subscription_list:back'];
+            $keyboardName = 'services_products';
+            $defaultRows = [['products'], ['back'], ['back_main']];
             $panelLabel = htmlspecialchars($panels[$panelKey], ENT_QUOTES, 'UTF-8');
             $message = "🛍 سرویس‌های من — $panelLabel\n\nبرای مشاهده نام‌های کاربری، محصول مورد نظر را انتخاب کنید.";
         } elseif ($serviceRows !== []) {
             $callbackPrefix = 'ms:' . ($productKey === 'custom' ? 'custom' : "$panelKey:$productKey");
-            $buttons = \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxBotServiceUsernameButtons(
+            [$rows, $pagination] = \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxBotServiceUsernameButtonRows(
                 $serviceRows, $requestedPage, $callbackPrefix, $setting['statusnamecustom'] === 'onnamecustom', $language['users']['page']
             );
-            $buttons[] = [$search];
-            if ($setting['NotUser'] === 'onnotuser') {
-                $buttons[] = [$lookup];
+            $items['services'] = $rows;
+            if ($pagination !== []) {
+                $items['pagination'] = [$pagination];
             }
-            $buttons[] = [$back];
+            $items['search'] = $search;
+            if ($setting['NotUser'] === 'onnotuser') {
+                $items['lookup'] = $lookup;
+            }
+            $items['back'] = $back + ['_rxcolor' => 'subscription_list:back'];
+            $keyboardName = 'services_results';
+            $defaultRows = [['services'], ['pagination'], ['search'], ['lookup'], ['back'], ['back_main']];
             $message = $language['users']['sell']['service_sell'];
         } else {
             $message = $texts['dyn_errors_service_not_found'] ?? "❌ سرویس مورد نظر پیدا نشد.";
@@ -330,7 +339,7 @@ final class ServiceList
             return;
         }
 
-        $buttons[] = [$backToMain];
+        $buttons = ButtonLayouts::arrange($keyboardName, $items, $defaultRows);
         $keyboard = json_encode(['inline_keyboard' => $buttons]);
         $servicesBanner = ($isEntry && $isHome && $legacyFound)
             ? \Faoxima\Telegram\Media\SectionMedia::rx_section_banner_enter('services', $fromId, $callback, $messageId, $message, $keyboard, 'html', ['myservicesbtn'], ['myservicesbtn'])

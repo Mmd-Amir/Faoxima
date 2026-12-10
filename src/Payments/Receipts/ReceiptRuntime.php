@@ -1195,11 +1195,12 @@ final class ReceiptRuntime
                 foreach ($verified as $l4) {
                     $rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "💳 **** **** **** {$l4}", 'callback_data' => "cv_use_{$l4}"], 'cv_use', $rcptStyles)];
                 }
-                $rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_new_card'), 'callback_data' => "cv_new"], 'cv_new', $rcptStyles)];
+                $cardChoice = ['cards' => $rows, 'new' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_new_card'), 'callback_data' => "cv_new"], 'cv_new', $rcptStyles)];
                 $cancelRow = self::rx_sbv_cancel_row($orderId);
                 if ($cancelRow !== null) {
-                    $rows[] = $cancelRow;
+                    $cardChoice['cancel'] = $cancelRow[0];
                 }
+                $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('verified_card_choice', $cardChoice, [['cards'], ['new'], ['cancel']]);
                 \Faoxima\Telegram\Navigation\Steps::step('card_select_step', $uid);
                 sendmessage($uid, $texts['dyn_wallet_select_verified_card'] ?? "💳 کارت‌های تاییدشده شما:\n\nیکی از کارت‌های زیر را انتخاب کنید یا با کارت جدید پرداخت کنید:", json_encode(['inline_keyboard' => $rows]), 'HTML');
             } else {
@@ -1231,7 +1232,7 @@ final class ReceiptRuntime
         $card2 = $cards[1] ?? null;
         $receiptAllowed = $view === null || $view['receipt_enabled'];
         $valuePrice = $view !== null ? $view['valueprice'] : number_format((int) $pr['price']);
-        $rows = [];
+        $cardButtons = [];
         if ($card === null) {
             $text = \Faoxima\Telegram\Support\MessageTemplates::get('payment_card_dest_missing', ['order_id' => $orderId, 'amount' => $valuePrice], [
                 'message' => \Faoxima\Telegram\Support\MessageTemplates::get('payment_card_dest_' . $destination['status']),
@@ -1251,39 +1252,35 @@ final class ReceiptRuntime
                 $text .= "\n\n" . \Faoxima\Telegram\Support\MessageTemplates::get('payment_card_dest_partial');
             }
             $copyAllowed = (string) ($cfg['statuscopycart'] ?? '') === '1';
-            $copyRow = [];
             if ($copyAllowed) {
-                $copyRow[] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_first'), 'copy_text' => ['text' => $card['cardnumber']], '_rxck' => 'card_num'];
+                $cardButtons['copy_card'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_first'), 'copy_text' => ['text' => $card['cardnumber']], '_rxck' => 'card_num'];
             }
             if ($view !== null || $copyAllowed) {
-                $copyRow[] = [
+                $cardButtons['copy_amount'] = [
                     'text' => $view !== null ? $view['copy_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_amount'),
                     'copy_text' => ['text' => $view !== null ? $view['price_copy'] : (string) ((int) $pr['price'] * 10)],
                     '_rxck' => 'card_amount',
                 ];
             }
-            if ($copyRow !== []) {
-                $rows[] = $copyRow;
-            }
             if ($copyAllowed && $card2 !== null) {
-                $rows[] = [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ['text' => $card2['cardnumber']], '_rxck' => 'card_num_2']];
+                $cardButtons['copy_card_2'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_copy_card_second'), 'copy_text' => ['text' => $card2['cardnumber']], '_rxck' => 'card_num_2'];
             }
         }
         if ($receiptAllowed) {
             $receiptLabel = $view !== null ? $view['receipt_label'] : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_send_receipt');
-            $rows[] = [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $receiptLabel, 'callback_data' => 'sendresidcart-' . $orderId], 'pay_sendreceipt', $styles)];
+            $cardButtons['send_receipt'] = \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $receiptLabel, 'callback_data' => 'sendresidcart-' . $orderId], 'pay_sendreceipt', $styles);
         }
         if ($card === null) {
             if ($invoice['cancellable']) {
-                $rows[] = [self::rx_sbv_cancel_button(\Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_invoice_cancel'), $orderId, 'pay_cancel_previous', 'ccdrop_')];
+                $cardButtons['cancel'] = self::rx_sbv_cancel_button(\Faoxima\Telegram\Support\MessageTemplates::plain('payment_card_btn_invoice_cancel'), $orderId, 'pay_cancel_previous', 'ccdrop_');
             }
         } else {
             $cancelRow = self::rx_sbv_cancel_row($orderId);
             if ($cancelRow !== null) {
-                $rows[] = $cancelRow;
+                $cardButtons['cancel'] = $cancelRow[0];
             }
         }
-        $kb = json_encode(['inline_keyboard' => $rows]);
+        $kb = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('card_payment', $cardButtons, [['copy_card', 'copy_amount'], ['copy_card_2'], ['send_receipt'], ['cancel']])]);
         if ($card === null) {
             $res = sendmessage($uid, $text, $kb, 'HTML');
         } else {

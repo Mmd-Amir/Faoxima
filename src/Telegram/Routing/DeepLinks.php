@@ -8,6 +8,7 @@ final class DeepLinks
     public const PREFIX = 'route_';
     public const PAYLOAD_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
     public const TRANSACTION_RANGES = ['24h', '3d', '7d', '30d'];
+    private const PANEL_ROUTES = ['categories', 'products', 'category', 'product'];
 
     public static function areas(): array
     {
@@ -71,6 +72,13 @@ final class DeepLinks
         if ($payload === '' || !preg_match(self::PAYLOAD_PATTERN, $payload)) {
             return null;
         }
+        if (preg_match('/^(route_(?:categories|products|category_[0-9]{1,10}|product_[0-9]{1,10}))_panel_([1-9][0-9]{0,9})(?:_days_(0|[1-9][0-9]{0,9}))?$/D', $payload, $scope)) {
+            $route = self::fromPayload($scope[1]);
+            if ($route === null || (isset($scope[3]) && $route['id'] !== 'products')) {
+                return null;
+            }
+            return $route + ['panel' => $scope[2], 'days' => $scope[3] ?? null];
+        }
         foreach (self::fixed() as $id => $definition) {
             if ($definition['payload'] !== '' && $definition['payload'] === $payload) {
                 return ['id' => $id, 'params' => []];
@@ -126,6 +134,19 @@ final class DeepLinks
         return ($payload === null || $payload === '') ? $url : $url . '?start=' . $payload;
     }
 
+    public static function payloadForRoute(array $route): ?string
+    {
+        $payload = self::payloadFor($route['id'], $route['params'] ?? []);
+        if ($payload === null || !isset($route['panel'])) {
+            return $payload;
+        }
+        $payload .= '_panel_' . $route['panel'];
+        if (isset($route['days'])) {
+            $payload .= '_days_' . $route['days'];
+        }
+        return self::fromPayload($payload) !== null ? $payload : null;
+    }
+
     public static function personalLink(string $id, $ref): ?string
     {
         $bot = trim((string) ($GLOBALS['usernamebot'] ?? ''));
@@ -175,6 +196,8 @@ final class DeepLinks
                 'aliases' => $definition['aliases'] ?? [],
                 'payload' => $definition['payload'],
                 'picker' => null,
+                'panel' => in_array($id, self::PANEL_ROUTES, true),
+                'duration' => $id === 'products',
             ];
         }
         foreach (self::parametric() as $id => $definition) {
@@ -192,6 +215,7 @@ final class DeepLinks
                 'payload' => null,
                 'picker' => $definition['picker'],
                 'format' => $definition['format'],
+                'panel' => in_array($id, self::PANEL_ROUTES, true),
             ];
         }
         return $items;

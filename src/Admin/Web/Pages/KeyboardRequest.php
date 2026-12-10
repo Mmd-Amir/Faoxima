@@ -225,6 +225,13 @@ final class KeyboardRequest
             }
         }
         $firstProducts = self::searchProducts($pdo, '', 0);
+        $panelDurations = [];
+        foreach ($fetch("SELECT DISTINCT m.id, CAST(p.Service_time AS UNSIGNED) AS days
+                         FROM marzban_panel m JOIN product p ON (FIND_IN_SET(m.name_panel, p.Location) > 0 OR p.Location = '/all')
+                         WHERE m.status = 'active' AND p.Service_time REGEXP '^(0|[1-9][0-9]{0,9})$'
+                         ORDER BY m.id, days") as [$panelId, $days]) {
+            $panelDurations[(string) $panelId][] = (string) $days;
+        }
 
         return [
             'bot' => ltrim(trim((string) ($GLOBALS['usernamebot'] ?? '')), '@'),
@@ -235,6 +242,8 @@ final class KeyboardRequest
             'reasons' => $reasons,
             'lists' => [
                 'category' => $pairs($fetch("SELECT id, remark FROM category ORDER BY (position = 0) ASC, position ASC, id ASC")),
+                'panel' => $pairs($fetch("SELECT id, name_panel FROM marzban_panel WHERE status = 'active' ORDER BY (position = 0) ASC, position ASC, id ASC")),
+                'panel_durations' => $panelDurations,
                 'product' => $firstProducts['items'],
                 'product_more' => $firstProducts['more'],
                 'help_topic' => $topics,

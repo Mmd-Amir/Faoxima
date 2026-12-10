@@ -117,10 +117,12 @@ final class BotRuntime
                 $answer(Messages::plain('cancel_unavailable'), true);
                 return;
             }
-            $keyboard = json_encode(['inline_keyboard' => [
-                [rx_payment_button('blufox', 'cancel_confirm_approve', ['text' => Messages::plain('btn_cancel_confirm'), 'callback_data' => 'bfx_cny_' . $m[2]])],
-                [rx_payment_button('blufox', 'cancel_confirm_back', ['text' => Messages::plain('btn_cancel_back'), 'callback_data' => 'bfx_view_' . $m[2]])],
-            ]], JSON_UNESCAPED_UNICODE);
+            $buttons = [
+                'cancel_confirm_approve' => rx_payment_button('blufox', 'cancel_confirm_approve', ['text' => Messages::plain('btn_cancel_confirm'), 'callback_data' => 'bfx_cny_' . $m[2]]),
+                'cancel_confirm_back' => rx_payment_button('blufox', 'cancel_confirm_back', ['text' => Messages::plain('btn_cancel_back'), 'callback_data' => 'bfx_view_' . $m[2]]),
+            ];
+            $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('blufox_cancel_confirm', $buttons, [['cancel_confirm_approve'], ['cancel_confirm_back']]);
+            $keyboard = json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
             $answer('');
             Editmessagetext($fromId, $messageId, Messages::html('cancel_confirm', ['order_id' => $m[2]]), $keyboard, 'HTML');
             return;

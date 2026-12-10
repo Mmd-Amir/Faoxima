@@ -59,10 +59,10 @@ final class Help
             break;
         case 'help_category':
             $helplist = \Faoxima\Services\Tutorials\TutorialCatalog::published(\Faoxima\Core\Database\Db::getDatabaseConnection(), (string) $dataget[1]);
-            $helpidos = ['inline_keyboard' => \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxHelpTopicButtons($helplist)];
-            $helpidos['inline_keyboard'][] = [
-                ['text' => $textbotlang['users']['backmenu'], 'callback_data' => "helpbtns", '_rxcolor' => 'navigation:help_back'],
-            ];
+            $helpTopicRows = \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxHelpTopicButtons($helplist);
+            $helpItems = $helpTopicRows === [] ? [] : ['topics' => $helpTopicRows];
+            $helpItems['back'] = ['text' => $textbotlang['users']['backmenu'], 'callback_data' => "helpbtns", '_rxcolor' => 'navigation:help_back'];
+            $helpidos = ['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('help_topics', $helpItems, [['topics'], ['back']])];
             $json_list_help = json_encode($helpidos);
             Editmessagetext($from_id, $message_id, $textbotlang['users']['selectoption'], $json_list_help, 'HTML');
             break;

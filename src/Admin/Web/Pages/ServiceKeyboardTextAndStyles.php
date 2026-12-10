@@ -50,6 +50,11 @@ final class ServiceKeyboardTextAndStyles
             return;
         }
 
+        $layoutAction = filter_input(INPUT_GET, 'action');
+        if (is_string($layoutAction) && in_array($layoutAction, ServiceKeyboardLayoutRequest::ACTIONS, true)) {
+            ServiceKeyboardLayoutRequest::handle($pdo, $layoutAction);
+        }
+
         foreach ($ALL_DB_KEYS as $_k) {
             $userStylesRaw[$_k] = [];
         }

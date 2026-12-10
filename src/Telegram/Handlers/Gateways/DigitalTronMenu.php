@@ -48,6 +48,7 @@ final class DigitalTronMenu
                 ];
                 $manualCurListPicker = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_manual_currencies') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_manual_currencies() : [];
                 $rows = [];
+                $currencyButtons = [];
                 $hasAutoInList = false;
                 $hasManualInList = false;
                 foreach ($available as $w) {
@@ -60,6 +61,10 @@ final class DigitalTronMenu
                     $styleCurrency = method_exists(\Faoxima\Payments\Crypto\ManualCrypto::class, 'crypto_invoice_button_style') ? \Faoxima\Payments\Crypto\ManualCrypto::crypto_invoice_button_style('currency_pick_' . $cur) : null;
                     if ($styleCurrency) $btn['style'] = $styleCurrency;
                     $rows[] = [$btn];
+                    $currencyButtons = $currencyButtons !== null && !isset($currencyButtons[$cur]) && \Faoxima\Telegram\Keyboard\ButtonLayouts::allows('crypto_currency', $cur) ? $currencyButtons + [$cur => $btn] : null;
+                }
+                if ($currencyButtons) {
+                    $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('crypto_currency', $currencyButtons, array_map(static fn ($currency) => [(string) $currency], array_keys($currencyButtons)));
                 }
                 $rows[] = [['text' => '❌ بستن', 'callback_data' => 'colselist']];
                 $picker = json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);

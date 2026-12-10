@@ -329,17 +329,13 @@ final class RenewalSelection
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "price_product", $product['price_product']);
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "code_product", $product['code_product']);
             $__discEligibleExtend = \Faoxima\Orders\Discounts\DiscountRules::hasEligible($pdo, 'extend', (string)($product['code_product'] ?? ''), (string)($marzban_list_get['code_panel'] ?? ''), (string)($product['category'] ?? ''), $user);
-            $__extendConfirmRow = [['text' => $textbotlang['users']['extend']['confirm'], 'callback_data' => "confirmserivce"]];
+            $__extendConfirmButtons = ['confirm' => ['text' => $textbotlang['users']['extend']['confirm'], 'callback_data' => "confirmserivce"]];
             if ($__discEligibleExtend) {
-                $__extendConfirmRow[] = ['text' => $textbotlang['users']['extend']['discount'], 'callback_data' => "discountextend"];
+                $__extendConfirmButtons['discount'] = ['text' => $textbotlang['users']['extend']['discount'], 'callback_data' => "discountextend"];
             }
+            $__extendConfirmButtons['back'] = ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"];
             $keyboardextend = json_encode([
-                'inline_keyboard' => [
-                    $__extendConfirmRow,
-                    [
-                        ['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"]
-                    ]
-                ]
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('renewal_confirm', $__extendConfirmButtons, [['confirm', 'discount'], ['back']])
             ]);
             if (intval($user['pricediscount']) != 0) {
                 $result = ($product['price_product'] * $user['pricediscount']) / 100;

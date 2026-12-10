@@ -108,18 +108,20 @@ final class DigitalTronPayment
                     : ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_paid_submit'), 'callback_data' => 'digitaltron_submit_' . $result['order_id']];
                 if ($stylePaid) $btnPaid['style'] = $stylePaid;
 
-                $invoiceKbRows = [
-                    [$btnCopyWallet, $btnCopyAmount],
+                $invoiceKbButtons = [
+                    'copy_wallet' => $btnCopyWallet,
+                    'copy_amount' => $btnCopyAmount,
                 ];
                 if ($isTonNetwork && $walletMemo !== '') {
                     $btnCopyMemo = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_copy_memo'), 'copy_text' => ['text' => $walletMemo], '_rxcolor' => 'crypto_order:' . $result['order_id'] . ':copy_memo'];
                     if ($styleMemo) $btnCopyMemo['style'] = $styleMemo;
-                    $invoiceKbRows[] = [$btnCopyMemo];
+                    $invoiceKbButtons['copy_memo'] = $btnCopyMemo;
                 }
-                $invoiceKbRows[] = [$btnPaid];
+                $invoiceKbButtons['paid_submit'] = $btnPaid;
                 $btnInvoiceBack = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_invoice_back'), 'callback_data' => 'crypto_cancel_' . $result['order_id']];
                 if ($styleBack) $btnInvoiceBack['style'] = $styleBack;
-                $invoiceKbRows[] = [$btnInvoiceBack];
+                $invoiceKbButtons['invoice_back'] = $btnInvoiceBack;
+                $invoiceKbRows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('crypto_invoice', $invoiceKbButtons, [['copy_wallet', 'copy_amount'], ['copy_memo'], ['paid_submit'], ['invoice_back']]);
                 $invoiceKb = json_encode(['inline_keyboard' => $invoiceKbRows], JSON_UNESCAPED_UNICODE);
 
                 $resp = null;

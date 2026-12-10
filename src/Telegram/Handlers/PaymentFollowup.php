@@ -43,6 +43,16 @@ final class PaymentFollowup
             if (method_exists(\Faoxima\Payments\Gateways\Tetraminator\BotRuntime::class, 'tetraminatorBotListMerge')) {
                 $tpcListView = \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotListMerge($from_id, $tpcListView);
             }
+            $pendingMarkup = json_decode((string) $tpcListView['keyboard'], true);
+            $pendingRows = $pendingMarkup['inline_keyboard'] ?? [];
+            $lastRow = is_array($pendingRows) ? end($pendingRows) : false;
+            if (is_array($lastRow) && count($lastRow) === 1 && ($lastRow[0]['callback_data'] ?? '') === 'account') {
+                array_pop($pendingRows);
+                $pendingItems = $pendingRows === [] ? [] : ['invoices' => $pendingRows];
+                $pendingItems['back_account'] = $lastRow[0];
+                $pendingMarkup['inline_keyboard'] = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('gateway_pending_list', $pendingItems, [['invoices'], ['back_account']]);
+                $tpcListView['keyboard'] = json_encode($pendingMarkup, JSON_UNESCAPED_UNICODE);
+            }
             Editmessagetext($from_id, $message_id, $tpcListView['text'], $tpcListView['keyboard'], 'HTML');
             \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id);
             break;
@@ -54,10 +64,10 @@ final class PaymentFollowup
                 return;
             }
             if ($rialitActionMatch[1] === 'cancel') {
-                $rialitCancelKeyboard = json_encode(['inline_keyboard' => [
-                    [rx_payment_button('rialit', 'cancel_confirm_approve', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_confirm_abandon'), 'callback_data' => 'rl_abandon_' . $rialitOrder])],
-                    [rx_payment_button('rialit', 'cancel_confirm_back', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'rl_view_' . $rialitOrder])],
-                ]], JSON_UNESCAPED_UNICODE);
+                $rialitCancelKeyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('rialit_cancel_confirm', [
+                    'cancel_confirm_approve' => rx_payment_button('rialit', 'cancel_confirm_approve', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_confirm_abandon'), 'callback_data' => 'rl_abandon_' . $rialitOrder]),
+                    'cancel_confirm_back' => rx_payment_button('rialit', 'cancel_confirm_back', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'rl_view_' . $rialitOrder]),
+                ], [['cancel_confirm_approve'], ['cancel_confirm_back']])], JSON_UNESCAPED_UNICODE);
                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_rialit_cancel_confirm'), $rialitCancelKeyboard, 'HTML');
             } elseif ($rialitActionMatch[1] === 'abandon') {
                 $rialitCancelled = \Faoxima\Payments\Gateways\Rialit\PaymentOrders::cancelLocally($pdo, $rialitOrder, $from_id);
@@ -65,10 +75,10 @@ final class PaymentFollowup
                     \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id, (string) $rialitCancelled['message'], true);
                     return;
                 }
-                $rialitRetryKeyboard = json_encode(['inline_keyboard' => [
-                    [rx_payment_button('rialit', 'retry', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_retry'), 'callback_data' => 'rl_retry_' . $rialitOrder])],
-                    [rx_payment_button('rialit', 'back_account', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_account'), 'callback_data' => 'account', '_rxcolor' => 'navigation:account_back', '_rxsk' => 'backinfo', '_rxkeep' => true])],
-                ]], JSON_UNESCAPED_UNICODE);
+                $rialitRetryKeyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('rialit_retry', [
+                    'retry' => rx_payment_button('rialit', 'retry', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_retry'), 'callback_data' => 'rl_retry_' . $rialitOrder]),
+                    'back_account' => rx_payment_button('rialit', 'back_account', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_account'), 'callback_data' => 'account', '_rxcolor' => 'navigation:account_back', '_rxsk' => 'backinfo', '_rxkeep' => true]),
+                ], [['retry'], ['back_account']])], JSON_UNESCAPED_UNICODE);
                 Editmessagetext($from_id, $message_id, (string) $rialitCancelled['message'], $rialitRetryKeyboard, 'HTML');
             } else {
                 if ((int) ($rialitReport['rialit_abandoned_at'] ?? 0) <= 0) {
@@ -115,10 +125,10 @@ final class PaymentFollowup
                 return;
             }
             if ($tetraminatorActionMatch[1] === 'cancel') {
-                $tetraminatorCancelKeyboard = json_encode(['inline_keyboard' => [
-                    [rx_payment_button('tetraminator', 'cancel_confirm_approve', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_confirm_abandon'), 'callback_data' => 'tm_abandon_' . $tetraminatorOrder])],
-                    [rx_payment_button('tetraminator', 'cancel_confirm_back', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'tm_view_' . $tetraminatorOrder])],
-                ]], JSON_UNESCAPED_UNICODE);
+                $tetraminatorCancelKeyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tetraminator_cancel_confirm', [
+                    'cancel_confirm_approve' => rx_payment_button('tetraminator', 'cancel_confirm_approve', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_confirm_abandon'), 'callback_data' => 'tm_abandon_' . $tetraminatorOrder]),
+                    'cancel_confirm_back' => rx_payment_button('tetraminator', 'cancel_confirm_back', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'tm_view_' . $tetraminatorOrder]),
+                ], [['cancel_confirm_approve'], ['cancel_confirm_back']])], JSON_UNESCAPED_UNICODE);
                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_cancel_confirm'), $tetraminatorCancelKeyboard, 'HTML');
             } elseif ($tetraminatorActionMatch[1] === 'abandon') {
                 $tetraminatorCancelled = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::cancelLocally($pdo, $tetraminatorOrder, $from_id, allowGatewayOutage: true);
@@ -126,10 +136,10 @@ final class PaymentFollowup
                     \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotAnswer($callback_query_id, (string) $tetraminatorCancelled['message'], true);
                     return;
                 }
-                $tetraminatorRetryKeyboard = json_encode(['inline_keyboard' => [
-                    [rx_payment_button('tetraminator', 'retry', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_retry'), 'callback_data' => 'tm_retry_' . $tetraminatorOrder])],
-                    [rx_payment_button('tetraminator', 'back_account', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_account'), 'callback_data' => 'account', '_rxcolor' => 'navigation:account_back', '_rxsk' => 'backinfo', '_rxkeep' => true])],
-                ]], JSON_UNESCAPED_UNICODE);
+                $tetraminatorRetryKeyboard = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tetraminator_retry', [
+                    'retry' => rx_payment_button('tetraminator', 'retry', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_retry'), 'callback_data' => 'tm_retry_' . $tetraminatorOrder]),
+                    'back_account' => rx_payment_button('tetraminator', 'back_account', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back_account'), 'callback_data' => 'account', '_rxcolor' => 'navigation:account_back', '_rxsk' => 'backinfo', '_rxkeep' => true]),
+                ], [['retry'], ['back_account']])], JSON_UNESCAPED_UNICODE);
                 Editmessagetext($from_id, $message_id, (string) $tetraminatorCancelled['message'], $tetraminatorRetryKeyboard, 'HTML');
             } else {
                 if ((int) ($tetraminatorReport['tetraminator_abandoned_at'] ?? 0) <= 0) {

@@ -344,10 +344,10 @@ final class PendingInvoices
             $priceFmt
         );
         $kb = json_encode([
-            'inline_keyboard' => [
-                [rx_payment_button((string) $gatewayKey, 'pending_cancel', ['text' => '♻️ لغو و دریافت فاکتور جدید', 'callback_data' => 'rxpgw_cancel_' . $gatewayKey . '_' . $orderId])],
-                [rx_payment_button((string) $gatewayKey, 'back_main', ['text' => '🔙 بازگشت به منوی اصلی', 'callback_data' => 'backuser'])],
-            ],
+            'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('gateway_pending_notice', [
+                'pending_cancel' => rx_payment_button((string) $gatewayKey, 'pending_cancel', ['text' => '♻️ لغو و دریافت فاکتور جدید', 'callback_data' => 'rxpgw_cancel_' . $gatewayKey . '_' . $orderId]),
+                'back_main' => rx_payment_button((string) $gatewayKey, 'back_main', ['text' => '🔙 بازگشت به منوی اصلی', 'callback_data' => 'backuser']),
+            ], [['pending_cancel'], ['back_main']]),
         ], JSON_UNESCAPED_UNICODE);
 
         if (intval($message_id) > 0) {

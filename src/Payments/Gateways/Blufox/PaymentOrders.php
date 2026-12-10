@@ -331,35 +331,32 @@ final class PaymentOrders
 
     public static function botKeyboard(array $v): string
     {
-        $rows = [];
+        $buttons = [];
         if ($v['phase'] === 'awaiting_payment') {
-            $copy = [];
             $card = (string) $v['card_copy_value'];
             if (preg_match('/\A[0-9]{16}\z/', $card)) {
-                $copy[] = rx_payment_button(Settings::METHOD, 'copy_card', ['text' => $v['labels']['copy_card'], 'copy_text' => ['text' => $card]]);
+                $buttons['copy_card'] = rx_payment_button(Settings::METHOD, 'copy_card', ['text' => $v['labels']['copy_card'], 'copy_text' => ['text' => $card]]);
             }
             $amount = (string) $v['amount_copy_value'];
             if (preg_match('/\A[1-9][0-9]*\z/', $amount)) {
-                $copy[] = rx_payment_button(Settings::METHOD, 'copy_amount', ['text' => $v['labels']['copy_amount'], 'copy_text' => ['text' => $amount]]);
-            }
-            if ($copy !== []) {
-                $rows[] = $copy;
+                $buttons['copy_amount'] = rx_payment_button(Settings::METHOD, 'copy_amount', ['text' => $v['labels']['copy_amount'], 'copy_text' => ['text' => $amount]]);
             }
         }
         if (!in_array($v['phase'], ['paid', 'expired', 'canceled', 'rejected'], true)) {
-            $rows[] = [rx_payment_button('blufox', 'check_status', ['text' => (string) $v['labels']['check'], 'callback_data' => 'bfx_chk_' . $v['order_id']])];
+            $buttons['check_status'] = rx_payment_button('blufox', 'check_status', ['text' => (string) $v['labels']['check'], 'callback_data' => 'bfx_chk_' . $v['order_id']]);
             $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $v['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
             if ($followRow) {
-                $rows[] = $followRow;
+                $buttons['follow_link'] = $followRow[0];
             }
         }
         if (!empty($v['receipt']['enabled'])) {
             $label = !empty($v['receipt']['available']) ? $v['labels']['receipt'] : $v['labels']['receipt_later'];
-            $rows[] = [rx_payment_button('blufox', 'send_receipt', ['text' => (string) $label, 'callback_data' => 'bfx_rcpt_' . $v['order_id']])];
+            $buttons['send_receipt'] = rx_payment_button('blufox', 'send_receipt', ['text' => (string) $label, 'callback_data' => 'bfx_rcpt_' . $v['order_id']]);
         }
         if (!empty($v['can_cancel'])) {
-            $rows[] = [rx_payment_button('blufox', 'cancel_transaction', ['text' => (string) $v['labels']['cancel'], 'callback_data' => 'bfx_cancel_' . $v['order_id']])];
+            $buttons['cancel_transaction'] = rx_payment_button('blufox', 'cancel_transaction', ['text' => (string) $v['labels']['cancel'], 'callback_data' => 'bfx_cancel_' . $v['order_id']]);
         }
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('blufox_page', $buttons, [['copy_card', 'copy_amount'], ['check_status'], ['follow_link'], ['send_receipt'], ['cancel_transaction']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 

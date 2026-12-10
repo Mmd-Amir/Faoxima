@@ -15,13 +15,11 @@ final class FeatureFunctionsHelpers
 
     public static function rxTicketMediaChoiceKeyboard($labels)
 {
-    return json_encode(['inline_keyboard' => [
-        [
-            ['text' => $labels['dyn_tickets_media_yes'] ?? '🖼 بله', 'callback_data' => 'tk_media_yes'],
-            ['text' => $labels['dyn_tickets_media_no'] ?? '✏️ فقط متن', 'callback_data' => 'tk_media_no'],
-        ],
-        [['text' => $labels['dyn_tickets_cancel'] ?? '🔙 انصراف', 'callback_data' => 'tk_cancel']],
-    ]], JSON_UNESCAPED_UNICODE);
+    return json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('ticket_media_choice', [
+        'yes' => ['text' => $labels['dyn_tickets_media_yes'] ?? '🖼 بله', 'callback_data' => 'tk_media_yes'],
+        'no' => ['text' => $labels['dyn_tickets_media_no'] ?? '✏️ فقط متن', 'callback_data' => 'tk_media_no'],
+        'cancel' => ['text' => $labels['dyn_tickets_cancel'] ?? '🔙 انصراف', 'callback_data' => 'tk_cancel'],
+    ], [['yes', 'no'], ['cancel']])], JSON_UNESCAPED_UNICODE);
 }
 
     public static function rxTicketReportTargets($supportId, string $mainAdmin): array
@@ -142,12 +140,10 @@ final class FeatureFunctionsHelpers
     $trRecipientLabel = trim((string)($trRecipientUser['username'] ?? '')) !== ''
         ? '@' . $trRecipientUser['username']
         : $trRecipientId;
-    $trConfirmKb = json_encode(['inline_keyboard' => [
-        [
-            \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_confirm_balance_transfer'), 'callback_data' => 'transferbal_confirm_' . $trOperationId], 'transferbal_confirm', $_rx_acc_s),
-            \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_cancel'), 'callback_data' => 'transferbal_cancel'], 'transferbal_cancel', $_rx_acc_s),
-        ],
-    ]], JSON_UNESCAPED_UNICODE);
+    $trConfirmKb = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('wallet_transfer', [
+        'transferbal_confirm' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_confirm_balance_transfer'), 'callback_data' => 'transferbal_confirm_' . $trOperationId], 'transferbal_confirm', $_rx_acc_s),
+        'transferbal_cancel' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_cancel'), 'callback_data' => 'transferbal_cancel'], 'transferbal_cancel', $_rx_acc_s),
+    ], [['transferbal_confirm', 'transferbal_cancel']])], JSON_UNESCAPED_UNICODE);
     sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('wallet_transfer_confirm', ['recipient' => $trRecipientLabel, 'amount' => number_format($trAmount)]), $trConfirmKb, 'HTML');
     \Faoxima\Telegram\Navigation\Steps::step('getTransferConfirm', $from_id);
     return true;

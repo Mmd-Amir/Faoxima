@@ -23,23 +23,13 @@ final class Transactions
         switch ($telegramRoute) {
         case 'transactions':
             $_rx_tx_s = (isset($GLOBALS['_rx_tx_styles']) && is_array($GLOBALS['_rx_tx_styles'])) ? $GLOBALS['_rx_tx_styles'] : [];
-            $txRows = [
-                [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_24h'), 'callback_data' => 'tx_24h'], 'tx_24h', $_rx_tx_s),
-                ],
-                [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_3d'), 'callback_data' => 'tx_3d'], 'tx_3d', $_rx_tx_s),
-                ],
-                [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_7d'), 'callback_data' => 'tx_7d'], 'tx_7d', $_rx_tx_s),
-                ],
-                [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_30d'), 'callback_data' => 'tx_30d'], 'tx_30d', $_rx_tx_s),
-                ],
-                [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'account', '_rxkeep' => true], 'tx_back', $_rx_tx_s),
-                ],
-            ];
+            $txRows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tx_ranges', [
+                'tx_24h' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_24h'), 'callback_data' => 'tx_24h'], 'tx_24h', $_rx_tx_s),
+                'tx_3d' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_3d'), 'callback_data' => 'tx_3d'], 'tx_3d', $_rx_tx_s),
+                'tx_7d' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_7d'), 'callback_data' => 'tx_7d'], 'tx_7d', $_rx_tx_s),
+                'tx_30d' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('wallet_btn_tx_30d'), 'callback_data' => 'tx_30d'], 'tx_30d', $_rx_tx_s),
+                'tx_back' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'account', '_rxkeep' => true], 'tx_back', $_rx_tx_s),
+            ], [['tx_24h'], ['tx_3d'], ['tx_7d'], ['tx_30d'], ['tx_back']]);
             $txKeyboard = json_encode(['inline_keyboard' => $txRows], JSON_UNESCAPED_UNICODE);
             $txPromptText = \Faoxima\Telegram\Support\MessageTemplates::get('wallet_tx_prompt');
             if ($message_id) {

@@ -789,6 +789,8 @@
 
 
     var routePick = {};
+    var routePanels = {};
+    var routeDays = {};
     var routeArea = '';
     var routeAreaIcons = {
         navigation: 'compass',
@@ -832,10 +834,15 @@
     }
 
     function routePayload(item) {
-        if (item.kind === 'fixed') return item.payload;
         var value = routePick[item.id];
-        if (!value || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) return null;
-        var payload = String(item.format || '').replace('%s', value);
+        if (item.kind !== 'fixed' && (!value || !/^[A-Za-z0-9_-]{1,64}$/.test(value))) return null;
+        var payload = item.kind === 'fixed' ? item.payload : String(item.format || '').replace('%s', value);
+        var panel = routePanels[item.id];
+        if (item.panel && panel) {
+            payload += '_panel_' + panel;
+            if (item.duration && routeDays[item.id]) payload += '_days_' + routeDays[item.id];
+        }
+        if (payload === '') return payload;
         return /^[A-Za-z0-9_-]{1,64}$/.test(payload) ? payload : null;
     }
 
@@ -921,6 +928,20 @@
         return '';
     }
 
+    function durationLabel(days) {
+        return days === '0' ? 'نامحدود' : Number(days).toLocaleString('fa-IR') + ' روزه';
+    }
+
+    function scopeSelect(item, field, label, placeholder, choices, selected) {
+        var options = '<option value="">' + placeholder + '</option>';
+        choices.forEach(function (pair) {
+            options += '<option value="' + escapeHtml(pair[0]) + '"' + (selected === pair[0] ? ' selected' : '') + '>'
+                + escapeHtml(pair[1]) + '</option>';
+        });
+        return '<select class="kb-route__field" aria-label="' + label + '" data-route-scope="' + field
+            + '" data-route="' + escapeHtml(item.id) + '">' + options + '</select>';
+    }
+
     function renderRoutes(resetScroll) {
         var q = routesSearchEl.value.trim().toLowerCase();
         var warn = document.getElementById('kb-routes-warn');
@@ -954,20 +975,30 @@
         var reasonKey = routeData.unavailable && routeData.unavailable[it.id];
         var badge = reasonKey ? '<span class="kb-route__badge">غیرفعال: ' + escapeHtml(routeData.reasons[reasonKey] || 'قابل استفاده نیست') + '</span>' : '';
         var picker = '';
+        var panel = routePanels[it.id];
+        if (it.panel && (routeData.lists.panel || []).length) {
+            picker += scopeSelect(it, 'panel', 'پنل مقصد', 'انتخاب پنل توسط کاربر', routeData.lists.panel, panel);
+            var durations = it.duration && panel ? (routeData.lists.panel_durations || {})[panel] || [] : [];
+            if (durations.length) {
+                picker += scopeSelect(it, 'days', 'مدت سرویس', 'بدون فیلتر مدت', durations.map(function (days) {
+                    return [days, durationLabel(days)];
+                }), routeDays[it.id]);
+            }
+        }
         if (it.kind === 'param') {
             var list = routeData.lists[it.picker] || [];
             var searchBox = it.picker === 'product'
                 ? '<input type="search" class="kb-route__field" data-route-search="' + escapeHtml(it.id) + '" aria-label="جستجوی محصول" placeholder="نام یا شناسهٔ محصول…" value="' + escapeHtml(productQuery) + '" autocomplete="off">'
                 : '';
-            picker = '<div class="kb-route__picker">' + searchBox + '<select class="kb-route__field" aria-label="' + escapeHtml(it.label) + '" data-route-pick="' + escapeHtml(it.id) + '">'
+            picker += searchBox + '<select class="kb-route__field" aria-label="' + escapeHtml(it.label) + '" data-route-pick="' + escapeHtml(it.id) + '">'
                 + routeOptionsHtml(it, list) + '</select>'
-                + (it.picker === 'product' && routeData.lists.product_more ? '<button type="button" class="kb-route__more" data-act="more-products" data-route="' + escapeHtml(it.id) + '">نتایج بیشتر</button>' : '') + '</div>';
+                + (it.picker === 'product' && routeData.lists.product_more ? '<button type="button" class="kb-route__more" data-act="more-products" data-route="' + escapeHtml(it.id) + '">نتایج بیشتر</button>' : '');
         }
         var link = routeLink(it);
         var ready = link !== '' && !reasonKey;
         var key = escapeHtml(it.id);
         var commandText = [it.command].concat(it.aliases || []).join(' · ');
-        var command = it.command
+        var command = it.command && !panel
             ? '<div class="kb-route__command"><code dir="ltr">' + escapeHtml(commandText) + '</code>'
                 + '<button type="button" class="kb-route__copy" data-act="copy-command" data-route="' + key + '" aria-label="کپی دستور" title="کپی دستور"' + (reasonKey ? ' disabled' : '') + '>'
                 + iconSvg('copy') + '</button></div>'
@@ -982,10 +1013,26 @@
             + iconSvg('plus') + '<span>افزودن به کیبورد</span></button>';
         return '<article class="kb-route">'
             + '<div class="kb-route__head"><h4 class="kb-route__name">' + escapeHtml(it.label) + '</h4>' + command + badge + '</div>'
-            + picker + '<div class="kb-route__actions">' + linkLine + add + '</div></article>';
+            + (picker ? '<div class="kb-route__picker">' + picker + '</div>' : '')
+            + '<div class="kb-route__actions">' + linkLine + add + '</div></article>';
     }
 
     function onRoutesChange(ev) {
+        var scope = ev.target.closest('[data-route-scope]');
+        if (scope) {
+            var id = scope.getAttribute('data-route');
+            var field = scope.getAttribute('data-route-scope');
+            if (field === 'panel') {
+                routePanels[id] = scope.value;
+                delete routeDays[id];
+            } else {
+                routeDays[id] = scope.value;
+            }
+            renderRoutes();
+            var currentScope = routesListEl.querySelector('[data-route-scope="' + field + '"][data-route="' + CSS.escape(id) + '"]');
+            if (currentScope) currentScope.focus({ preventScroll: true });
+            return;
+        }
         var sel = ev.target.closest('[data-route-pick]');
         if (!sel) return;
         var pickId = sel.getAttribute('data-route-pick');
@@ -1012,6 +1059,9 @@
             var link = routeLink(item);
             if (!link) return;
             var label = item.kind === 'param' ? routePickLabel(item) : item.label;
+            if (routeDays[item.id]) label = 'پلن‌های ' + durationLabel(routeDays[item.id]);
+            var panel = (routeData.lists.panel || []).find(function (entry) { return entry[0] === routePanels[item.id]; });
+            if (panel) label += ' · ' + panel[1];
             closeRoutes(false);
             openModal(null, null, { label: label.slice(0, LABEL_MAX), url: link });
         }

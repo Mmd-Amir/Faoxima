@@ -418,15 +418,14 @@ final class ServiceMonitor
 
     private function createExtendServiceKeyboard($invoiceId)
     {
-        $rows = [
-            [
-                rx_cron_btn('cron_extend', ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_service_btn', "💊 تمدید سرویس"), 'callback_data' => 'extend_' . $invoiceId]),
-            ],
+        $buttons = [
+            'extend' => rx_cron_btn('cron_extend', ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_service_btn', "💊 تمدید سرویس"), 'callback_data' => 'extend_' . $invoiceId]),
         ];
         $link = \Faoxima\Telegram\Routing\DeepLinks::personalLink('renew_service', $invoiceId);
         if ($link !== null) {
-            $rows[] = [['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_link_btn', "🔗 لینک تمدید"), 'url' => $link]];
+            $buttons['link'] = rx_cron_btn('cron_extend_link', ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_link_btn', "🔗 لینک تمدید"), 'url' => $link]);
         }
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('cron_renewal_notice', $buttons, [['extend'], ['link']]);
         return json_encode(['inline_keyboard' => $rows]);
     }
 

@@ -529,7 +529,7 @@ final class DeepLinkEntry
         $param = (int) ($route['params'][0] ?? 0);
         $agent = (string) ($user['agent'] ?? 'f');
         $back = self::catalogBack($datatextbot);
-        $payload = DeepLinks::payloadFor($id, $route['params'] ?? []);
+        $payload = DeepLinks::payloadForRoute($route);
         if ($payload === null) {
             return self::missing($datatextbot, $back);
         }
@@ -646,6 +646,12 @@ final class DeepLinkEntry
         \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($fromId, $user, $notes ? 'save' : 'clear', 'name_panel', $panel['name_panel']);
         if ($id === 'categories' || $id === 'products') {
             self::$catalogView = $id === 'products' ? 'products' : '';
+            if (isset($route['days'])) {
+                \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($fromId, $user, 'save', 'rtview', 'products');
+                \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($fromId, $user, 'save', 'monthproduct', $route['days']);
+                self::apply(['datain' => 'productmonth_' . $route['days']], $fromId, $user, $text, $datain);
+                return null;
+            }
             self::apply(['datain' => 'location_' . $panel['code_panel']], $fromId, $user, $text, $datain);
             return null;
         }
@@ -662,7 +668,7 @@ final class DeepLinkEntry
     private static function panelsFor(PDO $pdo, array $route, $fromId, string $agent, int $param): ?array
     {
         $id = (string) $route['id'];
-        $panels = self::eligiblePanels($pdo, $fromId, $agent);
+        $panels = self::eligiblePanels($pdo, $fromId, $agent, $route['panel'] ?? null);
         if ($id === 'category') {
             $category = \Faoxima\Core\Database\Db::select('category', '*', 'id', $param, 'select');
             if (!is_array($category) || empty($category)) {
@@ -680,13 +686,34 @@ final class DeepLinkEntry
             }
             return array_values(array_filter($panels, static fn ($panel) => self::panelSellsProduct($product, $panel, $agent)));
         }
+        if (isset($route['days']) && $panels !== [] && !self::panelSellsDuration($pdo, $panels[0], $agent, $route['days'])) {
+            return [];
+        }
         return $panels;
     }
 
-    private static function eligiblePanels(PDO $pdo, $fromId, string $agent): array
+    private static function panelSellsDuration(PDO $pdo, array $panel, string $agent, string $days): bool
     {
-        $stmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE status = 'active' AND (agent = :agent OR agent = 'all') ORDER BY (position = 0) ASC, position ASC, id ASC");
-        $stmt->execute([':agent' => $agent]);
+        $stmt = $pdo->prepare("SELECT * FROM product WHERE Service_time = :days AND (FIND_IN_SET(:panel, Location) > 0 OR Location = '/all')");
+        $stmt->execute([':days' => $days, ':panel' => $panel['name_panel']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $product) {
+            if (self::panelSellsProduct($product, $panel, $agent)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function eligiblePanels(PDO $pdo, $fromId, string $agent, ?string $panelId): array
+    {
+        $sql = "SELECT * FROM marzban_panel WHERE status = 'active' AND (agent = :agent OR agent = 'all')";
+        $params = [':agent' => $agent];
+        if ($panelId !== null) {
+            $sql .= ' AND id = :panel';
+            $params[':panel'] = $panelId;
+        }
+        $stmt = $pdo->prepare($sql . ' ORDER BY (position = 0) ASC, position ASC, id ASC');
+        $stmt->execute($params);
         $panels = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $panel) {
             $hidden = json_decode((string) ($panel['hide_user'] ?? ''), true);

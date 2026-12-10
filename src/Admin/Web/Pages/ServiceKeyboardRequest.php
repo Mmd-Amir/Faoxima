@@ -307,6 +307,7 @@ final class ServiceKeyboardRequest
                 'desc'  => 'دکمه‌های پیام‌های خودکار کرون‌جاب.',
                 'buttons' => [
                     'cron_extend'       => '💊 تمدید سرویس (اعلان کرون)',
+                    'cron_extend_link'  => '🔗 لینک تمدید (اعلان کرون)',
                     'cron_buy_service'  => '🛒 خرید سرویس (پیام همگانی)',
                     'cron_start_bot'    => '🚀 شروع ربات (پیام همگانی)',
                     'cron_usertest'     => '🧪 اکانت تست (پیام همگانی)',
@@ -338,6 +339,24 @@ final class ServiceKeyboardRequest
                 ],
             ],
         ];
+
+        $currencyButtons = &$MENUS['invoice_copy_buttons']['buttons'];
+        $currencyPreview = [];
+        foreach (\Faoxima\Payments\Crypto\ManualCrypto::crypto_active_wallets() as $wallet) {
+            $currency = (string) $wallet['currency'];
+            if (!\Faoxima\Telegram\Keyboard\ButtonLayouts::allows('crypto_currency', $currency)) {
+                continue;
+            }
+            $key = 'currency_pick_' . $currency;
+            $currencyButtons[$key] ??= $currency;
+            $currencyPreview[$currency] = $currencyButtons[$key];
+        }
+        foreach (array_keys(\Faoxima\Payments\Crypto\ManualCrypto::crypto_supported_currencies()) as $currency) {
+            $key = 'currency_pick_' . $currency;
+            $currencyPreview[$currency] ??= $currencyButtons[$key] ?? $currency;
+        }
+        $MENUS['invoice_copy_buttons']['currency_preview'] = $currencyPreview;
+        unset($currencyButtons);
 
         $ALL_DB_KEYS = array_keys($MENUS);
         $ALL_DB_KEYS[] = 'button_items';

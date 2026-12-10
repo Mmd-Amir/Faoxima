@@ -357,30 +357,21 @@ final class ServiceDetail
 📅 تاریخ اتمام : $expirationDate ($day)";
                 $manualStatusExtend  = ($marzban['status_extend'] ?? 'on_extend') != "off_extend";
                 $manualRefundEnabled = \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($nameloc['Service_location'], 'refund');
-                $manualRows = [];
+                $manualButtons = [];
                 if ($manualHasConfig) {
-                    $manualRows[] = [
-                        ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_get_config'), 'callback_data' => 'config_' . $nameloc['id_invoice']],
-                    ];
+                    $manualButtons['config'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_get_config'), 'callback_data' => 'config_' . $nameloc['id_invoice']];
                 }
                 if ($manualHasSub) {
-                    $manualRows[] = [
-                        ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_get_sub_link'), 'callback_data' => 'subscriptionurl_' . $nameloc['id_invoice']],
-                    ];
+                    $manualButtons['linksub'] = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_get_sub_link'), 'callback_data' => 'subscriptionurl_' . $nameloc['id_invoice']];
                 }
                 if ($manualStatusExtend) {
-                    $manualRows[] = [
-                        ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extend_' . $nameloc['id_invoice']],
-                    ];
+                    $manualButtons['extend'] = ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extend_' . $nameloc['id_invoice']];
                 }
                 if ($manualRefundEnabled) {
-                    $manualRows[] = [
-                        ['text' => $textbotlang['users']['stateus']['removeservice'], 'callback_data' => 'removeserviceuser_' . $nameloc['id_invoice']],
-                    ];
+                    $manualButtons['removeservice'] = ['text' => $textbotlang['users']['stateus']['removeservice'], 'callback_data' => 'removeserviceuser_' . $nameloc['id_invoice']];
                 }
-                $manualRows[] = [
-                    ['text' => $textbotlang['users']['stateus']['backlist'], 'callback_data' => 'backorder'],
-                ];
+                $manualButtons['backorder'] = ['text' => $textbotlang['users']['stateus']['backlist'], 'callback_data' => 'backorder'];
+                $manualRows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service', $manualButtons, [['config'], ['linksub'], ['extend'], ['removeservice'], ['backorder']]);
                 $keyboardsettingManual = json_encode(['inline_keyboard' => $manualRows], JSON_UNESCAPED_UNICODE);
                 if ($searching) {
                     sendmessage($from_id, $textinfo, $keyboardsettingManual, 'html');
@@ -436,27 +427,18 @@ final class ServiceDetail
 
 $nameconfig";
 
-                $keyboardsetting = [
-                    'inline_keyboard' => [
-                        [
-                            ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extend_' . $username],
-                            ['text' => $textbotlang['users']['Extra_volume']['sellextra'], 'callback_data' => 'Extra_volume_' . $username],
-                        ],
-                        [
-                            ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_delete'), 'callback_data' => 'removeauto-' . $username],
-                            ['text' => $textbotlang['users']['Extra_time']['title'], 'callback_data' => 'Extra_time_' . $username],
-                        ],
-                        [
-                            ['text' => $textbotlang['users']['stateus']['backlist'], 'callback_data' => 'backorder'],
-                        ]
-                    ]
+                $_rx_inactive_buttons = [
+                    'extend' => ['text' => $textbotlang['users']['extend']['title'], 'callback_data' => 'extend_' . $username],
+                    'Extra_volume' => ['text' => $textbotlang['users']['Extra_volume']['sellextra'], 'callback_data' => 'Extra_volume_' . $username],
+                    'removeservice' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_delete'), 'callback_data' => 'removeauto-' . $username],
+                    'Extra_time' => ['text' => $textbotlang['users']['Extra_time']['title'], 'callback_data' => 'Extra_time_' . $username],
+                    'backorder' => ['text' => $textbotlang['users']['stateus']['backlist'], 'callback_data' => 'backorder'],
                 ];
                 if ($statustimeextra == "offtimeextraa")
-                    unset($keyboardsetting['inline_keyboard'][1][1]);
+                    unset($_rx_inactive_buttons['Extra_time']);
                 if ($marzbanstatusextra == "offextra")
-                    unset($keyboardsetting['inline_keyboard'][0][1]);
-                $keyboardsetting['inline_keyboard'] = array_values($keyboardsetting['inline_keyboard']);
-                $keyboardsetting = json_encode($keyboardsetting);
+                    unset($_rx_inactive_buttons['Extra_volume']);
+                $keyboardsetting = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service', $_rx_inactive_buttons, [['extend', 'Extra_volume'], ['removeservice', 'Extra_time'], ['backorder']])]);
             } else {
                 $marzbancount = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "status", "active", "count");
                 if ($DataUserOut['status'] == "active") {
@@ -594,27 +576,30 @@ $nameconfig";
                     $_rx_svc_styles = $_rx_svc_styles + rx_getKeyboardDefaultStyles('service');
                 }
                 $tempArray = [];
-                $keyboardsetting = ['inline_keyboard' => []];
+                $_rx_svc_buttons = [];
+                $_rx_svc_default = [];
                 foreach ($keyboarddate as $_rx_svc_key => $keyboardtext) {
                     $_rx_svc_btn = ['text' => $keyboardtext['text'], 'callback_data' => $keyboardtext['callback_data'] . $username, '_rxcolor' => 'service:' . $nameloc['id_invoice'] . ':' . $_rx_svc_key];
                     if (!empty($_rx_svc_styles[$_rx_svc_key]) && $_rx_svc_styles[$_rx_svc_key] !== 'default') {
                         $_rx_svc_btn['style'] = $_rx_svc_styles[$_rx_svc_key];
                     }
-                    $tempArray[] = $_rx_svc_btn;
+                    $_rx_svc_buttons[$_rx_svc_key] = $_rx_svc_btn;
+                    $tempArray[] = $_rx_svc_key;
                     if (count($tempArray) == 2 or $keyboardtext['text'] == \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_refresh_info')) {
-                        $keyboardsetting['inline_keyboard'][] = $tempArray;
+                        $_rx_svc_default[] = $tempArray;
                         $tempArray = [];
                     }
                 }
                 if (count($tempArray) > 0) {
-                    $keyboardsetting['inline_keyboard'][] = $tempArray;
+                    $_rx_svc_default[] = $tempArray;
                 }
                 $_rx_back_btn = ['text' => $textbotlang['users']['stateus']['backlist'], 'callback_data' => 'backorder'];
                 if (!empty($_rx_svc_styles['backorder']) && $_rx_svc_styles['backorder'] !== 'default') {
                     $_rx_back_btn['style'] = $_rx_svc_styles['backorder'];
                 }
-                $keyboardsetting['inline_keyboard'][] = [$_rx_back_btn];
-                $keyboardsetting = json_encode($keyboardsetting);
+                $_rx_svc_buttons['backorder'] = $_rx_back_btn;
+                $_rx_svc_default[] = ['backorder'];
+                $keyboardsetting = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service', $_rx_svc_buttons, $_rx_svc_default)]);
                 $subLastUserAgent = trim((string)($DataUserOut['sub_last_user_agent'] ?? ''));
                 $subClientLine = $subLastUserAgent !== '' && strcasecmp($subLastUserAgent, 'Faoxima-Mini/1.0') !== 0
                     ? \Faoxima\Telegram\Support\MessageTemplates::get('service_info_client_line', ['client' => $subLastUserAgent])

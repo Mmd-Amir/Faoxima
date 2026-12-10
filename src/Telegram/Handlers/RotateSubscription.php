@@ -50,14 +50,10 @@ final class RotateSubscription
                 return;
             }
             $keyboardextend = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => $textbotlang['users']['changelink']['confirm'], 'callback_data' => "confirmchange_" . $nameloc['id_invoice']],
-                    ],
-                    [
-                        ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
-                    ]
-                ]
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service_link_confirm', [
+                    'confirm' => ['text' => $textbotlang['users']['changelink']['confirm'], 'callback_data' => "confirmchange_" . $nameloc['id_invoice']],
+                    'back' => ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
+                ], [['confirm'], ['back']])
             ]);
             Editmessagetext($from_id, $message_id, $textbotlang['users']['changelink']['warnchange'], $keyboardextend);
             break;

@@ -10,10 +10,10 @@ final class NavigationLayouts
         return [
             json_encode(['inline_keyboard' => [[$rules]]]),
             json_encode([
-                'keyboard' => [
-                    [$style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_send_phone'), 'request_contact' => true], 'contact_phone', $styles)],
-                    [$style(['text' => $backLabel, 'callback_data' => 'contact_back'], 'contact_back', $styles)],
-                ],
+                'keyboard' => ButtonLayouts::arrange('phone_request', [
+                    'send_phone' => $style(['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('common_btn_send_phone'), 'request_contact' => true], 'contact_phone', $styles),
+                    'back' => $style(['text' => $backLabel, 'callback_data' => 'contact_back'], 'contact_back', $styles),
+                ], [['send_phone'], ['back']]),
                 'resize_keyboard' => true,
             ]),
         ];
@@ -25,7 +25,7 @@ final class NavigationLayouts
         $random = $style(['text' => '🎲 ساخت رندوم خودکار', 'callback_data' => 'gen_random_uname'], 'gen_random_uname', $navigationStyles);
         return [
             json_encode(['inline_keyboard' => [[$back]]]),
-            json_encode(['inline_keyboard' => [[$random], [$back]]]),
+            json_encode(['inline_keyboard' => ButtonLayouts::arrange('username_prompt', ['random' => $random, 'back' => $back], [['random'], ['back']])]),
         ];
     }
 

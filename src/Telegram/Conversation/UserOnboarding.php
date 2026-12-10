@@ -275,7 +275,7 @@ final class UserOnboarding
         if ($route === null) {
             return true;
         }
-        $payload = \Faoxima\Telegram\Routing\DeepLinks::payloadFor($route['id'], $route['params']);
+        $payload = \Faoxima\Telegram\Routing\DeepLinks::payloadForRoute($route);
         if ($payload === null || $payload === '') {
             return true;
         }
@@ -455,7 +455,8 @@ final class UserOnboarding
                 '_rxcolor' => 'channel:' . $details['id'],
             ]];
         }
-        $rows[] = [['text' => $confirmLabel, 'callback_data' => 'confirmchannel']];
-        return json_encode(['inline_keyboard' => $rows]);
+        $items = $rows === [] ? [] : ['channels' => $rows];
+        $items['confirm'] = ['text' => $confirmLabel, 'callback_data' => 'confirmchannel'];
+        return json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('channel_join', $items, [['channels'], ['confirm']])]);
     }
 }

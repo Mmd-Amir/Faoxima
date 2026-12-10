@@ -129,26 +129,18 @@ final class ServiceControls
             }
             if ($DataUserOut['status'] == "active") {
                 $confirmdisableaccount = json_encode([
-                    'inline_keyboard' => [
-                        [
-                            ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_confirm_disable'), 'callback_data' => "confirmaccountdisable_" . $id_invoice],
-                        ],
-                        [
-                            ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
-                        ]
-                    ]
+                    'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service_status_confirm', [
+                        'confirm' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_confirm_disable'), 'callback_data' => "confirmaccountdisable_" . $id_invoice],
+                        'back' => ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
+                    ], [['confirm'], ['back']])
                 ]);
                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_disable_confirm'), $confirmdisableaccount);
             } else {
                 $confirmdisableaccount = json_encode([
-                    'inline_keyboard' => [
-                        [
-                            ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_confirm_enable'), 'callback_data' => "confirmaccountdisable_" . $id_invoice],
-                        ],
-                        [
-                            ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
-                        ]
-                    ]
+                    'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service_status_confirm', [
+                        'confirm' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_confirm_enable'), 'callback_data' => "confirmaccountdisable_" . $id_invoice],
+                        'back' => ['text' => $textbotlang['users']['stateus']['backinfo'], 'callback_data' => "product_" . $nameloc['id_invoice']],
+                    ], [['confirm'], ['back']])
                 ]);
                 Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_enable_confirm'), $confirmdisableaccount);
             }

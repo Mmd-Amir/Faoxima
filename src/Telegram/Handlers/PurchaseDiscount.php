@@ -153,10 +153,10 @@ final class PurchaseDiscount
                 \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "none", "id", $from_id);
                 $textin = \Faoxima\Orders\Discounts\ProductDiscount::telegramBeatsCodeNotice($autoDiscount) . "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_discount_invoice_preview', ['username' => $user['Processing_value_tow'], 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price_main' => \Faoxima\Core\Support\Formatting::rxFormatToman($autoDiscount['list_price']), 'price_discounted' => \Faoxima\Core\Support\Formatting::rxFormatToman($autoDiscount['final_price']), 'volume' => $info_product['Volume_constraint'], 'balance' => \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance'])]) . \Faoxima\Orders\Discounts\ProductDiscount::telegramSummary($autoDiscount);
                 $paymentAuto = json_encode([
-                    'inline_keyboard' => [
-                        [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetservice"]],
-                        [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s)]
-                    ]
+                    'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('purchase_discounted', [
+                        'pay' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetservice"],
+                        'back' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s),
+                    ], [['pay'], ['back']])
                 ]);
                 sendmessage($from_id, $textin, $paymentAuto, 'HTML');
                 break;
@@ -167,10 +167,10 @@ final class PurchaseDiscount
             $rxFmtUserBalanceInvoicePreview = \Faoxima\Core\Support\Formatting::rxFormatToman($user['Balance']);
             $textin = \Faoxima\Telegram\Support\MessageTemplates::get('service_discount_invoice_preview', ['username' => $user['Processing_value_tow'], 'product' => $info_product['name_product'], 'days' => $info_product['Service_time'], 'price_main' => $rxFmtInfoProductmain, 'price_discounted' => $rxFmtInfoProductPriceDiscounted, 'volume' => $info_product['Volume_constraint'], 'balance' => $rxFmtUserBalanceInvoicePreview]);
             $paymentDiscount = json_encode([
-                'inline_keyboard' => [
-                    [['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetserviceDiscount"]],
-                    [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s)]
-                ]
+                'inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('purchase_discounted', [
+                    'pay' => ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('service_btn_pay_and_get'), 'callback_data' => "confirmandgetserviceDiscount"],
+                    'back' => \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => "backuser"], 'backuser', $_rx_nav_s),
+                ], [['pay'], ['back']])
             ]);
             $parametrsendvalue = $text . "_" . $info_product['price_product'];
             \Faoxima\Core\Database\Db::update("user", "Processing_value_four", $parametrsendvalue, "id", $from_id);
