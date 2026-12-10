@@ -51,6 +51,7 @@ final class MainMenu
         if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard'])) {
             $keyboardRows = $keyboardLayout['keyboard'];
         }
+        [$keyboardRows, $customLinks] = \Faoxima\Telegram\Keyboard\CustomLinkButtons::detach($keyboardRows);
 
         $rxMiniAppApply = function (array $rows, bool $inline) use ($datatextbot, $rxMiniAppDomain, $log) {
             $rxMiniAppUrl = '';
@@ -157,6 +158,7 @@ final class MainMenu
             $keyboardcustom = $trace_keyboard;
             $keyboardcustom = json_decode(strtr(strval(json_encode($keyboardcustom)), $replacements), true);
             if (is_array($keyboardcustom)) $keyboardcustom = $rxMiniAppApply($keyboardcustom, true);
+            if (is_array($keyboardcustom)) $keyboardcustom = \Faoxima\Telegram\Keyboard\CustomLinkButtons::attach($keyboardcustom, $customLinks, true);
             if (!empty($temp_addtional_key)) $keyboardcustom[] = $temp_addtional_key;
             $keyboard['inline_keyboard'] = $keyboardcustom;
             $keyboard = $finalize !== null
@@ -187,6 +189,7 @@ final class MainMenu
             $keyboardcustom = $keyboardRows;
             $keyboardcustom = json_decode(strtr(strval(json_encode($keyboardcustom)), $replacements), true);
             if (is_array($keyboardcustom)) $keyboardcustom = $rxMiniAppApply($keyboardcustom, false);
+            if (is_array($keyboardcustom)) $keyboardcustom = \Faoxima\Telegram\Keyboard\CustomLinkButtons::attach($keyboardcustom, $customLinks, false);
             if (!empty($temp_addtional_key)) $keyboardcustom[] = $temp_addtional_key;
             $keyboard['keyboard'] = $keyboardcustom;
             $keyboard = $finalize !== null

@@ -16,6 +16,22 @@ final class MiniAppRedirect
         return (string) ($settings['miniapp_ticket_mode'] ?? '0') === '1';
     }
 
+    public static function url($domain, string $path): ?string
+    {
+        $host = rtrim((string) preg_replace('#^https?://#', '', trim((string) $domain)), '/');
+        return $host === '' ? null : 'https://' . $host . $path;
+    }
+
+    public static function ticketPath(string $kind, string $ref): string
+    {
+        return $kind === 'ticket' ? '/app/#/tickets/' . rawurlencode($ref) : '/app/#/tickets/new';
+    }
+
+    public static function supportsDepartment(): bool
+    {
+        return false;
+    }
+
     public static function show(
         $chat,
         $message,

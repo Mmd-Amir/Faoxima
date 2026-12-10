@@ -348,6 +348,10 @@ final class PaymentOrders
         }
         if (!in_array($v['phase'], ['paid', 'expired', 'canceled', 'rejected'], true)) {
             $rows[] = [rx_payment_button('blufox', 'check_status', ['text' => (string) $v['labels']['check'], 'callback_data' => 'bfx_chk_' . $v['order_id']])];
+            $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $v['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
+            if ($followRow) {
+                $rows[] = $followRow;
+            }
         }
         if (!empty($v['receipt']['enabled'])) {
             $label = !empty($v['receipt']['available']) ? $v['labels']['receipt'] : $v['labels']['receipt_later'];

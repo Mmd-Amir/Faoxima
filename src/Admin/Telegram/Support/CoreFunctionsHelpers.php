@@ -10,7 +10,12 @@ final class CoreFunctionsHelpers
     {
         $mediaToken = $photo ? "\n[[photo:$photoid]]" : ($video ? "\n[[video:$videoid]]" : "");
         $bodytext = trim(((string)$text !== '' ? (string)$text : (string)$caption) . $mediaToken);
-        $userKb = json_encode(['inline_keyboard' => [[['text' => '💬 پاسخ', 'callback_data' => 'ticketreply_' . $T]]]], JSON_UNESCAPED_UNICODE);
+        $userKbRows = [[['text' => '💬 پاسخ', 'callback_data' => 'ticketreply_' . $T]]];
+        $ticketRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('ticket', $T, 'dyn_tickets_link_btn', '🔗 مشاهده تیکت');
+        if ($ticketRow) {
+            $userKbRows[] = $ticketRow;
+        }
+        $userKb = json_encode(['inline_keyboard' => $userKbRows], JSON_UNESCAPED_UNICODE);
         $userMsgText = (string)$text !== '' ? (string)$text : (string)$caption;
         $toUser = "📩 پاسخ پشتیبانی به تیکت <code>$T</code> :" . ($userMsgText !== '' ? "\n\n" . $userMsgText : ($photo ? "\n\n(تصویر پیوست ارسال شد)" : ($video ? "\n\n(ویدیو پیوست ارسال شد)" : "")));
         return [$bodytext, $userKb, $toUser];

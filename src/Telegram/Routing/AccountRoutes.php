@@ -9,6 +9,7 @@ final class AccountRoutes
         return match (true) {
             (bool) ($text == "version") => 'version',
             (bool) ($text == $textbotlang['users']['backbtn'] || $datain == "backuser" || $datain == "admin_back") => 'back',
+            DeepLinkEntry::phoneRequestRef((string) ($user['step'] ?? '')) !== null => 'phone',
             (bool) ($user['step'] == 'get_number' && in_array($from_id, $admin_ids)) => 'admin_phone',
             (bool) ($user['step'] == 'get_number' && !in_array($from_id, $admin_ids)) => 'phone',
             (bool) (($text !== '' && $text == $datatextbot['text_Purchased_services']) || $datain == "backorder" || $datain == "myservicesbtn" || $datain == "next_page" || $datain == "previous_page" || $text == "/services") => 'services',

@@ -43,6 +43,10 @@ final class BotRuntime
         if ((int) ($report['tetraminator_abandoned_at'] ?? 0) === 0 && in_array($localStatus, ['unpaid', 'pending', 'waiting', 'expire', 'cancelled'], true) && strtolower((string) ($report['tetraminator_status'] ?? '')) !== 'paid') {
             $rows[] = [rx_payment_button('tetraminator', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_cancel_new'), 'callback_data' => 'tm_cancel_' . $orderId])];
         }
+        $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $orderId, 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
+        if ($followRow) {
+            $rows[] = $followRow;
+        }
         $rows[] = [rx_payment_button('tetraminator', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_pending_list'), 'callback_data' => 'tpc_list'])];
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }

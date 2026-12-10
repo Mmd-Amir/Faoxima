@@ -39,14 +39,30 @@ final class SettingsManagement
             if (!is_array($keyboard)) {
                 EndpointSupport::sendJsonResponse(false, 'keyboard invalid', [], 200);
             }
-            $keyboardmain = ['keyboard' => []];
-            $keyboardmain['keyboard'] = $keyboard;
-            \Faoxima\Core\Database\Db::update("setting", "keyboardmain", json_encode($keyboardmain), null, null);
+            $stored = \Faoxima\Core\Database\Db::select("setting", "keyboardmain", null, null, "select", ['cache' => false]);
+            $result = \Faoxima\Telegram\Keyboard\CustomLinkButtons::normalizeLayout(
+                self::decodeEntities($keyboard),
+                \Faoxima\Telegram\Keyboard\CustomLinkButtons::savedLinks(is_array($stored) ? ($stored['keyboardmain'] ?? '') : ''),
+                \Faoxima\Telegram\Keyboard\CustomLinkButtons::builtinLabels()
+            );
+            if (isset($result['error'])) {
+                EndpointSupport::sendJsonResponse(false, \Faoxima\Telegram\Keyboard\CustomLinkButtons::message($result['error']), ['error' => $result['error']], 200);
+            }
+            $keyboardmain = ['keyboard' => $result['rows']];
+            \Faoxima\Core\Database\Db::update("setting", "keyboardmain", json_encode($keyboardmain, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), null, null);
             EndpointSupport::sendJsonResponse(true, "Successful", [], 200);
         } catch (Exception $e) {
             error_log("Database error in keyboard: " . $e->getMessage());
             EndpointSupport::sendJsonResponse(false, "Database error occurred", [], 200);
         }
+    }
+
+    private static function decodeEntities($value)
+    {
+        if (is_array($value)) {
+            return array_map([self::class, 'decodeEntities'], $value);
+        }
+        return is_string($value) ? html_entity_decode($value, ENT_QUOTES, 'UTF-8') : $value;
     }
 
     private static function settingInfo(string $method): void

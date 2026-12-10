@@ -68,6 +68,9 @@ final class PurchaseSelection
             } else {
                 \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'clear', "name_panel", $location);
             }
+            if (\Faoxima\Telegram\Routing\DeepLinkEntry::showsProductsDirectly()) {
+                \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, 'save', "rtview", "products");
+            }
             $productCountParams = [
                 ':location' => $location,
                 ':agent' => $user['agent']
@@ -94,7 +97,7 @@ final class PurchaseSelection
                 return;
             }
             if (!\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorytime')) {
-                if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $location, $user['agent']))) {
+                if (!\Faoxima\Telegram\Routing\DeepLinkEntry::showsProductsDirectly() && \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($location, 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $location, $user['agent']))) {
                     $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $location, "select");
                     $rxScreen = Editmessagetext($from_id, $message_id, \Faoxima\Telegram\Support\MessageTemplates::get('service_select_category'), \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::KeyboardCategory($location, $user['agent'], "buybacktow"));
                 } else {
@@ -196,7 +199,7 @@ final class PurchaseSelection
             $monthenumber = $dataget[1];
             $userdate = json_decode($user['Processing_value'], true);
             $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
-            if (\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($userdate['name_panel'], 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $userdate['name_panel'], $user['agent']))) {
+            if (($userdate['rtview'] ?? '') !== 'products' && \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($userdate['name_panel'], 'categorygeneral') && (!is_callable([\Faoxima\Orders\Catalog\Categories::class, 'nmHasSellableCategories']) || \Faoxima\Orders\Catalog\Categories::nmHasSellableCategories($pdo, $userdate['name_panel'], $user['agent']))) {
                 \Faoxima\Telegram\Conversation\ConversationData::rx_write_conversation_data($from_id, $user, "save", "monthproduct", $monthenumber);
                 $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
                 $stmt = $pdo->prepare("SELECT * FROM marzban_panel  WHERE status = 'active'");

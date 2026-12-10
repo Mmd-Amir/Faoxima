@@ -206,7 +206,9 @@ final class LiveCheck
                 return null;
             }
             $scope = (string) $csp['scope'];
-            $stmt = $pdo->prepare("SELECT 1 FROM card_sms_deposit WHERE scope = ? AND state = 'ambiguous' AND note LIKE 'multiple_candidates%' AND FIND_IN_SET(?, SUBSTRING_INDEX(note, ':', -1)) > 0 LIMIT 1");
+            $stmt = $pdo->prepare("SELECT 1 FROM card_sms_deposit WHERE scope = ? AND state = 'ambiguous'
+                AND (note LIKE 'multiple_candidates%' OR note LIKE 'blufox_deposit_multiple_exact:%')
+                AND FIND_IN_SET(?, SUBSTRING_INDEX(note, ':', -1)) > 0 LIMIT 1");
             $stmt->execute([$scope, $orderId]);
             if ($stmt->fetchColumn() !== false) {
                 return 'ambiguous';

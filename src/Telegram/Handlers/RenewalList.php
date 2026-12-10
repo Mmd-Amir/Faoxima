@@ -17,7 +17,7 @@ use PDO;
  */
 final class RenewalList
 {
-    private const ELIGIBLE_STATUSES = ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'];
+    public const ELIGIBLE_STATUSES = ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'];
 
     public static function handle(
         $_rx_nav_styles,

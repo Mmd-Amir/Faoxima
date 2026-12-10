@@ -103,7 +103,15 @@ final class AccountSeparation
     private static function hasLiveInvoice(PDO $pdo, string $gateway): bool
     {
         try {
-            $stmt = $pdo->query("SELECT 1 FROM card_sms_payment p WHERE " . GatewayScope::paymentSql($gateway, 'p') . " AND p.state IN ('open', 'matched') LIMIT 1");
+            $grace = $gateway === GatewayScope::BLUFOX
+                ? max(RX_SBV_EXPIRE_GRACE, \Faoxima\Payments\Gateways\Blufox\Settings::SETTLE_LAG_SECONDS)
+                : RX_SBV_EXPIRE_GRACE;
+            $stmt = $pdo->prepare(
+                "SELECT 1 FROM card_sms_payment p WHERE " . GatewayScope::paymentSql($gateway, 'p') . "
+                    AND (p.state = 'matched' OR (p.state = 'open' AND p.expires_at >= ?))
+                    LIMIT 1"
+            );
+            $stmt->execute([time() - $grace]);
             return $stmt->fetchColumn() !== false;
         } catch (PDOException $e) {
             if ((string) $e->getCode() === '42S02') {

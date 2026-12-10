@@ -418,13 +418,16 @@ final class ServiceMonitor
 
     private function createExtendServiceKeyboard($invoiceId)
     {
-        return json_encode([
-            'inline_keyboard' => [
-                [
-                    rx_cron_btn('cron_extend', ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_service_btn', "💊 تمدید سرویس"), 'callback_data' => 'extend_' . $invoiceId]),
-                ],
-            ]
-        ]);
+        $rows = [
+            [
+                rx_cron_btn('cron_extend', ['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_service_btn', "💊 تمدید سرویس"), 'callback_data' => 'extend_' . $invoiceId]),
+            ],
+        ];
+        $link = \Faoxima\Telegram\Routing\DeepLinks::personalLink('renew_service', $invoiceId);
+        if ($link !== null) {
+            $rows[] = [['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cron_extend_link_btn', "🔗 لینک تمدید"), 'url' => $link]];
+        }
+        return json_encode(['inline_keyboard' => $rows]);
     }
 
     private function sendReportNotification($reportMessage)

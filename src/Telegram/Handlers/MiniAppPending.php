@@ -32,6 +32,10 @@ final class MiniAppPending
             $stmtMp->execute([':uid' => $from_id]);
             $mpRows = $stmtMp->fetchAll();
             if (empty($mpRows)) {
+                if (empty($callback_query_id)) {
+                    sendmessage($from_id, '✅ هیچ رسید تایید نشده‌ای از مینی‌اپ ندارید.', null, 'HTML');
+                    return;
+                }
                 telegram('answerCallbackQuery', [
                     'callback_query_id' => $callback_query_id,
                     'text' => '✅ هیچ رسید تایید نشده‌ای از مینی‌اپ ندارید.',

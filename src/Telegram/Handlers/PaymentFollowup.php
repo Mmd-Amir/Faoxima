@@ -37,6 +37,9 @@ final class PaymentFollowup
             if (method_exists(\Faoxima\Payments\Gateways\Rialit\BotRuntime::class, 'rialitBotListMerge')) {
                 $tpcListView = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitBotListMerge($from_id, $tpcListView);
             }
+            if (method_exists(\Faoxima\Payments\Gateways\Blufox\BotRuntime::class, 'blufoxBotListMerge')) {
+                $tpcListView = \Faoxima\Payments\Gateways\Blufox\BotRuntime::blufoxBotListMerge($from_id, $tpcListView);
+            }
             if (method_exists(\Faoxima\Payments\Gateways\Tetraminator\BotRuntime::class, 'tetraminatorBotListMerge')) {
                 $tpcListView = \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotListMerge($from_id, $tpcListView);
             }

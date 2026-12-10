@@ -30,9 +30,17 @@ final class UserOnboarding
         $isAdmin = in_array($from_id, $admin_ids);
         $rxStartLanding = false;
         $rxReferralAccepted = false;
+        $rxRoute = null;
+        $rxInvalidRoute = false;
+        $rxFromPending = false;
+        $rxRulesAccepted = false;
+        $rxStepIdle = in_array((string) ($user['step'] ?? ''), ['home', 'none', '', '0'], true);
         if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
             $affiliatesid = explode(" ", $text)[1];
-            if (!in_array($affiliatesid, ['start', "usertest", "/start", "buy", "help"])) {
+            $rxClass = \Faoxima\Telegram\Routing\DeepLinkEntry::classify($pdo, $affiliatesid);
+            $rxRoute = $rxClass['route'] ?? null;
+            $rxInvalidRoute = $rxClass['kind'] === 'invalid';
+            if ($rxRoute === null && !$rxInvalidRoute && !in_array($affiliatesid, ['start', "usertest", "/start", "buy", "help"])) {
                 \Faoxima\Services\Referrals\Referrals::isValidInvitationCode($setting, $from_id, $user['verify']);
                 if (is_numeric($affiliatesid) && $setting['affiliatesstatus'] == "offaffiliates") {
                     sendmessage($from_id, $textbotlang['users']['affiliates']['offaffiliates'], $keyboard, 'HTML');
@@ -80,23 +88,34 @@ final class UserOnboarding
                     }
                     $rxStartLanding = true;
                 }
-            } else {
+            } elseif ($rxRoute === null && !$rxInvalidRoute) {
                 $text = $affiliatesid;
             }
+        } elseif (empty($callback_query_id) && $Chat_type === 'private' && is_string($text) && $text !== '' && $text[0] === '/' && (!$isAdmin || $rxStepIdle)) {
+            $rxRoute = \Faoxima\Telegram\Routing\DeepLinks::fromCommand($text);
         }
         if (intval($user['verify']) == 0 && !$isAdmin && $setting['verifystart'] == "onverify" && !\Faoxima\Telegram\Support\Replies::rx_auth_skip_user($user)) {
+            $rxSaved = self::rememberRoute($pdo, $from_id, $rxRoute);
             $textverify = \Faoxima\Telegram\Support\MessageTemplates::get('onboarding_verify_pending', ['support' => $setting['id_support']]);
             sendmessage($from_id, $textverify, null, 'html');
+            if (!$rxSaved) {
+                sendmessage($from_id, \Faoxima\Telegram\Routing\DeepLinkEntry::reopenNotice($datatextbot), null, 'html');
+            }
             return null;
         }
 
         if ($setting['roll_Status'] == "rolleon" && $user['roll_Status'] == 0 && ($text != "✅ قوانین را می پذیرم" and $datain != "acceptrule") && !$isAdmin) {
+            $rxSaved = self::rememberRoute($pdo, $from_id, $rxRoute);
             sendmessage($from_id, $datatextbot['text_roll'], $confrimrolls, 'html');
+            if (!$rxSaved) {
+                sendmessage($from_id, \Faoxima\Telegram\Routing\DeepLinkEntry::reopenNotice($datatextbot), null, 'html');
+            }
             return null;
         }
         if ($text == "✅ قوانین را می پذیرم" or $datain == "acceptrule") {
             if ($setting['roll_Status'] == "rolleon" && intval($user['roll_Status']) == 0) {
                 $rxStartLanding = true;
+                $rxRulesAccepted = true;
             }
             deletemessage($from_id, $message_id);
             sendmessage($from_id, $textbotlang['users']['Rules'], null, 'html');
@@ -109,8 +128,17 @@ final class UserOnboarding
             return null;
         }
 
-        if (!self::checkChannels($isAdmin, $rxStartLanding, $text, $datain, $user, $from_id,
-            $callback_query_id, $message_id, $datatextbot, $textbotlang, $keyboard)) {
+        $rxResumedRoute = null;
+        if (!self::checkChannels($pdo, $isAdmin, $rxStartLanding, $text, $datain, $user, $from_id,
+            $callback_query_id, $message_id, $datatextbot, $textbotlang, $keyboard, $rxRoute, $rxResumedRoute)) {
+            return null;
+        }
+        if ($rxResumedRoute !== null) {
+            $rxRoute = $rxResumedRoute;
+            $rxFromPending = true;
+        }
+        if ($rxInvalidRoute) {
+            sendmessage($from_id, \Faoxima\Telegram\Routing\DeepLinkEntry::invalidLink($datatextbot)['message'], $keyboard, 'html');
             return null;
         }
 
@@ -134,6 +162,50 @@ final class UserOnboarding
             return null;
         }
 
+        $rxIsMessage = empty($callback_query_id);
+        if ($rxRoute === null) {
+            $rxCatalog = \Faoxima\Telegram\Routing\DeepLinkEntry::resumeCatalog($pdo, $from_id, $setting, $user, $text, $datain, $datatextbot, $textbotlang, $rxIsMessage);
+            if ($rxCatalog === null) {
+                return true;
+            }
+            if (!isset($rxCatalog['continue'])) {
+                if (!empty($callback_query_id)) {
+                    @telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'cache_time' => 0]);
+                }
+                sendmessage($from_id, $rxCatalog['message'], $rxCatalog['keyboard'] ?? $keyboard, 'html');
+                return null;
+            }
+        }
+        if ($rxRoute === null && ($rxRulesAccepted || $text == "/start" || $datain == "start" || $text == "start")) {
+            $rxRoute = self::takePending($pdo, $from_id);
+            $rxFromPending = $rxRoute !== null;
+        }
+        $rxStepIdle = in_array((string) ($user['step'] ?? ''), ['home', 'none', '', '0'], true);
+        if ($rxRoute === null && $rxIsMessage && $Chat_type === 'private' && $rxStepIdle && is_string($text) && $text !== '' && $text[0] !== '/' && ($setting['inlinebtnmain'] ?? '') !== 'oninline') {
+            $rxCustomLink = \Faoxima\Telegram\Keyboard\CustomLinkButtons::findByLabel($setting['keyboardmain'] ?? '', $text);
+            if ($rxCustomLink !== null) {
+                $rxRoute = \Faoxima\Telegram\Routing\DeepLinks::fromUrl($rxCustomLink['url'], $GLOBALS['usernamebot'] ?? '');
+                if ($rxRoute === null) {
+                    $rxLinkKeyboard = json_encode(['inline_keyboard' => [[['text' => (string) $rxCustomLink['label'], 'url' => (string) $rxCustomLink['url']]]]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('dyn_custom_link_open'), $rxLinkKeyboard, 'html');
+                    return null;
+                }
+            }
+        }
+        if ($rxRoute !== null) {
+            if (!$rxFromPending) {
+                $rxStalePending = \Faoxima\Telegram\Routing\RouteIntents::find($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING);
+                if ($rxStalePending !== null) {
+                    \Faoxima\Telegram\Routing\RouteIntents::release($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING, $rxStalePending['ref']);
+                }
+            }
+            $rxRouteResponse =\Faoxima\Telegram\Routing\DeepLinkEntry::open($pdo, $rxRoute, $from_id, $setting, $user, $text, $datain, $datatextbot, $textbotlang);
+            if ($rxRouteResponse !== null) {
+                sendmessage($from_id, $rxRouteResponse['message'], $rxRouteResponse['keyboard'] ?? $keyboard, 'html');
+                return null;
+            }
+            return true;
+        }
         if ($text == "/start" || $datain == "start" || $text == "start" || $rxStartLanding) {
             \Faoxima\Telegram\Conversation\HomeNavigation::reset(
                 $pdo,
@@ -198,7 +270,34 @@ final class UserOnboarding
         return true;
     }
 
+    private static function rememberRoute(PDO $pdo, $from_id, ?array $route): bool
+    {
+        if ($route === null) {
+            return true;
+        }
+        $payload = \Faoxima\Telegram\Routing\DeepLinks::payloadFor($route['id'], $route['params']);
+        if ($payload === null || $payload === '') {
+            return true;
+        }
+        return \Faoxima\Telegram\Routing\RouteIntents::begin($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING, $payload) !== null;
+    }
+
+    private static function takePending(PDO $pdo, $from_id): ?array
+    {
+        $pending = \Faoxima\Telegram\Routing\RouteIntents::find($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING);
+        if ($pending === null) {
+            return null;
+        }
+        $route = \Faoxima\Telegram\Routing\RouteIntents::route($pdo, $pending);
+        if ($route === null) {
+            \Faoxima\Telegram\Routing\RouteIntents::release($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING, $pending['ref']);
+            return null;
+        }
+        return \Faoxima\Telegram\Routing\RouteIntents::consume($pdo, $from_id, \Faoxima\Telegram\Routing\RouteIntents::PENDING, $pending['ref']) ? $route : null;
+    }
+
     private static function checkChannels(
+        PDO $pdo,
         bool $isAdmin,
         bool $rxStartLanding,
         $text,
@@ -210,6 +309,8 @@ final class UserOnboarding
         array $datatextbot,
         array $textbotlang,
         $keyboard,
+        ?array $route = null,
+        ?array &$resumedRoute = null,
     ): bool {
         $isStartRequest = ($text == "/start" || $datain == "start" || $text == "start" || (is_string($text) && strpos($text, "/start ") === 0) || $rxStartLanding);
         $isConfirmChannel = ($datain == "confirmchannel");
@@ -247,6 +348,19 @@ final class UserOnboarding
                     if (count($channels) == 0) {
                         \Faoxima\Core\Database\Db::update("user", "joinchannel", "active", "id", $from_id);
                         $user['joinchannel'] = "active";
+                        $pendingRoute = self::takePending($pdo, $from_id);
+                        if ($pendingRoute !== null) {
+                            deletemessage($from_id, $message_id);
+                            telegram('answerCallbackQuery', [
+                                'callback_query_id' => $callback_query_id,
+                                'text' => $textbotlang['users']['channel']['confirmed'],
+                                'show_alert' => false,
+                                'cache_time' => 5,
+                            ]);
+                            $GLOBALS['message_id'] = 0;
+                            $resumedRoute = $pendingRoute;
+                            return true;
+                        }
                         deletemessage($from_id, $message_id);
                         \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'start', $datatextbot['text_start'], $keyboard, 'html');
                         \Faoxima\Telegram\Support\CardInvoiceNotice::onStart($from_id);
@@ -287,14 +401,20 @@ final class UserOnboarding
                         \Faoxima\Core\Database\Db::update("user", "joinchannel", "0", "id", $from_id);
                         $user['joinchannel'] = "0";
                     }
-                    if (is_string($text) && strpos($text, "/start ") === 0) {
+                    $routeSaved = true;
+                    if ($route !== null) {
+                        $routeSaved = self::rememberRoute($pdo, $from_id, $route);
+                    } elseif (is_string($text) && strpos($text, "/start ") === 0) {
                         $startParts = explode(" ", $text, 2);
-                        if (!empty($startParts[1])) {
+                        if (!empty($startParts[1]) && strpos(trim($startParts[1]), \Faoxima\Telegram\Routing\DeepLinks::PREFIX) !== 0) {
                             \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "affiliates_" . trim($startParts[1]), "id", $from_id);
                         }
                     }
                     $keyboardchannel = self::joinKeyboard($channels, $textbotlang['users']['channel']['confirmjoin']);
                     sendmessage($from_id, $datatextbot['text_channel'], $keyboardchannel, 'html');
+                    if (!$routeSaved) {
+                        sendmessage($from_id, \Faoxima\Telegram\Routing\DeepLinkEntry::reopenNotice($datatextbot), null, 'html');
+                    }
                     return false;
                 } elseif (!empty($rxChannelCheckFailed)) {
                     if (!empty($callback_query_id)) {
@@ -303,8 +423,12 @@ final class UserOnboarding
                             'cache_time' => 0,
                         ]);
                     }
+                    $routeSaved = self::rememberRoute($pdo, $from_id, $route);
                     $rxChannelRetryKeyboard = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['channel']['confirmjoin'], 'callback_data' => "confirmchannel"]]]]);
                     sendmessage($from_id, $rxChannelCheckFailedText, $rxChannelRetryKeyboard, 'html');
+                    if (!$routeSaved) {
+                        sendmessage($from_id, \Faoxima\Telegram\Routing\DeepLinkEntry::reopenNotice($datatextbot), null, 'html');
+                    }
                     return false;
                 } else {
                     if ($user['joinchannel'] != "active") {

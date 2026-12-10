@@ -71,7 +71,7 @@ final class Deposits
         } elseif ($tx['direction'] !== 'credit') {
             $state = 'unmatched';
             $note = 'blufox_direction_unknown';
-        } elseif (!$tx['card_transfer']) {
+        } elseif (!$tx['card_transfer'] && !TransactionParser::isSupportedBankTransfer($tx)) {
             $state = 'unmatched';
             $note = 'blufox_non_card_credit';
         }
@@ -143,11 +143,17 @@ final class Deposits
         $mode = Settings::matchMode($pdo);
         $autoConfirm = Settings::autoConfirm($pdo);
         $rangeToman = Settings::suggestRangeToman($pdo);
-        $exact = self::openCandidates($pdo, $scope, $amount, $amount, $eventSec, self::CANDIDATE_LIMIT);
+        $payload = json_decode((string) ($dep['payload'] ?? ''), true);
+        // Keep the rules under which an existing deposit was registered.
+        $exactOnly = ($payload['exact_only'] ?? false) === true;
+        $exact = $exactOnly
+            ? self::eligibleAtTransfer($pdo, $scope, $amount, $amount, $eventSec, true)
+            : self::openCandidates($pdo, $scope, $amount, $amount, $eventSec, self::CANDIDATE_LIMIT);
         if (count($exact) > 1) {
-            return $mark('ambiguous', 'multiple_candidates:' . self::candidateList($exact), null);
+            $note = $exactOnly ? 'blufox_deposit_multiple_exact' : 'multiple_candidates';
+            return $mark('ambiguous', $note . ':' . self::candidateList($exact), null);
         }
-        if (count($exact) === 1) {
+        if (count($exact) === 1 && (!$exactOnly || ($exact[0]['state'] === 'open' && $exact[0]['deposit_id'] === null))) {
             $csp = $exact[0];
             $blocker = self::blocker($pdo, $csp);
             if ($blocker !== null) {
@@ -158,7 +164,7 @@ final class Deposits
             if ($lateOrder !== null) {
                 return $mark('late', 'exact_amount_inactive_payment:' . $lateOrder, null);
             }
-            if ($rangeToman <= 0) {
+            if ($exactOnly || $rangeToman <= 0) {
                 return $mark('unmatched', 'no_matching_payment', null);
             }
             $low = max(0, $amount - $rangeToman * 10);
@@ -178,6 +184,9 @@ final class Deposits
                 return $mark('unmatched', 'no_matching_payment', null);
             }
             $csp = $candidates[0];
+        }
+        $diff = $amount - (int) $csp['payable_rial'];
+        if ($exactOnly || $diff !== 0) {
             $competing = $pdo->prepare("SELECT 1 FROM card_sms_deposit
                 WHERE scope = ? AND id <> ? AND amount_rial = ? AND state IN ('pending', 'ambiguous')
                   AND received_at_ms BETWEEN ? AND ? LIMIT 1");
@@ -192,7 +201,6 @@ final class Deposits
                 return $mark('ambiguous', 'multiple_deposits_for_invoice:' . (string) $csp['id_order'], null);
             }
         }
-        $diff = $amount - (int) $csp['payable_rial'];
         $depositId = (int) $dep['id'];
         $orderId = (string) $csp['id_order'];
         $holdNote = $autoConfirm ? \Faoxima\Payments\Receipts\TransferGuard::holdNote($pdo, $dep) : 'blufox_manual_confirm';
@@ -233,16 +241,18 @@ final class Deposits
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private static function eligibleAtTransfer(PDO $pdo, string $scope, int $lowRial, int $highRial, int $eventSec): array
+    private static function eligibleAtTransfer(PDO $pdo, string $scope, int $lowRial, int $highRial, int $eventSec, bool $exactOnly = false): array
     {
+        $unlinked = $exactOnly ? '' : 'AND deposit_id IS NULL ';
+        $clockSkew = $exactOnly ? 0 : Settings::CLOCK_SKEW_SECONDS;
         $stmt = $pdo->prepare(
             "SELECT * FROM card_sms_payment WHERE scope = ? AND payable_rial BETWEEN ? AND ? AND created_at <= ? AND expires_at >= ?
                 AND (state IN ('open', 'matched', 'review')
                     OR (state = 'closed' AND resolved_at >= ?)
-                    OR (state IN ('approved', 'credited') AND deposit_id IS NULL AND resolved_at >= ?))
+                    OR (state IN ('approved', 'credited') {$unlinked}AND resolved_at >= ?))
               ORDER BY id ASC LIMIT " . self::CANDIDATE_LIMIT . " FOR UPDATE"
         );
-        $stmt->execute([$scope, $lowRial, $highRial, $eventSec + Settings::CLOCK_SKEW_SECONDS, $eventSec, $eventSec, $eventSec]);
+        $stmt->execute([$scope, $lowRial, $highRial, $eventSec + $clockSkew, $eventSec, $eventSec, $eventSec]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 

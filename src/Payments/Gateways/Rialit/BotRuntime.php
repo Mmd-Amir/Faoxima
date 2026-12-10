@@ -65,6 +65,10 @@ final class BotRuntime
         if ((int) ($report['rialit_abandoned_at'] ?? 0) === 0 && in_array($localStatus, ['unpaid','pending','waiting','expire','cancelled'], true) && $remoteStatus !== 'paid') {
             $rows[] = [rx_payment_button('rialit', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_cancel_new'), 'callback_data' => 'rl_cancel_' . $orderId])];
         }
+        $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $orderId, 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
+        if ($followRow) {
+            $rows[] = $followRow;
+        }
         $rows[] = [rx_payment_button('rialit', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_rialit_pending_list'), 'callback_data' => 'tpc_list'])];
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }

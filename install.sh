@@ -1282,7 +1282,7 @@ verify_tables_created() {
 
     local required_tables=(
         user setting admin channels marzban_panel product invoice Payment_report
-        textbot shopSetting support_message crypto_wallets processed_updates cron_runtime_state
+        textbot shopSetting support_message crypto_wallets processed_updates cron_runtime_state route_intent
     )
     local required_columns=(
         "user:nav_state"
@@ -1297,6 +1297,14 @@ verify_tables_created() {
         "product:ip_limit"
         "support_message:seen_by_admin"
         "crypto_wallets:verification_mode"
+        "route_intent:id_user"
+        "route_intent:kind"
+        "route_intent:ref"
+        "route_intent:payload"
+        "route_intent:stage"
+        "route_intent:extra"
+        "route_intent:created_at"
+        "route_intent:expires_at"
     )
 
     local failed=0 table item column exists charset_issues mysql_error
@@ -1334,6 +1342,20 @@ verify_tables_created() {
             failed=1
         fi
     done
+
+    mysql_error=$(mktemp)
+    route_intent_key=$(dc exec -T db mysql -u"$db_user" -p"$db_pass" "$db_name" -Nse "SELECT IFNULL(GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ','),'') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='route_intent' AND INDEX_NAME='PRIMARY' AND NON_UNIQUE=0;" 2>"$mysql_error")
+    if [ $? -ne 0 ]; then
+        ui_err "Database key verification query failed for route_intent."
+        cat "$mysql_error"
+        rm -f "$mysql_error"
+        return 1
+    fi
+    rm -f "$mysql_error"
+    if [ "$route_intent_key" != "id_user,kind" ]; then
+        ui_err "route_intent primary key must be (id_user, kind)."
+        failed=1
+    fi
 
     mysql_error=$(mktemp)
     charset_issues=$(dc exec -T db mysql -u"$db_user" -p"$db_pass" "$db_name" -Nse         "SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME,' = ',CHARACTER_SET_NAME) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND CHARACTER_SET_NAME IS NOT NULL AND CHARACTER_SET_NAME<>'utf8mb4' ORDER BY TABLE_NAME,ORDINAL_POSITION;"         2>"$mysql_error")

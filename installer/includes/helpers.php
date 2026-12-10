@@ -493,7 +493,7 @@ function rx_table_migrations_verify_ready(array $dbInfo, ?array &$diagnostics = 
     $requiredTables = [
         'user', 'setting', 'channels', 'marzban_panel', 'product', 'invoice',
         'Payment_report', 'textbot', 'shopSetting', 'support_message', 'crypto_wallets',
-        'processed_updates', 'cron_runtime_state', 'wallet_ledger',
+        'processed_updates', 'cron_runtime_state', 'wallet_ledger', 'route_intent',
     ];
     $requiredColumns = [
         ['user', 'nav_state'],
@@ -523,6 +523,14 @@ function rx_table_migrations_verify_ready(array $dbInfo, ?array &$diagnostics = 
         ['wallet_ledger', 'ref_id'],
         ['wallet_ledger', 'created_at'],
         ['wallet_ledger', 'fulfillment_key'],
+        ['route_intent', 'id_user'],
+        ['route_intent', 'kind'],
+        ['route_intent', 'ref'],
+        ['route_intent', 'payload'],
+        ['route_intent', 'stage'],
+        ['route_intent', 'extra'],
+        ['route_intent', 'created_at'],
+        ['route_intent', 'expires_at'],
     ];
     try {
         $pdo = rx_database_connect($dbInfo);
@@ -564,6 +572,10 @@ function rx_table_migrations_verify_ready(array $dbInfo, ?array &$diagnostics = 
         $walletUniqueIndex = $pdo->query("SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'wallet_ledger' AND LOWER(COLUMN_NAME) = 'fulfillment_key' AND NON_UNIQUE = 0 LIMIT 1")->fetchColumn();
         if ($walletUniqueIndex === false && !in_array('wallet_ledger', $diagnostics['missing_tables'], true)) {
             $diagnostics['missing_indexes'][] = 'wallet_ledger.uniq_wl_fulfillment_key';
+        }
+        $routeIntentKey = $pdo->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'route_intent' AND INDEX_NAME = 'PRIMARY' AND NON_UNIQUE = 0")->fetchColumn();
+        if (strtolower((string) $routeIntentKey) !== 'id_user,kind' && !in_array('route_intent', $diagnostics['missing_tables'], true)) {
+            $diagnostics['missing_indexes'][] = 'route_intent.PRIMARY(id_user,kind)';
         }
         $walletEngine = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'wallet_ledger' LIMIT 1")->fetchColumn();
         if ($walletEngine !== false && strcasecmp((string) $walletEngine, 'InnoDB') !== 0) {

@@ -21,6 +21,10 @@ final class AutoFileDeliveryJob
         ]) || !CronRuntime::rx_cron_db_ready('auto_file_delivery')) {
             return;
         }
+        if (AutoFileQueue::hasEnabledPanel($pdo) === false) {
+            TaskState::rx_cron_task_complete('auto_file_delivery_disabled');
+            return;
+        }
 
         $setting = \Faoxima\Core\Database\Db::select('setting', '*');
         $ManagePanel = new ManagePanel();

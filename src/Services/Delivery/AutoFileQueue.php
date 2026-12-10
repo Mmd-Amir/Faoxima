@@ -11,6 +11,16 @@ use Throwable;
 
 final class AutoFileQueue
 {
+    public static function hasEnabledPanel(PDO $pdo): ?bool
+    {
+        try {
+            $stmt = $pdo->query("SELECT 1 FROM marzban_panel WHERE auto_file = 'onautofile' AND COALESCE(type, '') <> 'Manualsale' LIMIT 1");
+            return $stmt === false ? null : $stmt->fetchColumn() !== false;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
     public static function enqueue(PDO $pdo, array $panel, string $invoice, string $user): ?bool
     {
         if ($invoice === '' || $user === '' || ($panel['type'] ?? '') === 'Manualsale' || ($panel['auto_file'] ?? '') !== 'onautofile') {

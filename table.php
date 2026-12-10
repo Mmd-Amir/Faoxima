@@ -4483,6 +4483,42 @@ try {
     file_put_contents('error_log', '[table.php textbot temp tables] ' . $e->getMessage() . "\n", FILE_APPEND);
 }
 
+$rxRouteIntentSchemaError = '';
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS route_intent (
+        id_user VARCHAR(32) NOT NULL,
+        kind VARCHAR(16) NOT NULL,
+        ref VARCHAR(12) NOT NULL DEFAULT '',
+        payload VARCHAR(64) NOT NULL,
+        stage VARCHAR(16) NOT NULL DEFAULT '',
+        extra VARCHAR(255) NOT NULL DEFAULT '',
+        created_at INT UNSIGNED NOT NULL,
+        expires_at INT UNSIGNED NOT NULL DEFAULT 0,
+        PRIMARY KEY (id_user, kind),
+        KEY idx_route_intent_expires (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    foreach (['ref' => "VARCHAR(12) NOT NULL DEFAULT ''", 'stage' => "VARCHAR(16) NOT NULL DEFAULT ''", 'expires_at' => 'INT UNSIGNED NOT NULL DEFAULT 0'] as $rxRouteColumn => $rxRouteDefinition) {
+        if (!rxTableColumnExists($connect, 'route_intent', $rxRouteColumn)) {
+            $pdo->exec("ALTER TABLE route_intent ADD COLUMN {$rxRouteColumn} {$rxRouteDefinition}");
+        }
+    }
+    $rxRouteIntentKey = $pdo->query("SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'route_intent' AND INDEX_NAME = 'PRIMARY' AND NON_UNIQUE = 0")->fetchColumn();
+    $rxRouteIntentColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'route_intent'")->fetchAll(PDO::FETCH_COLUMN);
+    $rxRouteIntentMissing = array_diff(['id_user', 'kind', 'ref', 'payload', 'stage', 'extra', 'created_at', 'expires_at'], array_map('strtolower', array_map('strval', $rxRouteIntentColumns)));
+    if ($rxRouteIntentMissing !== []) {
+        $rxRouteIntentSchemaError = 'missing columns: ' . implode(', ', $rxRouteIntentMissing);
+    } elseif (strtolower((string) $rxRouteIntentKey) !== 'id_user,kind') {
+        $rxRouteIntentSchemaError = 'primary key must be (id_user, kind)';
+    }
+} catch (Throwable $e) {
+    $rxRouteIntentSchemaError = $e->getMessage();
+    file_put_contents('error_log', '[table.php route_intent] ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
+if (!empty($rxRouteIntentSchemaError)) {
+    throw new RuntimeException('route_intent upgrade failed: ' . $rxRouteIntentSchemaError);
+}
+
 if (!empty($rxWalletSchemaError)) {
     throw new RuntimeException('wallet_ledger upgrade failed: ' . $rxWalletSchemaError);
 }

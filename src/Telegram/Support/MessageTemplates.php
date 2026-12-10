@@ -216,7 +216,7 @@ final class MessageTemplates
         ]);
         $d['payment_blufox_instructions'] = $bfx('راهنمای پرداخت', "دقیقاً همین مبلغ را کارت‌به‌کارت کنید؛ پرداخت پس از ثبت در حساب بانکی خودکار بررسی می‌شود.");
         $d['payment_blufox_amount_warning'] = $bfx('هشدار مبلغ دقیق', "مبلغ را دقیق و بدون گرد کردن واریز کنید؛ مبلغ متفاوت ممکن است خودکار تأیید نشود.");
-        $d['payment_blufox_card_only_warning'] = $bfx('هشدار روش واریز', "فقط از روش کارت‌به‌کارت استفاده کنید. واریز پایا، ساتنا یا شبا به‌صورت خودکار شناسایی نمی‌شود.");
+        $d['payment_blufox_card_only_warning'] = $bfx('هشدار روش واریز', "کارت‌به‌کارت، پل و انتقال از سپرده قابل بررسی هستند. برای اینکه پرداخت راحت‌تر شناسایی شود، مبلغ دقیق فاکتور را واریز کنید.");
         $d['payment_blufox_receipt_hint'] = $bfx('راهنمای ارسال رسید در فاکتور', "📤 اگر تأیید نشد، از ساعت {receipt_after} می‌توانید رسید ارسال کنید.", ['receipt_after' => 'ساعت امکان ارسال رسید']);
         $d['payment_blufox_status_view'] = $bfx('قالب پیام وضعیت فاکتور', "<b>{title}</b>\n\n{status}\n\n💰 مبلغ: {payable} تومان\n🛒 کد پیگیری: <code>{order_id}</code>", $bfxTitle + [
             'status' => 'متن وضعیت',
@@ -730,6 +730,7 @@ final class MessageTemplates
         $d['onboarding_verify_pending'] = self::def('msg_onboarding', 'حساب احراز هویت نشده', "⚠️ حساب شما احراز هویت نشده است پیام  شما  به ادمین ارسال شده\n    در صورت پیگیری  سریع تر می توانید به آیدی زیر پیام دهید\n    @{support}", ['support' => 'آیدی پشتیبانی (بدون @)']);
         $d['onboarding_miniapp_not_configured'] = self::def('msg_onboarding', 'آدرس مینی‌اپ تنظیم نشده', "آدرس مینی‌اپ تنظیم نشده است. لطفاً با پشتیبانی تماس بگیرید.");
         $d['onboarding_miniapp_open_hint'] = self::def('msg_onboarding', 'راهنمای ورود به مینی‌اپ', "برای ورود به مینی‌اپ، دکمهٔ زیر را بزنید.");
+        $d['dyn_custom_link_open'] = self::def('msg_onboarding', 'راهنمای باز کردن لینک دکمهٔ سفارشی', '👇 برای باز کردن لینک روی دکمه زیر بزنید.');
         $d['onboarding_payment_already_confirmed_alert'] = self::def('msg_onboarding', 'هشدار: پرداخت قبلاً تأیید شده', "✅ این پرداخت قبلاً تأیید شده است.");
         $d['onboarding_channel_check_failed_alert'] = self::def('msg_onboarding', 'هشدار: خطا در بررسی عضویت کانال', "⚠️ بررسی عضویت شما در کانال در حال حاضر با خطا مواجه شد؛ لطفاً چند لحظه دیگر دوباره تلاش کنید.");
 

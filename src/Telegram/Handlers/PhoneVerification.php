@@ -16,6 +16,7 @@ final class PhoneVerification
         $welcomeText,
         $request_contact,
         $keyboard,
+        ?string $purchaseRef = null,
     ): ?bool {
         if (empty($user_phone)) {
             sendmessage($from_id, $labels['false'], $request_contact, 'html');
@@ -30,13 +31,22 @@ final class PhoneVerification
             return null;
         }
         sendmessage($from_id, $labels['active'], json_encode(['inline_keyboard' => [], 'remove_keyboard' => true]), 'html');
-        \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'start', $welcomeText, $keyboard, 'html');
         \Faoxima\Core\Database\Db::update("user", "number", $user_phone, "id", $from_id);
         if ($setting['verifystart'] == "onverify") {
             \Faoxima\Core\Database\Db::update("user", "verify", "1", "id", $from_id);
         }
         \Faoxima\Telegram\Navigation\Steps::step('home', $from_id, $pdo);
+        $resume = $purchaseRef === null
+            ? null
+            : \Faoxima\Telegram\Routing\DeepLinkEntry::resumeAfterPhone($pdo, $from_id, $setting, $user_phone, $purchaseRef);
+        if ($resume === null) {
+            \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'start', $welcomeText, $keyboard, 'html');
+        }
         \Faoxima\Telegram\Feedback\Reactions::contactAccepted();
+        if (isset($resume['response'])) {
+            sendmessage($from_id, $resume['response']['message'], $resume['response']['keyboard'] ?? $keyboard, 'html');
+            return null;
+        }
         return true;
     }
 }

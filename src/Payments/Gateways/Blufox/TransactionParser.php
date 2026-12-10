@@ -7,6 +7,7 @@ final class TransactionParser
     public const CREDIT_LABELS = ['بستانکار', 'واریز'];
     public const DEBIT_LABELS = ['بدهکار', 'برداشت'];
     public const CARD_KEYWORDS = ['کارت', 'card'];
+    private const SUPPORTED_BANK_TRANSFER_LABELS = ['انتقال از سپرده', 'دریافت از سپرده', 'دریافت پل'];
 
     public static function digits(string $value): string
     {
@@ -82,6 +83,18 @@ final class TransactionParser
         $haystack = mb_strtolower($tx['type_label'] . ' ' . $tx['description'], 'UTF-8');
         foreach (self::CARD_KEYWORDS as $needle) {
             if (mb_strpos($haystack, $needle) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function isSupportedBankTransfer(array $tx): bool
+    {
+        foreach (['type_label', 'description'] as $field) {
+            $text = strtr((string) ($tx[$field] ?? ''), ['ي' => 'ی', 'ك' => 'ک', '‌' => ' ']);
+            $label = trim((string) preg_replace('/\s+/u', ' ', $text));
+            if (in_array($label, self::SUPPORTED_BANK_TRANSFER_LABELS, true)) {
                 return true;
             }
         }

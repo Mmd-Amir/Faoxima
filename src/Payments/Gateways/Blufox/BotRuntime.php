@@ -179,6 +179,64 @@ final class BotRuntime
         sendmessage($fromId, Messages::html('receipt_ask', ['order_id' => $orderId]), $GLOBALS['backuser'] ?? null, 'HTML');
     }
 
+    private static function pendingItems($userId): array
+    {
+        global $pdo;
+        if (!($pdo instanceof PDO)) {
+            return [];
+        }
+        $stmt = $pdo->prepare("SELECT * FROM Payment_report WHERE id_user = ? AND Payment_Method = 'blufox' AND payment_Status IN ('Unpaid','processing','reconciling') ORDER BY id DESC LIMIT 5");
+        $stmt->execute([(string) $userId]);
+        $items = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $report) {
+            $item = PaymentOrders::view($pdo, $report);
+            if (!in_array($item['phase'] ?? '', ['paid', 'expired', 'canceled', 'rejected'], true)) {
+                $items[] = [$report, $item];
+            }
+        }
+        return $items;
+    }
+
+    public static function blufoxUserHasPending($userId): bool
+    {
+        try {
+            return !empty(self::pendingItems($userId));
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    public static function blufoxBotListMerge($userId, array $view): array
+    {
+        global $pdo;
+        if (!($pdo instanceof PDO)) {
+            return $view;
+        }
+        try {
+            $items = self::pendingItems($userId);
+            if (empty($items)) {
+                return $view;
+            }
+            $keyboard = json_decode((string) ($view['keyboard'] ?? ''), true);
+            $rows = is_array($keyboard['inline_keyboard'] ?? null) ? $keyboard['inline_keyboard'] : [];
+            if (!empty($rows) && ($rows[count($rows) - 1][0]['callback_data'] ?? '') === 'account') {
+                array_pop($rows);
+            }
+            $text = str_replace(\Faoxima\Telegram\Support\MessageTemplates::get('payment_pending_list_empty_note'), '', (string) ($view['text'] ?? ''));
+            foreach ($items as [$report, $item]) {
+                $orderId = (string) $report['id_order'];
+                $label = mb_substr((string) $item['gateway_title'], 0, 16) . ' · '
+                    . number_format((int) $item['request_amount']) . ' تومان · ' . mb_substr($orderId, -12);
+                $rows[] = [rx_payment_button('blufox', 'list_view', ['text' => $label, 'callback_data' => 'bfx_view_' . $orderId])];
+            }
+            $rows[] = [rx_payment_button('blufox', 'back_account', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'account'])];
+            return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
+        } catch (Throwable $e) {
+            error_log('[blufox_pending_list] ' . $e->getMessage());
+            return $view;
+        }
+    }
+
     private static function leaveReceiptStep(string $userId, string $orderId): void
     {
         $user = \Faoxima\Core\Database\Db::select('user', '*', 'id', $userId, 'select', ['cache' => false]);

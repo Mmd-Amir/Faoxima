@@ -9,7 +9,7 @@ final class KeyboardLayoutHandler
         'accountwallet', 'text_affiliates', 'text_Tariff_list', 'text_support', 'text_help',
     ];
 
-    public static function describe(array $textRows, ?string $encodedLayout): array
+    public static function describe(array $textRows, ?string $encodedLayout, bool $includeUrls = false): array
     {
         $labels = array_fill_keys([
             'text_usertest', 'text_Purchased_services', 'text_support', 'text_help', 'accountwallet',
@@ -22,9 +22,21 @@ final class KeyboardLayoutHandler
         }
 
         $layout = json_decode($encodedLayout ?? '', true)['keyboard'] ?? null;
+        if (!$includeUrls && is_array($layout)) {
+            foreach ($layout as $rowKey => $row) {
+                foreach (is_array($row) ? $row : [] as $buttonKey => $button) {
+                    if (\Faoxima\Telegram\Keyboard\CustomLinkButtons::isLink($button)) {
+                        unset($layout[$rowKey][$buttonKey]['url']);
+                    }
+                }
+            }
+        }
         $available = self::STANDARD_KEYS;
         foreach ($layout ?? [] as $row) {
             foreach ($row as $button) {
+                if (\Faoxima\Telegram\Keyboard\CustomLinkButtons::isLink($button)) {
+                    $labels[$button['text']] = (string) ($button['label'] ?? '');
+                }
                 $position = array_search($button['text'], $available);
                 if ($position !== false) {
                     unset($available[$position]);

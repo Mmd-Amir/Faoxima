@@ -41,7 +41,7 @@ final class Tickets
         $video,
         $videoid
     ) {
-        $showTicketMiniApp = static function ($chat, $message, $firstName, $host, $suggestion): void {
+        $showTicketMiniApp = static function ($chat, $message, $firstName, $host, $suggestion, string $path = '/app/#/tickets'): void {
             $text = trim((string) $suggestion);
             \Faoxima\Telegram\Conversation\MiniAppRedirect::show(
                 $chat,
@@ -49,7 +49,7 @@ final class Tickets
                 $firstName,
                 $host,
                 $text !== '' ? $text : \Faoxima\Telegram\Support\MessageTemplates::get('ticket_miniapp_only_notice'),
-                '/app/#/tickets',
+                $path,
                 'Editmessagetext',
                 'sendmessage',
             );
@@ -98,7 +98,7 @@ final class Tickets
             break;
         case 'ticket_new':
             if (\Faoxima\Telegram\Conversation\MiniAppRedirect::tickets($setting)) {
-                $showTicketMiniApp($from_id, $message_id, $user['first_name'] ?? '', $domainhosts ?? null, $datatextbot['miniapp_ticket_suggest'] ?? '');
+                $showTicketMiniApp($from_id, $message_id, $user['first_name'] ?? '', $domainhosts ?? null, $datatextbot['miniapp_ticket_suggest'] ?? '', \Faoxima\Telegram\Conversation\MiniAppRedirect::ticketPath('department', ''));
                 return;
             }
             Editmessagetext($from_id, $message_id, $datatextbot['dyn_tickets_select_department'] ?? "📌 بخش پشتیبانی که میخواهید پیام دهید را انتخاب نمایید.", $list_departman, 'HTML');
@@ -232,7 +232,12 @@ final class Tickets
                 $adminReplyKb = json_encode(['inline_keyboard' => [[['text' => '💬 پاسخ به تیکت', 'callback_data' => 'ticketadminreply_' . $randomString]]]], JSON_UNESCAPED_UNICODE);
                 \Faoxima\Telegram\Support\FeatureFunctionsHelpers::rxDeliverTicketReport($departeman['idsupport'] ?? '', $mainadmin, $channel, $reportTopic, $textreport, $adminReplyKb, $media);
                 $rxTkCreatedTpl = $datatextbot['dyn_tickets_created'] ?? "✅ تیکت شما با کد پیگیری <code>%s</code> ثبت شد و پس از بررسی پاسخ داده می‌شود.";
-                sendmessage($from_id, sprintf($rxTkCreatedTpl, $randomString), $keyboard, 'HTML');
+                $rxTkCreatedText = sprintf($rxTkCreatedTpl, $randomString);
+                $rxTkLink = \Faoxima\Telegram\Routing\DeepLinks::personalLink('ticket', $randomString);
+                if ($rxTkLink !== null) {
+                    $rxTkCreatedText .= "\n\n🔗 <a href=\"" . htmlspecialchars($rxTkLink, ENT_QUOTES, 'UTF-8') . "\">" . \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_tickets_link_label', 'لینک مشاهده تیکت') . "</a>";
+                }
+                sendmessage($from_id, $rxTkCreatedText, $keyboard, 'HTML');
                 if ($rxTicketRecorded) {
                     \Faoxima\Telegram\Feedback\Reactions::submissionRecorded();
                 }

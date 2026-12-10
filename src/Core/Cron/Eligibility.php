@@ -3,6 +3,8 @@
 namespace Faoxima\Core\Cron;
 
 use Faoxima\Payments\GatewayOrder;
+use Faoxima\Payments\Gateways\Blufox\Sync as BlufoxSync;
+use Faoxima\Services\Delivery\AutoFileQueue;
 use Faoxima\Services\Renewal\Plans;
 use Faoxima\Services\Renewal\ReservationStore;
 use PDO;
@@ -20,6 +22,7 @@ final class Eligibility
         'tonpaycheck' => ['tonpay', 'روشن بودن درگاه تون‌پی در بخش مالی'],
         'rialitcheck' => ['rialit', 'روشن بودن درگاه ریالیت در بخش مالی'],
         'tetraminatorcheck' => ['tetraminator', 'روشن بودن درگاه تترامیناتور در بخش مالی'],
+        'blufoxsync' => ['blufox', 'روشن بودن درگاه بلو فاکس یا وجود فاکتور باز یا تطبیق‌یافتهٔ قبلی'],
     ];
 
     private const PANEL_TYPE_JOBS = [
@@ -29,6 +32,7 @@ final class Eligibility
 
     private const FEATURE_JOBS = [
         'public_log_drain' => 'روشن بودن «فعال‌سازی گزارش عمومی خرید» در بخش کانال اعتماد پنل وب',
+        'auto_file_delivery' => 'روشن بودن ارسال خودکار فایل در حداقل یک پنل پشتیبانی‌شده',
         'queued_renewal' => 'وجود حداقل یک پنل با روش تمدید «رزرو اشتراک» یا رزرو در جریانِ حل‌نشده',
         'uptime_panel' => 'روشن بودن «آپتایم پنل» در بخش کرون‌ها و زمان‌بندی',
     ];
@@ -115,6 +119,9 @@ final class Eligibility
         foreach (self::GATEWAY_JOBS as $jobKey => $rule) {
             $result[$jobKey] = $paySettings === null ? null : GatewayOrder::isEnabled($rule[0], $paySettings);
         }
+        if ($result['blufoxsync'] === false) {
+            $result['blufoxsync'] = BlufoxSync::hasOpenInvoices($pdo);
+        }
 
         $panels = self::panelRows($pdo);
         foreach (self::PANEL_TYPE_JOBS as $jobKey => $rule) {
@@ -122,6 +129,7 @@ final class Eligibility
         }
 
         $result['public_log_drain'] = self::publicReportsEnabled($pdo);
+        $result['auto_file_delivery'] = AutoFileQueue::hasEnabledPanel($pdo);
         $result['queued_renewal'] = self::reservationsEligible($pdo, $panels);
         $result['uptime_panel'] = self::cronSwitchEnabled($pdo, 'uptime_panel');
         return $result;

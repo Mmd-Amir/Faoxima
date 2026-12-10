@@ -100,6 +100,10 @@ final class AccountAndServices
             return true;
         }
         if ($telegramRoute === 'back') {
+            $phoneRequestRef = DeepLinkEntry::phoneRequestRef((string) ($user['step'] ?? ''));
+            if ($phoneRequestRef !== null) {
+                RouteIntents::release($pdo, $from_id, RouteIntents::CATALOG, $phoneRequestRef);
+            }
             \Faoxima\Telegram\Conversation\HomeNavigation::back(
                 $from_id,
                 $datain == 'backuser' || $datain == 'admin_back',
@@ -119,6 +123,7 @@ final class AccountAndServices
             return \Faoxima\Telegram\Handlers\PhoneVerification::submit(
                 $pdo, $from_id, $user_phone ?? null, $contact_id ?? null, $setting,
                 $textbotlang['users']['number'], $datatextbot['text_start'] ?? '', $request_contact, $keyboard ?? null,
+                DeepLinkEntry::phoneRequestRef((string) ($user['step'] ?? '')),
             );
         }
         if ($telegramRoute === null && method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmMaybeHandleStockCallback')
