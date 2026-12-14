@@ -118,7 +118,7 @@ final class ExtraServicesAndHelpSettings
                 return;
             }
             \Faoxima\Telegram\Conversation\ConversationData::savedata("clear", "namepanel", $panelName);
-            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 حداقل زمانی دلخواهی  که کاربر میتواند تهیه کند  برای این پنل را ارسال نمایید.", $backadmin, 'HTML');
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 کف زمان دلخواه پنل را به روز وارد کنید. صفر اجازهٔ خرید با زمان نامحدود را می‌دهد.", $backadmin, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('Getmaintime', $from_id);
             break;
         case 6:

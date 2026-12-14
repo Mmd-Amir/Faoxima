@@ -85,6 +85,11 @@ final class ReceiptMaintenance
                 \Faoxima\Telegram\Navigation\Steps::step("getdatainboundproduct", $from_id);
                 return;
             }
+            if (($jovadProductPanel['type'] ?? '') === 'connector') {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, str_replace('🧩 <b>پلن پیش‌فرض کانکتور</b>', '🧩 <b>پلن کانکتور این محصول</b>', \Faoxima\Services\Panels\Drivers\Connector::plansText($jovadProductPanel)), $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step("getdatainboundproduct", $from_id);
+                return;
+            }
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 در صورتی که پنل مرزبان  یا مرزنشین هستید یک نام کاربری کانفیگ از پنل کپی و ارسال نمایید در غیراینصورت برای پنل های ثنایی و علیرضا شناسه اینباند را ارسال نمایید", $backadmin, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step("getdatainboundproduct", $from_id);
             break;
@@ -136,6 +141,19 @@ final class ReceiptMaintenance
                 $datainbound = json_encode(array_values(array_unique($jovadRequestedChannels)));
             } elseif ($marzban_list_get['type'] == "x-ui_single") {
                 $datainbound = $text;
+            } elseif ($marzban_list_get['type'] == "connector") {
+                $rxConnectorProductPlan = trim((string) ($update['message']['text'] ?? $text));
+                if (in_array($rxConnectorProductPlan, ['پیش‌فرض', 'پیش فرض', 'default', 'clear', '-'], true)) {
+                    $datainbound = null;
+                } elseif (!\Faoxima\Services\Panels\Drivers\Connector::validPlanId($rxConnectorProductPlan)) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ شناسه پلن فقط می‌تواند شامل حروف انگلیسی، عدد و . _ : - باشد.", null, 'HTML');
+                    return;
+                } elseif (\Faoxima\Services\Panels\Drivers\Connector::supports($marzban_list_get, 'plans') && !empty(\Faoxima\Services\Panels\Drivers\Connector::plans($marzban_list_get, true)['ok']) && \Faoxima\Services\Panels\Drivers\Connector::planById($marzban_list_get, $rxConnectorProductPlan) === null) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ این شناسه در فهرست پلن‌های اعلام‌شده توسط کانکتور نیست.", null, 'HTML');
+                    return;
+                } else {
+                    $datainbound = $rxConnectorProductPlan;
+                }
             } else {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ برای این پنل قابلیت تعریف اینباند وجود ندارد", $shopkeyboard, 'HTML');
                 return;

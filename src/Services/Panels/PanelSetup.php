@@ -134,6 +134,9 @@ final class PanelSetup
     public static function rxPanelUrlPrompt($type = '', $editing = false)
     {
         global $textbotlang;
+        if ((string) $type === 'connector') {
+            return "🔗 آدرس پایه HTTPS کانکتور را ارسال کنید.\n\nنمونه: <code>https://connector.example.org/faoxima/v1</code>\n\nاگر انتهای آدرس /v1 نباشد، ربات آن را اضافه می‌کند. آدرس باید https باشد و نام کاربری، پارامتر یا # نداشته باشد.";
+        }
         $manage = (isset($textbotlang['Admin']['managepanel']) && is_array($textbotlang['Admin']['managepanel']))
             ? $textbotlang['Admin']['managepanel']
             : [];
@@ -148,6 +151,9 @@ final class PanelSetup
     public static function rxPanelUrlPathViolation($url, $type = '')
     {
         $type = strtolower(trim((string) $type));
+        if ($type === 'connector') {
+            return empty(\Faoxima\Services\Panels\Drivers\Connector::normalizeBaseUrl($url)['ok']) ? 'connector' : '';
+        }
         $path = parse_url(trim((string) $url), PHP_URL_PATH);
         if (!is_string($path) || trim($path, '/') === '') {
             return '';
@@ -177,6 +183,9 @@ final class PanelSetup
             return '⚠️ آدرس پنل را همراه با dashboard وارد کرده‌اید. بخش /dashboard و ادامه آن را از آدرس حذف کنید و آدرس صحیح را دوباره ارسال کنید.
 نمونه صحیح: https://example.com:8000';
         }
+        if ($violation === 'connector') {
+            return '⚠️ ' . (string) \Faoxima\Services\Panels\Drivers\Connector::normalizeBaseUrl($url)['msg'] . "\nنمونه صحیح: https://connector.example.org/faoxima/v1";
+        }
         if ($violation === 'path') {
             $warning = (string) ($textbotlang['Admin']['managepanel']['Invalid-remnawave-url'] ?? '');
             if ($warning !== '') {
@@ -195,7 +204,7 @@ final class PanelSetup
             'add_remna_token_setup', 'getlimitedpanel', 'add_guard_version', 'add_guard_api_key',
             'add_rebecca_api_key', 'add_jovad_api_key', 'add_pasarguard_auth_method',
             'add_pasarguard_api_key', 'add_pasarguard_username', 'add_pasarguard_password',
-            'add_xui_api_mode', 'add_xui_api_token',
+            'add_xui_api_mode', 'add_xui_api_token', 'add_connector_api_key',
         ], true);
     }
 
@@ -282,7 +291,7 @@ final class PanelSetup
 
     public static function outtypepanel($typepanel, $message)
     {
-        global $from_id, $optionMarzban, $optionGuard, $optionX_ui_single, $optionwg, $optioneylanpanel, $option_remnawave, $optionManualsale, $optionRebecca, $optionPasarGuard, $optionJovad;
+        global $from_id, $optionMarzban, $optionGuard, $optionX_ui_single, $optionwg, $optioneylanpanel, $option_remnawave, $optionManualsale, $optionRebecca, $optionPasarGuard, $optionJovad, $optionConnector;
         if ($typepanel == "marzban") {
             sendmessage($from_id, $message, $optionMarzban, 'HTML');
         } elseif ($typepanel == "pasarguard") {
@@ -301,6 +310,8 @@ final class PanelSetup
             sendmessage($from_id, $message, $optionRebecca, 'HTML');
         } elseif ($typepanel == "jovadpanel") {
             sendmessage($from_id, $message, $optionJovad, 'HTML');
+        } elseif ($typepanel == "connector") {
+            sendmessage($from_id, $message, $optionConnector, 'HTML');
         } elseif ($typepanel == "Manualsale") {
             sendmessage($from_id, $message, $optionManualsale, 'HTML');
         }

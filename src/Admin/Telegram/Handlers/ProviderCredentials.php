@@ -223,14 +223,14 @@ final class ProviderCredentials
         case 8:
             if (!isset($update['message']) && empty($text)) { return; }
             $userdata = json_decode($user['Processing_value'], true);
-            $supportedPanelTypes = ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'Manualsale'];
+            $supportedPanelTypes = ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'];
             $panelDraftValid = is_array($userdata)
                 && in_array((string) ($userdata['type'] ?? ''), $supportedPanelTypes, true)
                 && trim((string) ($userdata['namepanel'] ?? '')) !== ''
                 && trim((string) ($userdata['url_panel'] ?? '')) !== ''
                 && array_key_exists('username', $userdata)
                 && array_key_exists('password', $userdata);
-            if ($panelDraftValid && in_array($userdata['type'], ['rebecca', 'guard', 'jovadpanel'], true)) {
+            if ($panelDraftValid && in_array($userdata['type'], ['rebecca', 'guard', 'jovadpanel', 'connector'], true)) {
                 $panelDraftValid = trim((string) ($userdata['api_key'] ?? '')) !== '';
             }
             if ($panelDraftValid && $userdata['type'] === 'pasarguard') {
@@ -401,6 +401,17 @@ final class ProviderCredentials
                 $stmt_pasarguard = $pdo->prepare("UPDATE marzban_panel SET pasarguard_auth_mode = :m WHERE name_panel = :n");
                 $stmt_pasarguard->execute([':m' => $pasarguardAuthModeValue, ':n' => $userdata['namepanel']]);
             }
+            if (($userdata['type'] ?? '') == "connector") {
+                $stmt_connector = $pdo->prepare("UPDATE marzban_panel SET config = 'onconfig', sublink = 'onsublink' WHERE name_panel = :n");
+                $stmt_connector->execute([':n' => $userdata['namepanel']]);
+                if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
+                    \Faoxima\Core\Database\SelectCache::clearSelectCache('marzban_panel');
+                }
+                $rxConnectorPanel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdata['namepanel'], "select", ['cache' => false]);
+                if (is_array($rxConnectorPanel)) {
+                    \Faoxima\Services\Panels\Drivers\Connector::health($rxConnectorPanel, true);
+                }
+            }
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['addedpanel'], $keyboardadmin, 'HTML');
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🥳", $keyboardadmin, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
@@ -420,6 +431,11 @@ final class ProviderCredentials
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ پنل رمن‌ویو با موفقیت ثبت شد. لطفاً شناسه Squad خود را حتماً تنظیم کرده و سپس دکمه تست اتصال را بزنید.", null, 'HTML');
             } elseif ($userdata['type'] == "rebecca") {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ پنل Rebecca با موفقیت ثبت شد. در صورت نیاز سرویس پیش‌فرض را از منوی مدیریت پنل تغییر دهید.", null, 'HTML');
+            } elseif ($userdata['type'] == "connector") {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ کانکتور عمومی با موفقیت ثبت شد.
+
+📌 قدم بعدی: از منوی مدیریت پنل، «🧩 پلن پیش‌فرض کانکتور» را تنظیم کنید یا برای هر محصول از بخش تنظیم اینباند محصول، شناسه پلن را ثبت کنید. بدون پلن، سرویسی ساخته نمی‌شود.
+«⁉️ اتصال به پنل» وضعیت اتصال، احراز هویت و قابلیت‌های اعلام‌شده را بدون ساخت یا حذف سرویس نشان می‌دهد.", null, 'HTML');
             } elseif ($userdata['type'] == "jovadpanel") {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ پنل JovadPanel با موفقیت ثبت شد.
 دسترسی مشتریان به کانفیگ و لینک اشتراک از منوی «⚙️ وضعیت قابلیت ها پنل» تنظیم می‌شود و WireGuard/OpenVPN به‌صورت فایل ارسال می‌شود.", null, 'HTML');

@@ -461,7 +461,7 @@ final class ServiceExtraHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (empty($panel)) {
             \Faoxima\Api\Runtime\Response::notFound('Panel not found');
         }
-        if (($panel['status_extend'] ?? '') === 'off_extend') {
+        if (($panel['status_extend'] ?? '') === 'off_extend' || in_array($kind === 'time' ? 'extra_time' : 'extra_volume', \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($panel), true)) {
             \Faoxima\Api\Runtime\Response::fail(409, $kind === 'time'
                 ? \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_serviceextra_time_unavailable_panel', '❌ امکان خرید زمان اضافه در این پنل وجود ندارد')
                 : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_serviceextra_volume_unavailable_panel', '❌ امکان خرید حجم اضافه در این پنل وجود ندارد'));

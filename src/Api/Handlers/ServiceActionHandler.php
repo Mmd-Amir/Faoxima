@@ -82,6 +82,11 @@ final class ServiceActionHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
 
+        $rxActionPanel = \Faoxima\Core\Database\Db::select('marzban_panel', '*', 'name_panel', (string) ($invoice['Service_location'] ?? ''), 'select');
+        if (is_array($rxActionPanel) && in_array($action, \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($rxActionPanel), true)) {
+            \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_connector_action_unsupported', '❌ این قابلیت توسط پنل این سرویس پشتیبانی نمی‌شود.'));
+        }
+
         if ($action === 'changelink') {
             $this->performChangeLink($invoice);
             return;

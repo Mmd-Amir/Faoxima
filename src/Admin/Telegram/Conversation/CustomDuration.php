@@ -45,6 +45,9 @@ final class CustomDuration
                 return true;
             }
             $action = $match[3];
+            if (in_array($action, ['edit', 'delete'], true) && !isset($match[4])) {
+                return true;
+            }
             $days = (int)($match[4] ?? 0);
             if (!empty($callback_query_id)) {
                 telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
@@ -58,8 +61,9 @@ final class CustomDuration
             }
         }
         $button = static function (string $label, string $action, int $days = 0, ?string $target = null) use (&$state, &$group): array {
-            return ['text' => $label, 'callback_data' => 'cdadm:' . $state['token'] . ':' . ($target ?? $group) . ':' . $action . ($days ? ':' . $days : '')];
+            return ['text' => $label, 'callback_data' => 'cdadm:' . $state['token'] . ':' . ($target ?? $group) . ':' . $action . (in_array($action, ['edit', 'delete'], true) ? ':' . $days : '')];
         };
+        $durationLabel = static fn (int $value): string => $value === 0 ? 'زمان نامحدود' : $value . ' روز';
         $rows = [];
         $message = '';
         $groups = $group === 'all' ? ['f', 'n', 'n2'] : [$group];
@@ -97,8 +101,8 @@ final class CustomDuration
             if ($input) {
                 $value = \Faoxima\Orders\Pricing\ExchangePricing::fxNormalizeAmount($text);
                 $kind = $state['input'] ?? '';
-                if ($value === null || (in_array($kind, ['daily', 'price'], true) ? $value < 0 : $value <= 0) || $value != floor($value) || $value > 1000000000 || ($kind === 'days' && $value > 36500)) {
-                    $message = in_array($kind, ['daily', 'price'], true) ? '❌ قیمت باید عدد صحیح صفر یا بزرگ‌تر باشد.' : '❌ عدد صحیح مثبت و معتبر وارد کنید.';
+                if ($value === null || ($kind === 'sample' && $value <= 0) || $value != floor($value) || $value > 1000000000 || ($kind === 'days' && $value > 36500)) {
+                    $message = $kind === 'days' ? '❌ مدت باید عدد صحیح بین صفر و ۳۶۵۰۰ باشد.' : '❌ عدد صحیح معتبر وارد کنید.';
                     $action = 'prompt';
                 } elseif ($kind === 'sample') {
                     $state['sample'] = (int)$value;
@@ -106,7 +110,7 @@ final class CustomDuration
                 } elseif ($kind === 'days') {
                     $state['days'] = (int)$value;
                     $state['input'] = 'price';
-                    $message = 'مبلغ افزایش قیمت هر گیگابایت برای ' . (int)$value . " روز را به تومان وارد کنید.\nمثال: قیمت پایه ۵٬۰۰۰ + افزایش ۱٬۰۰۰ = هر گیگ ۶٬۰۰۰ تومان.\nصفر یعنی بدون افزایش؛ فقط قیمت پایه حجم.";
+                    $message = 'مبلغ افزایش قیمت هر گیگابایت برای ' . $durationLabel((int) $value) . " را به تومان وارد کنید.\nمثال: قیمت پایه ۵٬۰۰۰ + افزایش ۱٬۰۰۰ = هر گیگ ۶٬۰۰۰ تومان.\nصفر یعنی بدون افزایش؛ فقط قیمت پایه حجم.";
                     $action = 'prompt';
                 } elseif ($kind === 'daily') {
                     $state['pending'] = ['action' => 'daily', 'price' => $value];
@@ -115,9 +119,9 @@ final class CustomDuration
                     $action = 'confirm';
                 } elseif ($kind === 'price') {
                     $state['pending'] = ['action' => 'save', 'days' => $state['days'], 'price' => $value];
-                    $message = $state['days'] . ' روز → افزایش ' . number_format($value) . " تومان به قیمت پایه هر گیگ\nاین مبلغ در تعداد روز ضرب نمی‌شود.";
+                    $message = $durationLabel($state['days']) . ' → افزایش ' . number_format($value) . " تومان به قیمت پایه هر گیگ\nاین مبلغ در تعداد روز ضرب نمی‌شود.";
                     if ($value == 0) {
-                        $message = $state['days'] . " روز → استفاده از قیمت پایه حجم هر گروه، بدون هزینه مدت\nمدت سرویس تغییر نمی‌کند.";
+                        $message = $durationLabel($state['days']) . " → استفاده از قیمت پایه حجم هر گروه، بدون افزایش تعرفه";
                     }
                     $action = 'confirm';
                 } else {
@@ -141,12 +145,12 @@ final class CustomDuration
                 }
                 $state['input'] = $action === 'sample' ? 'sample' : ($action === 'edit' ? 'price' : 'days');
                 $state['days'] = $days;
-                $message = $action === 'sample' ? 'حجم نمونه را به گیگابایت وارد کنید.' : ($action === 'edit' ? "مبلغ افزایش هر گیگابایت را به تومان وارد کنید؛ این مبلغ به قیمت پایه حجم اضافه می‌شود.\nصفر یعنی بدون افزایش." : 'مدت سرویس را به روز وارد کنید.');
+                $message = $action === 'sample' ? 'حجم نمونه را به گیگابایت وارد کنید.' : ($action === 'edit' ? "مبلغ افزایش هر گیگابایت را به تومان وارد کنید؛ این مبلغ به قیمت پایه حجم اضافه می‌شود.\nصفر یعنی بدون افزایش." : 'مدت سرویس را به روز وارد کنید. صفر یعنی زمان نامحدود، به شرط اینکه کف زمان پنل هم صفر باشد.');
                 $action = 'prompt';
             }
             if (in_array($action, ['enable', 'disable', 'delete'], true)) {
                 $state['pending'] = ['action' => $action, 'days' => $days];
-                $message = 'تأیید ' . ['enable' => 'فعال‌سازی', 'disable' => 'غیرفعال‌سازی', 'delete' => 'حذف تعرفه'][$action] . ($days ? ' ' . $days . ' روز' : '') . ' برای گروه ' . $group . '؟';
+                $message = 'تأیید ' . ['enable' => 'فعال‌سازی', 'disable' => 'غیرفعال‌سازی', 'delete' => 'حذف تعرفه'][$action] . ($action === 'delete' ? ' ' . $durationLabel($days) : '') . ' برای گروه ' . $group . '؟';
                 if ($action === 'disable') {
                     $message = 'روش روزانه با قیمت‌های قبلی برای گروه ' . $group . ' فعال شود؟';
                 }
@@ -156,7 +160,7 @@ final class CustomDuration
                 $pending = $state['pending'];
                 $pdo->beginTransaction();
                 try {
-                    $stmt = $pdo->prepare('SELECT custom_duration_pricing, pricecustomtime FROM marzban_panel WHERE code_panel = ? FOR UPDATE');
+                    $stmt = $pdo->prepare('SELECT custom_duration_pricing, pricecustomtime, maintime FROM marzban_panel WHERE code_panel = ? FOR UPDATE');
                     $stmt->execute([$state['panel']]);
                     $stored = $stmt->fetch(PDO::FETCH_ASSOC);
                     if ($stored === false) {
@@ -170,6 +174,10 @@ final class CustomDuration
                             $dailyPrices[$g] = $pending['price'];
                             $config['enabled'] = false;
                         } elseif ($pending['action'] === 'save') {
+                            if ((int) $pending['days'] === 0
+                                && \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($stored, 'maintime', $g) !== 0.0) {
+                                throw new InvalidArgumentException('برای ثبت تعرفهٔ نامحدود، کف زمان گروه ' . $g . ' را در مدیریت پنل روی صفر بگذارید.');
+                            }
                             $config['tariffs'][(int)$pending['days']] = (float)$pending['price'];
                             $config['surcharge_days'] = array_values(array_unique(array_merge($config['surcharge_days'], [(int)$pending['days']])));
                         } elseif ($pending['action'] === 'delete') {
@@ -238,7 +246,7 @@ final class CustomDuration
                         $durations[$d] = true;
                         $unit = \Faoxima\Orders\Pricing\CustomDuration::fx_duration_unit_price($panel, $g, $price, $d);
                         $base = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'pricecustomvolume', $g) ?? 0.0;
-                        $message .= $d . ' روز → ' . number_format($action === 'preview' ? (float)\Faoxima\Orders\Pricing\ExchangePricing::fxAdjustBaseToman($unit, $panel, 'custom_volume') : $unit) . ' تومان/GB';
+                        $message .= $durationLabel($d) . ' → ' . number_format($action === 'preview' ? (float)\Faoxima\Orders\Pricing\ExchangePricing::fxAdjustBaseToman($unit, $panel, 'custom_volume') : $unit) . ' تومان/GB';
                         if (in_array($d, $config['surcharge_days'], true)) {
                             $message .= ' (پایه ' . number_format($base) . ' + افزایش ' . number_format($price) . ')';
                         } elseif ($price > 0) {
@@ -260,7 +268,7 @@ final class CustomDuration
                 }
                 ksort($durations, SORT_NUMERIC);
                 foreach ($durations as $d => $_) {
-                    $rows[] = [$button('✏️ ' . $d . ' روز', 'edit', $d), $button('🗑 حذف ' . $d . ' روز', 'delete', $d)];
+                    $rows[] = [$button('✏️ ' . $durationLabel($d), 'edit', $d), $button('🗑 حذف ' . $durationLabel($d), 'delete', $d)];
                 }
                 $rows[] = [$button('➕ افزودن تعرفه', 'add')];
                 $rows[] = [$button('✅ فعال‌سازی روش تعرفه مدت', 'enable'), $button('استفاده از روش روزانه', 'disable')];

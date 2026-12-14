@@ -11,6 +11,9 @@ use Throwable;
 
 final class AutoFileQueue
 {
+    private const FAST_JOB_LIMIT = 3;
+    private const FAST_RETRY_MAX_SECONDS = 3;
+
     public static function hasEnabledPanel(PDO $pdo): ?bool
     {
         try {
@@ -32,6 +35,9 @@ final class AutoFileQueue
             if (!$statement->execute([$invoice, $user])) {
                 throw new RuntimeException('Could not enqueue file delivery');
             }
+            if (($panel['type'] ?? '') === 'connector') {
+                self::scheduleAfterResponse($pdo, $invoice, $user);
+            }
             return true;
         } catch (Throwable $e) {
             error_log('rxAutoFileDelivery invoice=' . $invoice . ' stage=enqueue category=' . get_class($e));
@@ -41,22 +47,98 @@ final class AutoFileQueue
 
     public static function drain(PDO $pdo, ManagePanel $panels): void
     {
+        self::drainDue($pdo, $panels);
+    }
+
+    private static function scheduleAfterResponse(PDO $pdo, string $invoice, string $user): void
+    {
+        static $scheduled = [];
+        if (PHP_SAPI === 'cli'
+            || (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request'))) {
+            return;
+        }
+        $connection = spl_object_id($pdo);
+        $key = $invoice . '|' . $user;
+        if (isset($scheduled[$connection])) {
+            if (count($scheduled[$connection]) < self::FAST_JOB_LIMIT) {
+                $scheduled[$connection][$key] = [$invoice, $user];
+            }
+            return;
+        }
+        $scheduled[$connection] = [$key => [$invoice, $user]];
+        register_shutdown_function(static function () use ($pdo, $connection, &$scheduled): void {
+            $previousPdo = $GLOBALS['pdo'] ?? null;
+            $previousAbort = ignore_user_abort(true);
+            try {
+                if ($pdo->inTransaction()) {
+                    return;
+                }
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_write_close();
+                }
+                if (empty($GLOBALS['rxWebhookResponseFinished'])) {
+                    $finished = function_exists('fastcgi_finish_request') ? fastcgi_finish_request() : litespeed_finish_request();
+                    if ($finished !== true) {
+                        return;
+                    }
+                }
+                $GLOBALS['pdo'] = $pdo;
+                $panels = new ManagePanel();
+                $deadline = microtime(true) + 8;
+                $retries = [];
+                foreach ($scheduled[$connection] as $job) {
+                    if (microtime(true) >= $deadline) {
+                        break;
+                    }
+                    $delay = self::drainDue($pdo, $panels, $job);
+                    if ($delay !== null && $delay <= self::FAST_RETRY_MAX_SECONDS) {
+                        $retries[] = [microtime(true) + $delay, $job];
+                    }
+                }
+                foreach ($retries as [$due, $job]) {
+                    if (max($due, microtime(true)) >= $deadline) {
+                        break;
+                    }
+                    $wait = $due - microtime(true);
+                    if ($wait > 0) {
+                        usleep((int) ceil($wait * 1000000));
+                    }
+                    self::drainDue($pdo, $panels, $job);
+                }
+            } catch (Throwable $e) {
+                error_log('rxAutoFileDelivery stage=after_response category=' . get_class($e));
+            } finally {
+                $GLOBALS['pdo'] = $previousPdo;
+                ignore_user_abort((bool) $previousAbort);
+            }
+        });
+    }
+
+    private static function drainDue(PDO $pdo, ManagePanel $panels, ?array $only = null): ?int
+    {
         $lockName = 'rxafq:' . substr(hash('sha256', (string) $pdo->query('SELECT DATABASE()')->fetchColumn()), 0, 56);
         $lock = $pdo->prepare('SELECT GET_LOCK(?, 0)');
         $lock->execute([$lockName]);
         $acquired = (string) $lock->fetchColumn() === '1';
         $lock->closeCursor();
         if (!$acquired) {
-            return;
+            return $only === null ? null : 1;
         }
 
         try {
             if ($pdo->query('SELECT 1 FROM auto_file_delivery_queue WHERE blocked_until > UNIX_TIMESTAMP() LIMIT 1')->fetchColumn()) {
-                return;
+                return null;
             }
-            $rows = $pdo->query("SELECT id_invoice, id_user, attempts FROM auto_file_delivery_queue
-                WHERE status = 'pending' AND next_attempt_at <= UNIX_TIMESTAMP()
-                ORDER BY next_attempt_at, id_invoice LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+            $query = "SELECT id_invoice, id_user, attempts FROM auto_file_delivery_queue
+                WHERE status = 'pending' AND next_attempt_at <= UNIX_TIMESTAMP()";
+            if ($only === null) {
+                $rows = $pdo->query($query . ' ORDER BY next_attempt_at, id_invoice LIMIT 10')->fetchAll(PDO::FETCH_ASSOC);
+            } else {
+                $statement = $pdo->prepare($query . ' AND id_invoice = ? AND id_user = ? AND attempts = 0 LIMIT 1');
+                $statement->execute($only);
+                $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+                $statement->closeCursor();
+            }
             foreach ($rows as $job) {
                 if (CronRuntime::rx_cron_time_up()) {
                     break;
@@ -64,8 +146,9 @@ final class AutoFileQueue
                 $attempt = (int) $job['attempts'] + 1;
                 $delay = min(3600, 60 * (2 ** min(6, $attempt - 1)));
                 $blockedUntil = 0;
+                $panelWait = null;
                 try {
-                    $status = self::deliver($pdo, $panels, $job);
+                    $status = self::deliver($pdo, $panels, $job, $panelWait);
                 } catch (AutoFileRateLimit $e) {
                     $status = 'pending';
                     $delay = max($delay, $e->seconds);
@@ -74,6 +157,15 @@ final class AutoFileQueue
                     $status = 'pending';
                     error_log('rxAutoFileDelivery invoice=' . $job['id_invoice'] . ' stage=worker category=' . get_class($e));
                 }
+                if ($only !== null && $status === 'pending' && $blockedUntil === 0) {
+                    if ($panelWait !== null) {
+                        $retry = $pdo->prepare("UPDATE auto_file_delivery_queue SET next_attempt_at = UNIX_TIMESTAMP() + ?
+                            WHERE id_invoice = ? AND id_user = ? AND status = 'pending'");
+                        $retry->execute([$panelWait, $job['id_invoice'], $job['id_user']]);
+                    }
+                    return $panelWait;
+                }
+                $delay = max($delay, $panelWait ?? 0);
                 if ($status === 'pending' && $attempt >= 10 && $blockedUntil === 0) {
                     $status = 'failed';
                 }
@@ -105,9 +197,10 @@ final class AutoFileQueue
             $release->execute([$lockName]);
             $release->closeCursor();
         }
+        return null;
     }
 
-    private static function deliver(PDO $pdo, ManagePanel $panels, array $job): string
+    private static function deliver(PDO $pdo, ManagePanel $panels, array $job, ?int &$panelWait): string
     {
         $read = $pdo->prepare('SELECT username, Service_location, Status, user_info FROM invoice
             WHERE id_invoice = ? AND id_user = ? LIMIT 1');
@@ -133,7 +226,7 @@ final class AutoFileQueue
         $configs = $saved['configs'] ?? $saved['links'] ?? [];
         $link = (string) ($saved['subscription_url'] ?? '');
         $type = $panel['type'] ?? '';
-        if ($type !== 'jovadpanel' && ($type === 'WGDashboard' ? $link === '' : empty($configs))) {
+        if (!in_array($type, ['jovadpanel', 'connector'], true) && ($type === 'WGDashboard' ? $link === '' : empty($configs))) {
             $remote = $panels->DataUser($invoice['Service_location'], $invoice['username']);
             if (!is_array($remote) || empty($remote['username'])) {
                 return 'pending';
@@ -143,6 +236,9 @@ final class AutoFileQueue
         }
         $result = ServiceDelivery::rxAutoDeliverPurchaseFiles($panel, $configs, $link, $invoice['username'],
             $job['id_user'], $job['id_invoice'], $pdo);
+        if (isset($result['panel_files_pending_after']) && empty($result['unknown']) && empty($result['failed'])) {
+            $panelWait = max(1, (int) $result['panel_files_pending_after']);
+        }
         if (!empty($result['retry']) || (empty($result['ok']) && empty($result['total']))) {
             return 'pending';
         }

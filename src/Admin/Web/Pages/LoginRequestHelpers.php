@@ -48,4 +48,49 @@ final class LoginRequestHelpers
     }
     return $passwordOk;
 }
+
+    public static function fx_login_establish_session(array $admin): void
+    {
+        session_regenerate_id(true);
+        $_SESSION["user"] = $admin["username"];
+    }
+
+    public static function fx_login_release_client(): void
+    {
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } else {
+            if (!headers_sent()) {
+                @header('Connection: close');
+                @header('Content-Length: 0');
+            }
+            while (ob_get_level() > 0) { @ob_end_flush(); }
+            @flush();
+        }
+    }
+
+    public static function fx_login_report(string $username, $adminId, string $userIp, string $method = ''): void
+    {
+        try {
+            $setting = \Faoxima\Core\Database\Db::select("setting", "*", null, null);
+            $otherreport = \Faoxima\Core\Database\Db::select("topicid", "idreport", "report", "otherreport", "select")['idreport'] ?? null;
+            if (!empty($setting['Channel_Report']) && !empty($otherreport)) {
+                $loginText = "🔐 ورود موفق به پنل تحت وب\n\n"
+                    . "👤 نام کاربری:\n" . $username . "\n\n"
+                    . "🪪 شناسه ادمین:\n" . $adminId . "\n\n"
+                    . ($method !== '' ? "🔗 روش ورود:\n" . $method . "\n\n" : '')
+                    . "🌐 IP ورود:\n" . $userIp . "\n\n"
+                    . "🕐 زمان ورود:\n" . (function_exists('jdate') ? jdate('Y/m/d H:i:s', time(), '', 'Asia/Tehran', 'en') : date('Y/m/d H:i:s'));
+                telegram('sendmessage', [
+                    'chat_id'           => $setting['Channel_Report'],
+                    'message_thread_id' => $otherreport,
+                    'text'              => $loginText,
+                    'parse_mode'        => "HTML"
+                ]);
+            }
+        } catch (\Throwable $e) {
+            @error_log('Login notify failed: ' . $e->getMessage());
+        }
+    }
 }

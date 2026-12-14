@@ -36,6 +36,7 @@ final class PanelRuntime
         'list_departman',
         'lottery',
         'nowpayment_setting_keyboard',
+        'optionConnector',
         'optionGuard',
         'optionJovad',
         'optionManualsale',
@@ -88,6 +89,7 @@ final class PanelRuntime
         $keyboardtypepanelsubscription = &$__fxScope['keyboardtypepanelsubscription'];
         $list_departman = &$__fxScope['list_departman'];
         $lottery = &$__fxScope['lottery'];
+        $optionConnector = &$__fxScope['optionConnector'];
         $optionGuard = &$__fxScope['optionGuard'];
         $optionJovad = &$__fxScope['optionJovad'];
         $optionManualsale = &$__fxScope['optionManualsale'];
@@ -122,7 +124,8 @@ final class PanelRuntime
             optionwg: $optionwg,
             rxAdminPanelBtn: $rxAdminPanelBtn ?? null,
             rxFxPricingRow: $rxFxPricingRow ?? null,
-            textbotlang: $textbotlang ?? null
+            textbotlang: $textbotlang ?? null,
+            optionConnector: $optionConnector
         );
         \Faoxima\Admin\Keyboard\SupportRoleAndReferrals::handle(
             adminrule: $adminrule,

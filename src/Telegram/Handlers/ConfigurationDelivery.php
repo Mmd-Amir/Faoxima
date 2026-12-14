@@ -205,6 +205,7 @@ final class ConfigurationDelivery
             if ($dataget[2] == "1520") {
                 $rxDeliveredConfigHashes = [];
                 $rxAllDelivered = true;
+                $rxCustomFiles = null;
                 for ($i = 0; $i < count($DataUserOut['links']); ++$i) {
                     if ($i === 0 && !empty($DataUserOut['single_config_file']) && is_array($DataUserOut['single_config_file'])) {
                         $allSingleFile = $DataUserOut['single_config_file'];
@@ -235,6 +236,17 @@ final class ConfigurationDelivery
                         $jovadAllResult = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelDeliverMarkerFiles($from_id, $_configgetPanelChk, $allConfigItem, null);
                         if (empty($jovadAllResult['ok'])) {
                             sendmessage($from_id, htmlspecialchars((string) ($jovadAllResult['msg'] ?? \Faoxima\Telegram\Support\MessageTemplates::plain('service_config_file_fetch_failed_default')), ENT_QUOTES, 'UTF-8'), null, 'html');
+                            return;
+                        }
+                        continue;
+                    }
+                    if (\Faoxima\Services\Panels\Drivers\Connector::isFileMarker($allConfigItem)) {
+                        if (($_configgetPanelChk['username_panel'] ?? '') === \Faoxima\Services\Panels\Drivers\CustomPanelApi::MARKER) {
+                            $rxCustomFiles ??= \Faoxima\Services\Panels\Drivers\Connector::fetchFiles($_configgetPanelChk, $nameloc['username']);
+                        }
+                        $connectorAllResult = \Faoxima\Services\Panels\Drivers\Connector::deliverMarker($from_id, $_configgetPanelChk, $nameloc['username'], $allConfigItem, null, $rxCustomFiles);
+                        if (empty($connectorAllResult['ok'])) {
+                            sendmessage($from_id, htmlspecialchars((string) ($connectorAllResult['msg'] ?? \Faoxima\Telegram\Support\MessageTemplates::plain('service_config_file_fetch_failed_default')), ENT_QUOTES, 'UTF-8'), null, 'html');
                             return;
                         }
                         continue;
@@ -348,6 +360,14 @@ final class ConfigurationDelivery
                     \Faoxima\Telegram\Feedback\Reactions::delivered($configDelivery['delivery_status'] === 'completed');
                     return;
                 }
+            }
+            if (\Faoxima\Services\Panels\Drivers\Connector::isFileMarker($selectedConfig)) {
+                $connectorSingleResult = \Faoxima\Services\Panels\Drivers\Connector::deliverMarker($from_id, $_configgetPanelChk, $nameloc['username'], $selectedConfig, null);
+                if (empty($connectorSingleResult['ok'])) {
+                    sendmessage($from_id, htmlspecialchars((string) ($connectorSingleResult['msg'] ?? \Faoxima\Telegram\Support\MessageTemplates::plain('service_config_file_fetch_failed_default')), ENT_QUOTES, 'UTF-8'), null, 'html');
+                }
+                \Faoxima\Telegram\Feedback\Reactions::delivered(!empty($connectorSingleResult['ok']));
+                return;
             }
             if (method_exists(\Faoxima\Services\Panels\Drivers\JovadPanel::class, 'jovadIsProtocolMarker') && \Faoxima\Services\Panels\Drivers\JovadPanel::jovadIsProtocolMarker($selectedConfig)) {
                 $jovadSingleKeyboard = json_encode([

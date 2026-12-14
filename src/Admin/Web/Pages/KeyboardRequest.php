@@ -80,6 +80,9 @@ final class KeyboardRequest
                 if (isset($result['error'])) {
                     self::reject($result['error']);
                 }
+                if (!\Faoxima\Telegram\Keyboard\CustomMenuSettings::placementAllowed($pdo, (string) ($stored['keyboardmain'] ?? ''), $result['rows'])) {
+                    self::reject('custom_menu_disabled');
+                }
                 $payload = ['keyboard' => $result['rows']];
                 \Faoxima\Core\Database\Db::update("setting", "keyboardmain", json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), null, null);
                 header('Content-Type: application/json; charset=utf-8');
@@ -125,9 +128,13 @@ final class KeyboardRequest
             'text_affiliates', 'text_Tariff_list',
             'text_support', 'text_help',
             'text_miniapp_button',
+            \Faoxima\Telegram\Keyboard\CustomMenuSettings::ENTRY_KEY,
         ];
         if (!isset($textbotMap['text_miniapp_button'])) {
             $textbotMap['text_miniapp_button'] = '🚀 Open Mini App';
+        }
+        if (!isset($textbotMap[\Faoxima\Telegram\Keyboard\CustomMenuSettings::ENTRY_KEY])) {
+            $textbotMap[\Faoxima\Telegram\Keyboard\CustomMenuSettings::ENTRY_KEY] = \Faoxima\Telegram\Keyboard\CustomMenuSettings::ENTRY_DEFAULT;
         }
 
         $csrfToken = \Faoxima\Admin\Web\Support\Csrf::fx_csrf_token();

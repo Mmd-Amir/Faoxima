@@ -30,6 +30,9 @@ final class OnHoldNotifier
                 return (!empty($result['status']) && is_array($result['users'] ?? null)) ? $result['users'] : [];
             });
         }
+        $this->scan('connector', static function (string $panel): array {
+            return \Faoxima\Services\Panels\Drivers\Connector::onHoldUsers($panel);
+        });
         if (method_exists(Rebecca::class, 'rebeccaGetOnHoldUsers')) {
             $this->scan('rebecca', static function (string $panel): array {
                 $result = Rebecca::rebeccaGetOnHoldUsers($panel);

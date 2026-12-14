@@ -52,7 +52,7 @@ final class ServiceRenewConfirmHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (empty($panel)) {
             \Faoxima\Api\Runtime\Response::notFound('Panel not found');
         }
-        if (($panel['status_extend'] ?? '') === 'off_extend') {
+        if (($panel['status_extend'] ?? '') === 'off_extend' || in_array('renew', \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($panel), true)) {
             \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_renewconfirm_extend_unavailable_panel', '❌ امکان تمدید در این پنل وجود ندارد'));
         }
 

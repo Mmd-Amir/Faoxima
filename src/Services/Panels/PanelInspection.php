@@ -732,6 +732,8 @@ trait PanelInspection
             );
         } elseif ($Get_Data_Panel['type'] == "jovadpanel") {
             $Output = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelDataUser($Get_Data_Panel, $username);
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            $Output = \Faoxima\Services\Panels\Drivers\Connector::dataUser($Get_Data_Panel, $username);
         } else {
             $Output = array(
                 'status' => 'Unsuccessful',

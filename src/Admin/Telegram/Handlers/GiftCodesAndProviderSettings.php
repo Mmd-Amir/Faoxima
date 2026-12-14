@@ -222,6 +222,48 @@ final class GiftCodesAndProviderSettings
             \Faoxima\Core\Database\Db::update("marzban_panel", "jovad_devices", (string) (int) $rxJovadDevValue, "name_panel", $rxJovadDevPanelName);
             \Faoxima\Services\Panels\PanelSetup::outtypepanel('jovadpanel', "✅ تعداد دستگاه اشتراک نامحدود روی " . (int) $rxJovadDevValue . " ذخیره شد و فقط برای سفارش‌های جدید اعمال می‌شود.");
             break;
+        case 18:
+            $rxConnectorPanelName = is_callable([\Faoxima\Orders\Catalog\Products::class, 'nmResolvePanelNameForUser']) ? \Faoxima\Orders\Catalog\Products::nmResolvePanelNameForUser($user) : (string) ($user['Processing_value'] ?? '');
+            $rxConnectorPanel = $rxConnectorPanelName !== '' ? \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $rxConnectorPanelName, "select") : false;
+            if (!is_array($rxConnectorPanel) || ($rxConnectorPanel['type'] ?? '') !== 'connector') {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['nullpanel'] ?? "❌ پنل مورد نظر یافت نشد.", $backadmin, 'HTML');
+                return;
+            }
+            \Faoxima\Core\Database\Db::update("user", "Processing_value", $rxConnectorPanelName, "id", $from_id);
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, \Faoxima\Services\Panels\Drivers\Connector::plansText($rxConnectorPanel), $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step('connector_default_plan', $from_id);
+            break;
+        case 19:
+            $rxConnectorPanelName = is_callable([\Faoxima\Orders\Catalog\Products::class, 'nmResolvePanelNameForUser']) ? \Faoxima\Orders\Catalog\Products::nmResolvePanelNameForUser($user) : (string) ($user['Processing_value'] ?? '');
+            $rxConnectorPanel = $rxConnectorPanelName !== '' ? \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $rxConnectorPanelName, "select", ['cache' => false]) : false;
+            if (!is_array($rxConnectorPanel) || ($rxConnectorPanel['type'] ?? '') !== 'connector') {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['nullpanel'] ?? "❌ پنل مورد نظر یافت نشد.", $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                return;
+            }
+            $rxConnectorPlanInput = trim((string) ($update['message']['text'] ?? ''));
+            if (in_array($rxConnectorPlanInput, ['پیش‌فرض', 'پیش فرض', 'default', 'clear', '-'], true)) {
+                \Faoxima\Services\Panels\Drivers\Connector::setDefaultPlan($rxConnectorPanel, '');
+                \Faoxima\Services\Panels\PanelSetup::outtypepanel('connector', "✅ پلن پیش‌فرض کانکتور حذف شد. محصولات بدون پلن اختصاصی تا تنظیم دوباره قابل فروش نیستند، مگر کانکتور فقط یک پلن اعلام کند.");
+                return;
+            }
+            if (!\Faoxima\Services\Panels\Drivers\Connector::validPlanId($rxConnectorPlanInput)) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ شناسه پلن فقط می‌تواند شامل حروف انگلیسی، عدد و . _ : - باشد (حداکثر ۱۲۸ کاراکتر).", $backadmin, 'HTML');
+                return;
+            }
+            if (\Faoxima\Services\Panels\Drivers\Connector::supports($rxConnectorPanel, 'plans')) {
+                $rxConnectorPlans = \Faoxima\Services\Panels\Drivers\Connector::plans($rxConnectorPanel, true);
+                if (!empty($rxConnectorPlans['ok']) && \Faoxima\Services\Panels\Drivers\Connector::planById($rxConnectorPanel, $rxConnectorPlanInput) === null) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ این شناسه در فهرست پلن‌های اعلام‌شده توسط کانکتور نیست. یکی از شناسه‌های فهرست را ارسال کنید.", $backadmin, 'HTML');
+                    return;
+                }
+            }
+            if (!\Faoxima\Services\Panels\Drivers\Connector::setDefaultPlan($rxConnectorPanel, $rxConnectorPlanInput)) {
+                \Faoxima\Services\Panels\PanelSetup::outtypepanel('connector', "❌ ذخیره پلن پیش‌فرض ممکن نشد.");
+                return;
+            }
+            \Faoxima\Services\Panels\PanelSetup::outtypepanel('connector', "✅ پلن پیش‌فرض کانکتور ذخیره شد: <code>" . htmlspecialchars($rxConnectorPlanInput, ENT_QUOTES, 'UTF-8') . "</code>\nاین مقدار فقط روی سرویس‌های جدید اثر دارد.");
+            break;
         case 16:
             \Faoxima\Telegram\Navigation\Steps::step('admin_nav_cart_settings', $from_id);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $CartManage, 'HTML');

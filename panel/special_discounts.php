@@ -71,7 +71,7 @@ $sdFa = static fn ($value) => strtr((string) $value, ['0' => '۰', '1' => '۱', 
             <?php endif; ?>
 
             <div class="alert alert-info">
-                درصد روی مبلغ کل سفارش (پس از محاسبهٔ تعرفهٔ عادی) یک بار اعمال می‌شود. اگر چند تخفیف شامل سفارش شود، فقط تخفیفی که کمترین مبلغ قابل پرداخت را می‌دهد اعمال می‌شود. تخفیف‌هایی که از «محصولات ← قیمت گروهی» روی محصولات ثبت شده‌اند همچنان فقط برای خرید پلن‌های کاتالوگ هستند؛ برای تمدید یا سایر بخش‌ها از همین صفحه تخفیف بسازید.
+                درصد روی مبلغ کل سفارش (پس از محاسبهٔ تعرفهٔ عادی) یا در صورت انتخاب، فقط روی هزینهٔ حجم سرویس دلخواه و حجم اضافه یک بار اعمال می‌شود؛ با تعیین حداقل حجم، تخفیف فقط برای سفارش‌هایی با حجم برابر یا بیشتر از آن اعمال می‌شود. اگر چند تخفیف شامل سفارش شود، فقط تخفیفی که کمترین مبلغ قابل پرداخت را می‌دهد اعمال می‌شود. تخفیف‌هایی که از «محصولات ← قیمت گروهی» روی محصولات ثبت شده‌اند همچنان فقط برای خرید پلن‌های کاتالوگ هستند؛ برای تمدید یا سایر بخش‌ها از همین صفحه تخفیف بسازید.
             </div>
 
             <div class="card">
@@ -208,6 +208,23 @@ $sdFa = static fn ($value) => strtr((string) $value, ['0' => '۰', '1' => '۱', 
                 <input type="hidden" name="panels" id="sd-panels-hidden" value="">
             </div>
 
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="sd-min-volume">حداقل حجم سفارش (گیگ) <small style="color:var(--text-muted)">(۰ یعنی بدون حداقل)</small></label>
+                    <input type="text" name="min_volume" id="sd-min-volume" class="form-control" inputmode="numeric" maxlength="7" placeholder="مثلاً 100">
+                    <small>برای زمان اضافه و تمدید سرویس دلخواه در دسترس نیست.</small>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="sd-basis">مبنای محاسبهٔ تخفیف</label>
+                    <select name="basis" id="sd-basis" class="form-control">
+                        <?php foreach (\Faoxima\Orders\Discounts\AutoDiscountRules::BASES as $sdValue => $sdLabel): ?>
+                            <option value="<?php echo $sdEsc($sdValue); ?>"><?php echo $sdEsc($sdLabel); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <small>مبنای «فقط هزینهٔ حجم» برای خرید سرویس دلخواه و حجم اضافه قابل استفاده است.</small>
+                </div>
+            </div>
+
             <div class="form-group">
                 <label style="display:flex; align-items:center; gap:10px; font-size:13px; cursor:pointer;">
                     <input type="checkbox" name="status" id="sd-status" value="1" checked>
@@ -304,6 +321,8 @@ $sdFa = static fn ($value) => strtr((string) $value, ['0' => '۰', '1' => '۱', 
         document.getElementById('sd-product-scope').value = rule ? rule.product_scope : 'all';
         document.getElementById('sd-panel-scope').value = rule ? rule.panel_scope : 'all';
         document.getElementById('sd-status').checked = rule ? !!rule.status : true;
+        document.getElementById('sd-min-volume').value = rule && rule.min_volume ? String(rule.min_volume) : '';
+        document.getElementById('sd-basis').value = rule && rule.basis === 'data' ? 'data' : 'total';
         document.getElementById('sd-product-filter').value = '';
         products.querySelectorAll('.chip').forEach(function (chip) { chip.hidden = false; });
         setSelected(sections, rule ? rule.sections : ['all']);

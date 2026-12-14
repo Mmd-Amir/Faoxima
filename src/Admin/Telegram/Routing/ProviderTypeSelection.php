@@ -36,7 +36,7 @@ final class ProviderTypeSelection
 
         if ($user['step'] == "switchtype_pick" && preg_match('/^switchpanelcat#(root|public|subscription|menu)$/', (string) $datain, $rxSwitchPanelCat)) {
             $adminAction = 1;
-        } elseif ($user['step'] == "switchtype_pick" && preg_match('/^switchtype#(marzban|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|Manualsale)$/', (string) $datain, $dataget)) {
+        } elseif ($user['step'] == "switchtype_pick" && preg_match('/^switchtype#(marzban|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|connector|Manualsale)$/', (string) $datain, $dataget)) {
             $adminAction = 2;
         } elseif ($user['step'] == "switchtype_link_panel") {
             $adminAction = 3;
@@ -56,7 +56,7 @@ final class ProviderTypeSelection
             $adminAction = 10;
         } elseif ($user['step'] == "switchtype_rebecca_api_key") {
             $adminAction = 11;
-        } elseif ($user['step'] == "switchtype_jovad_api_key") {
+        } elseif ($user['step'] == "switchtype_jovad_api_key" || $user['step'] == "switchtype_connector_api_key") {
             $adminAction = 12;
         } elseif ($user['step'] == "switchtype_pasarguard_auth_method" && preg_match('/switchpasarguardauth#(api_key|password)/', $datain, $dataget)) {
             $adminAction = 13;

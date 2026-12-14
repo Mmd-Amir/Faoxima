@@ -173,6 +173,11 @@ final class RenewalOptionsAndWebManagers
             $viewKeyboard['inline_keyboard'][] = [
                 ['text' => "🌐 تنظیم آیپی ورود اختصاصی", 'callback_data' => "webpanel_mgr_ip_" . $viewAdminId],
             ];
+            if (trim($viewAdminId) === trim((string) $from_id) && self::quickAccessAdmin($pdo, $from_id, $adminnumber, $update) !== null) {
+                $viewKeyboard['inline_keyboard'][] = [
+                    ['text' => "⚡️ دسترسی سریع", 'callback_data' => "webpanel_mgr_quick"],
+                ];
+            }
             $viewKeyboard['inline_keyboard'][] = [
                 ['text' => "◀️ بازگشت به لیست ادمین‌ها", 'callback_data' => "webpanel_mgr_list"],
             ];
@@ -279,8 +284,78 @@ final class RenewalOptionsAndWebManagers
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $mgrIpMsg, $mgrIpKeyboardJson, 'HTML');
             }
             break;
+        case 12:
+        case 13:
+        case 14:
+            $customApiAccess = $adminAction === 14;
+            $retryCallback = $customApiAccess ? 'custom_panel_api' : 'webpanel_mgr_quick_browser';
+            $backCallback = $customApiAccess ? 'panelcat#root' : 'webpanel_mgr_quick';
+            $quickAdmin = self::quickAccessAdmin($pdo, $from_id, $adminnumber, $update);
+            $quickHost = rtrim((string) preg_replace('#^https?://#i', '', (string) $domainhosts), '/');
+            if ($quickAdmin === null || $quickHost === '') {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ دسترسی سریع فقط برای حساب خودتان و در گفتگوی خصوصی با ربات در دسترس است.", null, 'HTML');
+                return;
+            }
+            $quickAdminId = (string) $quickAdmin['id_admin'];
+            if ($adminAction === 12) {
+                $quickMsg = "⚡️ <b>دسترسی سریع به پنل تحت وب</b>\n";
+                $quickMsg .= "━━━━━━━━━━━━━━━━━━━━\n";
+                $quickMsg .= "🌐 <b>باز کردن در مرورگر</b>: یک لینک ورود یک‌بارمصرف و کوتاه‌مدت برای حساب شما ساخته می‌شود.\n";
+                $quickMsg .= "📱 <b>باز کردن در تلگرام</b>: پنل مدیریت به‌صورت مینی‌اپ داخل تلگرام باز می‌شود.\n";
+                $quickMsg .= "━━━━━━━━━━━━━━━━━━━━";
+                $quickKeyboard = ['inline_keyboard' => [
+                    [['text' => "🌐 باز کردن در مرورگر", 'callback_data' => "webpanel_mgr_quick_browser"]],
+                    [['text' => "📱 باز کردن در تلگرام", 'web_app' => ['url' => 'https://' . $quickHost . '/panel/quick_access.php?via=telegram']]],
+                    [['text' => "◀️ بازگشت", 'callback_data' => "webpanel_mgr_view_" . $quickAdminId]],
+                ]];
+            } else {
+                $quickToken = $pdo instanceof \PDO ? \Faoxima\Admin\Security\QuickAccess::issueLink($pdo, $quickAdminId) : null;
+                if ($quickToken === null) {
+                    $quickMsg = "❌ ساخت لینک ورود ممکن نشد. لطفاً دوباره تلاش کنید.";
+                    $quickKeyboard = ['inline_keyboard' => [
+                        [['text' => "🔄 تلاش دوباره", 'callback_data' => $retryCallback]],
+                        [['text' => "◀️ بازگشت", 'callback_data' => $backCallback]],
+                    ]];
+                } else {
+                    $quickUrl = 'https://' . $quickHost . '/panel/quick_access.php'
+                        . ($customApiAccess ? '?page=custom_api' : '') . '#t=' . $quickToken;
+                    $quickMsg = "🌐 <b>ورود سریع در مرورگر</b>\n";
+                    $quickMsg .= "━━━━━━━━━━━━━━━━━━━━\n";
+                    $quickMsg .= "🔐 لینک ورود حساب شما ساخته شد. این لینک فقط یک بار و تا " . (int) ceil(\Faoxima\Admin\Security\QuickAccess::LINK_TTL / 60) . " دقیقه معتبر است؛ آن را برای کسی ارسال نکنید.\n\n";
+                    $quickMsg .= "📲 برای ورود در مرورگر جداگانه، می‌توانید لینک را کپی کنید و در مرورگر دلخواه باز کنید. باز کردن لینک، ورود را خودکار شروع می‌کند.";
+                    $quickKeyboard = ['inline_keyboard' => [
+                        [['text' => $customApiAccess ? '🔐 ورود به تنظیمات API سفارشی' : '🔐 ورود به پنل', 'url' => $quickUrl]],
+                    ]];
+                    if (\Faoxima\Core\Support\Formatting::rx_copy_text_fits($quickUrl)) {
+                        $quickKeyboard['inline_keyboard'][] = [['text' => "📋 کپی لینک ورود", 'copy_text' => ['text' => $quickUrl]]];
+                    } else {
+                        $quickMsg .= "\n<code>" . htmlspecialchars($quickUrl, ENT_QUOTES, 'UTF-8') . "</code>";
+                    }
+                    $quickKeyboard['inline_keyboard'][] = [['text' => "🔄 ساخت لینک جدید", 'callback_data' => $retryCallback]];
+                    $quickKeyboard['inline_keyboard'][] = [['text' => "◀️ بازگشت", 'callback_data' => $backCallback]];
+                }
+            }
+            $quickKeyboardJson = json_encode($quickKeyboard);
+            if ($message_id) {
+                Editmessagetext($from_id, $message_id, $quickMsg, $quickKeyboardJson);
+            } else {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $quickMsg, $quickKeyboardJson, 'HTML');
+            }
+            break;
         }
 
         return true;
+    }
+
+    private static function quickAccessAdmin($pdo, $from_id, $adminnumber, $update): ?array
+    {
+        if (!$pdo instanceof \PDO || !is_array($update)) {
+            return null;
+        }
+        $chat = $update['callback_query']['message']['chat'] ?? $update['message']['chat'] ?? null;
+        if (!is_array($chat) || (string) ($chat['type'] ?? '') !== 'private' || (string) ($chat['id'] ?? '') !== (string) $from_id) {
+            return null;
+        }
+        return \Faoxima\Admin\Security\QuickAccess::eligibleAdmin($pdo, $from_id, $adminnumber);
     }
 }

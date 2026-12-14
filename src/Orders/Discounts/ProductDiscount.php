@@ -87,10 +87,48 @@ final class ProductDiscount
         return $percent;
     }
 
-    public static function resolveFor(string $section, array $panel, $kinds, $subtotal, $regularFinal, ?array $product = null, int $quantity = 1): array
+    public static function breakdown(string $section, $subtotal, ?array $product = null, int $quantity = 1, ?array $breakdown = null): array
+    {
+        $volume = null;
+        $data = null;
+        if (is_array($breakdown)) {
+            $volume = isset($breakdown['volume']) && is_numeric($breakdown['volume']) ? (int) $breakdown['volume'] : null;
+            $data = isset($breakdown['data']) && is_numeric($breakdown['data']) ? (float) $breakdown['data'] : null;
+        } elseif ($section === 'volume') {
+            $volume = max(1, $quantity);
+            $data = is_numeric($subtotal) ? (float) $subtotal : null;
+        } elseif ($product !== null && is_numeric($product['Volume_constraint'] ?? null) && (int) $product['Volume_constraint'] > 0) {
+            $volume = (int) $product['Volume_constraint'];
+        }
+        return ['volume' => $volume, 'data' => $data];
+    }
+
+    public static function offerFor(string $section, array $panel, ?array $product, float $total, array $basis): array
+    {
+        $offer = AutoDiscountRules::bestOffer(
+            $section,
+            $product === null ? 'custom' : 'catalog',
+            $product === null ? 0 : (int) ($product['id'] ?? 0),
+            (string) ($panel['code_panel'] ?? ''),
+            $basis['volume'] ?? null,
+            $total,
+            $basis['data'] ?? null
+        );
+        if ($section === 'buy' && $product !== null) {
+            $own = self::percentOf($product);
+            if ($own > 0 && $total * $own / 100 >= $offer['amount']) {
+                $offer = ['percent' => $own, 'basis' => 'total', 'base' => $total, 'amount' => $total * $own / 100];
+            }
+        }
+        return $offer;
+    }
+
+    public static function resolveFor(string $section, array $panel, $kinds, $subtotal, $regularFinal, ?array $product = null, int $quantity = 1, ?array $breakdown = null): array
     {
         $list = ExchangePricing::fxFinalizeAmount(is_numeric($subtotal) ? (float) $subtotal : 0.0, $panel, $kinds);
-        $percent = self::percentFor($section, $panel, $product);
+        $listValue = is_numeric($list) ? (float) $list : 0.0;
+        $offer = self::offerFor($section, $panel, $product, $listValue, self::breakdown($section, $subtotal, $product, $quantity, $breakdown));
+        $percent = (int) $offer['percent'];
         $result = [
             'applied' => false,
             'section' => $section,
@@ -101,10 +139,15 @@ final class ProductDiscount
             'final_price' => $regularFinal,
             'discount_amount' => 0,
         ];
+        if ($offer['basis'] === 'data') {
+            $result['basis'] = 'data';
+        }
         if ($percent === 0 || !is_numeric($list) || (float) $list <= 0) {
             return $result;
         }
-        $discounted = self::discountedPrice($list, $percent);
+        $discounted = $offer['basis'] === 'data'
+            ? (int) round($listValue - ($offer['base'] * $percent / 100))
+            : self::discountedPrice($list, $percent);
         if ($discounted < 1) {
             return $result;
         }
@@ -134,7 +177,7 @@ final class ProductDiscount
         if (empty($resolution['applied'])) {
             return null;
         }
-        return [
+        $snapshot = [
             'percent' => (int) $resolution['percent'],
             'section' => (string) ($resolution['section'] ?? 'buy'),
             'quantity' => (int) $resolution['quantity'],
@@ -142,6 +185,10 @@ final class ProductDiscount
             'final_price' => (float) $resolution['final_price'],
             'discount_amount' => (float) $resolution['discount_amount'],
         ];
+        if (($resolution['basis'] ?? 'total') === 'data') {
+            $snapshot['basis'] = 'data';
+        }
+        return $snapshot;
     }
 
     public static function quoteKey(string $flow, string $reference): string
@@ -282,6 +329,16 @@ final class ProductDiscount
             'base' => number_format((float) $resolution['list_price']),
             'percent' => (int) $resolution['percent'],
             'final' => number_format((float) $resolution['final_price']),
+        ]) . self::dataDiscountNote($resolution);
+    }
+
+    private static function dataDiscountNote(array $resolution): string
+    {
+        if (($resolution['basis'] ?? 'total') !== 'data') {
+            return '';
+        }
+        return "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_preview_data_discount_note', [
+            'savings' => number_format((float) $resolution['discount_amount']),
         ]);
     }
 
@@ -302,7 +359,7 @@ final class ProductDiscount
             return strtr($template, [
                 '{base_price}' => number_format((float) $resolution['list_price']),
                 '{discount_percent}' => (string) (int) $resolution['percent'],
-            ]);
+            ]) . self::dataDiscountNote($resolution);
         }
         return self::removeLines($template, '~\{(?:base_price|discount_percent)\}~');
     }

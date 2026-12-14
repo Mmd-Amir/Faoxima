@@ -71,8 +71,17 @@ final class BulkRenewalAndProviderCapacity
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rxPanelUrlWarning, $backadmin, 'HTML');
                 return;
             }
+            $rxPanelUrlToSave = $text;
+            if (is_array($typepanel) && ($typepanel['type'] ?? '') === 'connector') {
+                $rxConnectorUrlTest = \Faoxima\Services\Panels\Drivers\Connector::testConnection($text, $typepanel['api_key'] ?? '');
+                if (empty($rxConnectorUrlTest['status'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ آدرس جدید ذخیره نشد؛ بررسی کانکتور با کلید فعلی ناموفق بود:\n" . htmlspecialchars((string) $rxConnectorUrlTest['msg'], ENT_QUOTES, 'UTF-8'), $backadmin, 'HTML');
+                    return;
+                }
+                $rxPanelUrlToSave = (string) $rxConnectorUrlTest['url'];
+            }
             \Faoxima\Services\Panels\PanelSetup::outtypepanel($typepanel['type'], $textbotlang['Admin']['managepanel']['ChangedurlPanel']);
-            \Faoxima\Core\Database\Db::update("marzban_panel", "url_panel", $text, "name_panel", $user['Processing_value']);
+            \Faoxima\Core\Database\Db::update("marzban_panel", "url_panel", $rxPanelUrlToSave, "name_panel", $user['Processing_value']);
             \Faoxima\Core\Database\Db::update("marzban_panel", "datelogin", null, "name_panel", $user['Processing_value']);
             \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
             break;

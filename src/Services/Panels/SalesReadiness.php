@@ -65,7 +65,7 @@ final class SalesReadiness
 
     public static function rx_sr_known_types()
     {
-        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'Manualsale', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel'];
+        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'Manualsale', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
     }
 
     public static function rx_sr_manual_stock(PDO $pdo, array $panel)
@@ -146,12 +146,6 @@ final class SalesReadiness
         if ((string) self::rx_sr_agent_value($panel['customvolume'] ?? '', $agent) !== '1') {
             return false;
         }
-        $durationPricing = method_exists(\Faoxima\Orders\Pricing\CustomDuration::class, 'fx_duration_config') && \Faoxima\Orders\Pricing\CustomDuration::fx_duration_config($panel, (string)$agent)['enabled'];
-        if ($durationPricing ? count(\Faoxima\Orders\Pricing\CustomDuration::fx_duration_tariffs($panel, (string)$agent)) === 0
-            : (!self::rx_sr_positive(self::rx_sr_agent_value($panel['pricecustomvolume'] ?? '', $agent))
-                || !self::rx_sr_positive(self::rx_sr_agent_value($panel['pricecustomtime'] ?? '', $agent)))) {
-            return false;
-        }
         $minVol = self::rx_sr_agent_value($panel['mainvolume'] ?? '', $agent);
         $maxVol = self::rx_sr_agent_value($panel['maxvolume'] ?? '', $agent);
         $minTime = self::rx_sr_agent_value($panel['maintime'] ?? '', $agent);
@@ -161,7 +155,16 @@ final class SalesReadiness
                 return false;
             }
         }
-        return (float) $maxVol > 0 && (float) $maxVol >= (float) $minVol && (float) $maxTime > 0 && (float) $maxTime >= (float) $minTime;
+        $bounds = \Faoxima\Orders\Pricing\CustomServiceQuote::bounds($panel, (string) $agent);
+        if ($bounds === null) {
+            return false;
+        }
+        if ($bounds['duration']) {
+            return true;
+        }
+        return self::rx_sr_positive(self::rx_sr_agent_value($panel['pricecustomvolume'] ?? '', $agent))
+            && ($bounds['max_days'] === 0
+                || \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'pricecustomtime', $agent) !== null);
     }
 
     public static function rx_sr_product_allows_agent(array $product, $agent = 'f')
@@ -314,6 +317,21 @@ final class SalesReadiness
         } elseif ($type === 'rebecca') {
             if (trim((string) ($panel['rebecca_service_id'] ?? '')) === '' && !$override) {
                 $notes[] = 'سرویس پیش‌فرض Rebecca ثبت نشده؛ ربات اولین سرویس موجود پنل را استفاده می‌کند.';
+            }
+        } elseif ($type === 'connector') {
+            $connectorState = \Faoxima\Services\Panels\Drivers\Connector::panelState($panel);
+            $connectorHealth = is_array($connectorState['health']['last'] ?? null) ? $connectorState['health']['last'] : [];
+            if (!empty($connectorHealth['missing_required'])) {
+                $missing[] = 'قابلیت‌های الزامی کانکتور اعلام نشده است: ' . implode(', ', (array) $connectorHealth['missing_required']);
+            }
+            $connectorMapped = empty($offers['custom']) && !empty($offers['valid']);
+            foreach ((array) ($offers['valid'] ?? []) as $connectorProduct) {
+                if (\Faoxima\Services\Panels\Drivers\Connector::productPlan($connectorProduct) === '') {
+                    $connectorMapped = false;
+                }
+            }
+            if (!\Faoxima\Services\Panels\Drivers\Connector::validPlanId($connectorState['default_plan']) && !$connectorMapped) {
+                $notes[] = 'پلن پیش‌فرض کانکتور ثبت نشده؛ فقط محصولاتی که پلن اختصاصی دارند (یا کانکتوری با یک پلن) قابل فروش هستند.';
             }
         } elseif ($type === 'WGDashboard') {
             foreach (['url_panel' => 'آدرس پنل', 'inboundid' => 'نام کانفیگ WireGuard', 'password_panel' => 'کلید/رمز API'] as $column => $label) {

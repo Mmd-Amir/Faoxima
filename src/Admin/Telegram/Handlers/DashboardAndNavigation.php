@@ -230,7 +230,7 @@ final class DashboardAndNavigation
                 'confirmremovepanel', 'add_link_panel_edit', 'getlocoption',
                 'switchtype_pick', 'switchtype_link_panel', 'switchtype_username_panel',
                 'switchtype_password_panel', 'switchtype_guard_version', 'switchtype_guard_api_key', 'switchtype_remna_token',
-                'switchtype_rebecca_api_key', 'switchtype_pasarguard_api_key',
+                'switchtype_rebecca_api_key', 'switchtype_pasarguard_api_key', 'switchtype_connector_api_key', 'add_connector_api_key',
                 'switchtype_pasarguard_auth_method', 'switchtype_pasarguard_username', 'switchtype_pasarguard_password',
                 'switchtype_xui_api_mode', 'switchtype_xui_token', 'switchtype_confirm',
             ];

@@ -383,6 +383,7 @@ final class PanelCapability
             'marzban' => [\Faoxima\Services\Panels\Drivers\Marzban::class, 'marzbanCapabilityReport'],
             'rebecca' => [\Faoxima\Services\Panels\Drivers\Rebecca::class, 'rebeccaCapabilityReport'],
             'jovadpanel' => [\Faoxima\Services\Panels\Drivers\JovadPanel::class, 'jovadpanelCapabilityReport'],
+            'connector' => [\Faoxima\Services\Panels\Drivers\Connector::class, 'capabilityReport'],
             'guard' => [\Faoxima\Services\Panels\Drivers\Guard::class, 'guardCapabilityReport'],
             'remnawave' => [\Faoxima\Services\Panels\Drivers\Remnawave::class, 'remnawave_capability_report'],
             'x-ui_single' => [\Faoxima\Services\Panels\Drivers\XuiSingle::class, 'xui_capability_report'],

@@ -64,7 +64,7 @@ unset($adminWebPage);
     <script src="js/theme.js?v=dark62" defer>
 
 </script>
-    <script src="js/keyboard_editor.js?v=links7" defer>
+    <script src="js/keyboard_editor.js?v=custom-menu8" defer>
 
 </script>
     <style>
@@ -371,7 +371,9 @@ unset($adminWebPage);
 <body class="fx-keyboard-editor">
 
 
-<script type="application/json" id="kb-initial">
+<script type="application/json" id="kb-initial"
+    data-custom-menu-enabled="<?php echo !empty(\Faoxima\Telegram\Keyboard\CustomMenuSettings::loadFrom($pdo)['enabled']) ? '1' : '0'; ?>"
+    data-custom-menu-error="<?php echo htmlspecialchars(\Faoxima\Telegram\Keyboard\CustomMenuSettings::PLACEMENT_ERROR, ENT_QUOTES, 'UTF-8'); ?>">
 <?php echo $currentJson; ?>
 </script>
 <script type="application/json" id="kb-textbot">
@@ -535,6 +537,7 @@ unset($adminWebPage);
                         <select id="kb-edit-select" class="kb-select">
 
                         </select>
+                        <div id="kb-builtin-error" class="kb-link-error" role="alert"></div>
                     </div>
                 </div>
 

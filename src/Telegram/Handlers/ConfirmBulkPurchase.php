@@ -95,7 +95,8 @@ final class ConfirmBulkPurchase
             if (is_numeric($info_product['price_product'])) {
                 $bulkQty = max(1, intval($user['Processing_value_four']));
                 $bulkRegularDisplay = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(intval($info_product['price_product']) * $bulkQty, $marzban_list_get, $fxBulkKinds);
-                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $parts[0] != "customvolume" ? $info_product : null, $bulkQty);
+                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $parts[0] != "customvolume" ? $info_product : null, $bulkQty,
+                    $parts[0] == "customvolume" ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($marzban_list_get, $user['agent'], $parts[2], $parts[1], $bulkQty) : null);
                 $bulkAutoKey = \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('bulk', (string) $user['Processing_value_one'] . '|' . (string) $user['Processing_value_four']);
                 if (\Faoxima\Orders\Discounts\ProductDiscount::quoteChanged($from_id, $bulkAutoKey, $autoDiscount, $marzban_list_get, $fxBulkKinds)) {
                     $bulkShown = !empty($autoDiscount['applied']) ? $autoDiscount['final_price'] : $bulkRegularDisplay;
@@ -292,7 +293,7 @@ final class ConfirmBulkPurchase
                 }
                 $datac['id_invoice'] = (string) $randomString;
                 $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], $info_product['code_product'], $username_acc, $datac, true);
-                if (($marzban_list_get['type'] ?? '') === 'jovadpanel' && ($dataoutput['code'] ?? '') === 'uncertain') {
+                if (in_array(($marzban_list_get['type'] ?? ''), ['jovadpanel', 'connector'], true) && ($dataoutput['code'] ?? '') === 'uncertain') {
                     if (is_callable([\Faoxima\Payments\Fulfillment\Settlement::class, 'alertAdmin'])) {
                         \Faoxima\Payments\Fulfillment\Settlement::alertAdmin('jovad:' . $randomString, 'نتیجه ساخت این اشتراک از خرید انبوه نامشخص است؛ شناسه نگاشت و تسویه بررسی شود.', ['username' => $username_acc, 'panel' => $marzban_list_get['name_panel'], 'invoice' => $randomString]);
                     }

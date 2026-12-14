@@ -81,6 +81,9 @@ final class ServiceSimpleActionHandler extends \Faoxima\Api\Handlers\BaseHandler
 
     private function handleToggleStatus(array $invoice, array $panel): void
     {
+        if (in_array('toggle_status', \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($panel), true)) {
+            \Faoxima\Api\Runtime\Response::fail(409, '❌ این قابلیت توسط پنل این سرویس پشتیبانی نمی‌شود.');
+        }
         if (!\Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($panel, 'changeservice')) {
             \Faoxima\Api\Runtime\Response::fail(409, '❌ این قابلیت درحال حاضر در دسترس نیست');
         }

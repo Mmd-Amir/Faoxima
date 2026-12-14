@@ -139,6 +139,8 @@ trait PanelLifecycle
                     'subscription_url' => $Data_User['subscription_url'] ?? null
                 );
             }
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            $Output = \Faoxima\Services\Panels\Drivers\Connector::rotate($Get_Data_Panel, $username);
         } elseif ($Get_Data_Panel['type'] == "jovadpanel") {
             $rotate = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelRotate($Get_Data_Panel, $username);
             if (($rotate['status'] ?? '') !== 'successful') {
@@ -298,6 +300,8 @@ trait PanelLifecycle
                     'username' => $username,
                 );
             }
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            $Output = \Faoxima\Services\Panels\Drivers\Connector::removeUser($Get_Data_Panel, $username);
         } elseif ($Get_Data_Panel['type'] == "jovadpanel") {
             $removeResponse = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelRemoveUser($Get_Data_Panel, $username);
             if (($removeResponse['status'] ?? '') !== 'successful') {
@@ -570,6 +574,8 @@ trait PanelLifecycle
             );
         } elseif ($Get_Data_Panel['type'] == "jovadpanel") {
             return \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelModifyUser($Get_Data_Panel, $username, is_array($config) ? $config : array());
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            return \Faoxima\Services\Panels\Drivers\Connector::modifyUser($Get_Data_Panel, $username, is_array($config) ? $config : array());
         }
     }
 
@@ -686,6 +692,8 @@ trait PanelLifecycle
             );
         } elseif ($Get_Data_Panel['type'] == "jovadpanel") {
             return \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelSetStatus($Get_Data_Panel, $username, $DataUserOut);
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            return \Faoxima\Services\Panels\Drivers\Connector::setStatus($Get_Data_Panel, $username, $DataUserOut);
         }
 
         return $Output;
@@ -912,6 +920,8 @@ trait PanelLifecycle
             return array(
                 'status' => true
             );
+        } elseif ($panel['type'] == "connector") {
+            return \Faoxima\Services\Panels\Drivers\Connector::resetUsage($panel, $username);
         } elseif ($panel['type'] == "jovadpanel") {
             $reset = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelResetUsage($panel, $username);
             if (($reset['status'] ?? false) !== true) {

@@ -15,11 +15,11 @@ if (!function_exists('rx_releaseWebhookConnection')) {
         $released = true;
 
         if (function_exists('fastcgi_finish_request')) {
-            @fastcgi_finish_request();
+            $GLOBALS['rxWebhookResponseFinished'] = @fastcgi_finish_request() === true;
             return;
         }
         if (function_exists('litespeed_finish_request')) {
-            @litespeed_finish_request();
+            $GLOBALS['rxWebhookResponseFinished'] = @litespeed_finish_request() === true;
             return;
         }
         if (headers_sent()) {
@@ -1727,6 +1727,7 @@ function processKeyboardStyles($keyboard, $rxPlainAdmin = false, $rxChatId = nul
             'nmstocksel_','nmstockextend_','nmstockrefund_','nmstockcfg_','nmstocksub_',
             'cv_use_','cv_new',
             'confirmserivce','confirmserdiscount',
+            'cmn_',
         ];
         foreach ($kb[$rxStyleTargetKey] as $rxScanRow) {
             if (!is_array($rxScanRow)) continue;

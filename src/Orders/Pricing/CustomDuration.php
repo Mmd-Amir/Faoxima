@@ -14,7 +14,7 @@ final class CustomDuration
         $tariffs = [];
         foreach ((array) ($config['tariffs'] ?? []) as $days => $price) {
             $amount = \Faoxima\Orders\Pricing\ExchangePricing::fxNormalizeAmount($price);
-            if (ctype_digit((string) $days) && (int) $days > 0 && $amount !== null) {
+            if (ctype_digit((string) $days) && $amount !== null) {
                 $tariffs[(int) $days] = $amount;
             }
         }
@@ -30,10 +30,10 @@ final class CustomDuration
 
     public static function fx_duration_tariffs(array $panel, string $agent): array
     {
-        $min = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'maintime', $agent) ?? 0;
-        $max = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'maxtime', $agent) ?? 0;
+        $min = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'maintime', $agent);
+        $max = \Faoxima\Orders\Pricing\ExchangePricing::fxPanelRawUnitPrice($panel, 'maxtime', $agent);
         return array_filter(self::fx_duration_config($panel, $agent)['tariffs'], static function ($days) use ($min, $max) {
-            return $days >= $min && $days <= $max;
+            return ($days !== 0 || $min === 0.0) && $days >= ($min ?? 0) && $days <= ($max ?? -1);
         }, ARRAY_FILTER_USE_KEY);
     }
 
@@ -41,6 +41,9 @@ final class CustomDuration
     {
         $prices = [];
         foreach (self::fx_duration_tariffs($panel, $agent) as $days => $price) {
+            if ($days === 0) {
+                continue;
+            }
             $prices[$days] = (float)\Faoxima\Orders\Pricing\ExchangePricing::fxAdjustBaseToman(self::fx_duration_unit_price($panel, $agent, $price, $days), $panel, 'custom_volume');
         }
         return $prices;
@@ -87,6 +90,19 @@ final class CustomDuration
     public static function fx_custom_price(array $panel, string $agent, $volume, $days): float
     {
         return self::fx_custom_resolve($panel, $agent, $volume, $days)['price'];
+    }
+
+    public static function fx_custom_breakdown(array $panel, string $agent, $volume, $days, int $quantity = 1): ?array
+    {
+        try {
+            $resolved = self::fx_custom_resolve($panel, $agent, $volume, $days);
+        } catch (InvalidArgumentException $e) {
+            return null;
+        }
+        return [
+            'volume' => $resolved['volume_gb'],
+            'data' => (float) $resolved['volume_gb'] * (float) $resolved['price_per_gb'] * max(1, $quantity),
+        ];
     }
 
     public static function fx_custom_renew_panel(array $panel, string $agent): array
@@ -150,7 +166,8 @@ final class CustomDuration
         }
         $panel['_custom_quote_user'] = [(string)$user['id'], (string)($user['agent'] ?? 'f'), $discount];
         $regularTotal = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($price, $panel, $kinds);
-        $auto = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($flow === 'buy' ? 'buy' : 'extend', $panel, $kinds, $autoSubtotal, $regularTotal);
+        $auto = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor($flow === 'buy' ? 'buy' : 'extend', $panel, $kinds, $autoSubtotal, $regularTotal, null, 1,
+            $flow === 'buy' ? self::fx_custom_breakdown($panel, (string)($user['agent'] ?? 'f'), $product['Volume_constraint'] ?? 0, $product['Service_time'] ?? 0) : null);
         $panel['_custom_quote_auto'] = $auto;
         $panel['_custom_quote_total'] = !empty($auto['applied']) ? $auto['final_price'] : $regularTotal;
         $panel['_custom_quote_selection'] = [$flow, (int)$product['Volume_constraint'], (int)$product['Service_time'], $discountCode];
@@ -199,9 +216,12 @@ final class CustomDuration
         if (trim($template) === '') {
             return '';
         }
+        if ((int) $days === 0) {
+            $template = preg_replace('/\{days\}\s*روز/u', '{days}', $template) ?? $template;
+        }
         return "\n" . strtr($template, [
             '{volume}' => htmlspecialchars((string) $volume, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
-            '{days}' => htmlspecialchars((string) $days, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            '{days}' => (int) $days === 0 ? 'نامحدود' : htmlspecialchars((string) $days, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             '{price_per_gb}' => number_format($resolved['price_per_gb']),
             '{total}' => number_format((float) $total),
         ]);

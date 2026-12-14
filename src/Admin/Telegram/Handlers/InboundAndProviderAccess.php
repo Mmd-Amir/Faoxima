@@ -75,6 +75,15 @@ final class InboundAndProviderAccess
                 \Faoxima\Telegram\Navigation\Steps::step('jovad_edit_api_key', $from_id);
                 return;
             }
+            if (is_array($typepanel) && ($typepanel['type'] ?? null) == "connector") {
+                if (($typepanel['username_panel'] ?? '') === \Faoxima\Services\Panels\Drivers\CustomPanelApi::MARKER) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, 'برای تغییر کلید یا رمز، در پنل وب «پنل سفارشی API» را باز کنید و «ویرایش همان پنل» را بزنید.', $backadmin, 'HTML');
+                    return;
+                }
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🔑 کلید جدید کانکتور را ارسال کنید.\n\nکلید فعلی: <code>" . htmlspecialchars(\Faoxima\Services\Panels\Drivers\Connector::keyHint($typepanel['api_key'] ?? ''), ENT_QUOTES, 'UTF-8') . "</code>\nکلید جدید قبل از ذخیره با GET /health بررسی می‌شود و سرویس‌ها و شناسه‌های فعلی بدون تغییر باقی می‌مانند. کلید قبلی را پس از تأیید، در کانکتور باطل کنید.", $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('connector_edit_api_key', $from_id);
+                return;
+            }
             if (is_array($typepanel) && ($typepanel['type'] ?? null) == "pasarguard") {
                 if (($typepanel['pasarguard_auth_mode'] ?? 'api_key') === 'password') {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "👤 لطفاً نام کاربری جدید پنل PasarGuard را ارسال کنید.", $backadmin, 'HTML');
@@ -259,6 +268,38 @@ final class InboundAndProviderAccess
             }
             \Faoxima\Core\Database\Db::update("marzban_panel", "api_key", $apiKey, "name_panel", $typepanel['name_panel']);
             \Faoxima\Services\Panels\PanelSetup::outtypepanel("jovadpanel", "🔑 کلید JovadPanel با موفقیت ذخیره شد.\n✅ اتصال برقرار است");
+            \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
+            break;
+        case 9:
+            if (!isset($update['message']) && empty($text)) { return; }
+            $panelName = \Faoxima\Admin\Telegram\Support\GuardFunctionsHelpers::guardResolveUserPanelName($user);
+            $typepanel = $panelName ? \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $panelName, "select", ['cache' => false]) : null;
+            if (!is_array($typepanel) || ($typepanel['type'] ?? null) != "connector") {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['invalidapikey'], $backadmin, 'HTML');
+                return;
+            }
+            $apiKey = trim((string) ($update['message']['text'] ?? $text));
+            $currentKey = trim((string) ($typepanel['api_key'] ?? ''));
+            if ($currentKey !== '' && hash_equals($currentKey, $apiKey)) {
+                \Faoxima\Services\Panels\PanelSetup::outtypepanel("connector", "ℹ️ کلید جدید با کلید قبلی یکسان است. تغییری انجام نشد.");
+                \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
+                return;
+            }
+            if (($typepanel['username_panel'] ?? '') === \Faoxima\Services\Panels\Drivers\CustomPanelApi::MARKER) {
+                \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, 'اطلاعات ورود پنل سفارشی را از پنل وب فاکسیما ویرایش کنید.', $backadmin, 'HTML');
+                return;
+            }
+            $testResult = \Faoxima\Services\Panels\Drivers\Connector::testConnection($typepanel['url_panel'] ?? '', $apiKey);
+            if (empty($testResult['status'])) {
+                \Faoxima\Services\Panels\PanelSetup::outtypepanel("connector", "❌ کلید جدید ذخیره نشد؛ بررسی کانکتور ناموفق بود:\n" . htmlspecialchars((string) $testResult['msg'], ENT_QUOTES, 'UTF-8') . "\nکلید قبلی همچنان فعال است.");
+                \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
+                return;
+            }
+            \Faoxima\Core\Database\Db::update("marzban_panel", "api_key", $apiKey, "name_panel", $typepanel['name_panel']);
+            $typepanel['api_key'] = $apiKey;
+            \Faoxima\Services\Panels\Drivers\Connector::recordHealth($typepanel, (array) $testResult['health']);
+            \Faoxima\Services\Panels\PanelSetup::outtypepanel("connector", "🔑 کلید کانکتور تعویض شد (" . htmlspecialchars(\Faoxima\Services\Panels\Drivers\Connector::keyHint($apiKey), ENT_QUOTES, 'UTF-8') . ").\n✅ اتصال و احراز هویت تأیید شد. اکنون کلید قبلی را در کانکتور باطل کنید.");
             \Faoxima\Telegram\Navigation\Steps::step('PanelMenu', $from_id);
             break;
         }

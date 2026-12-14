@@ -1306,7 +1306,7 @@ final class JovadPanel
     }
     $result = [];
     foreach ($configs as $item) {
-        if (!is_string($item) || trim($item) === '' || self::jovadIsProtocolMarker($item)) {
+        if (!is_string($item) || trim($item) === '' || self::jovadIsProtocolMarker($item) || \Faoxima\Services\Panels\Drivers\Connector::isFileMarker($item)) {
             continue;
         }
         $result[] = $item;

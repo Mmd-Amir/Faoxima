@@ -51,8 +51,7 @@ final class LoginRequest
                 } else {
 
 
-                    session_regenerate_id(true);
-                    $_SESSION["user"] = $result["username"];
+                    \Faoxima\Admin\Web\Pages\LoginRequestHelpers::fx_login_establish_session($result);
 
 
                     session_write_close();
@@ -61,38 +60,10 @@ final class LoginRequest
                     header('Location: index.php', true, 302);
 
 
-                    ignore_user_abort(true);
-                    if (function_exists('fastcgi_finish_request')) {
-                        @fastcgi_finish_request();
-                    } else {
-                        if (!headers_sent()) {
-                            @header('Connection: close');
-                            @header('Content-Length: 0');
-                        }
-                        while (ob_get_level() > 0) { @ob_end_flush(); }
-                        @flush();
-                    }
+                    \Faoxima\Admin\Web\Pages\LoginRequestHelpers::fx_login_release_client();
 
 
-                    try {
-                        $setting = \Faoxima\Core\Database\Db::select("setting", "*", null, null);
-                        $otherreport = \Faoxima\Core\Database\Db::select("topicid", "idreport", "report", "otherreport", "select")['idreport'] ?? null;
-                        if (!empty($setting['Channel_Report']) && !empty($otherreport)) {
-                            $loginText = "🔐 ورود موفق به پنل تحت وب\n\n"
-                                . "👤 نام کاربری:\n" . $username . "\n\n"
-                                . "🪪 شناسه ادمین:\n" . $result['id_admin'] . "\n\n"
-                                . "🌐 IP ورود:\n" . $user_ip . "\n\n"
-                                . "🕐 زمان ورود:\n" . (function_exists('jdate') ? jdate('Y/m/d H:i:s', time(), '', 'Asia/Tehran', 'en') : date('Y/m/d H:i:s'));
-                            telegram('sendmessage', [
-                                'chat_id'           => $setting['Channel_Report'],
-                                'message_thread_id' => $otherreport,
-                                'text'              => $loginText,
-                                'parse_mode'        => "HTML"
-                            ]);
-                        }
-                    } catch (\Throwable $e) {
-                        @error_log('Login notify failed: ' . $e->getMessage());
-                    }
+                    \Faoxima\Admin\Web\Pages\LoginRequestHelpers::fx_login_report((string) $username, $result['id_admin'], (string) $user_ip);
                     exit;
                 }
             } else {

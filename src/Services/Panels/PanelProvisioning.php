@@ -34,7 +34,7 @@ trait PanelProvisioning
     private function supportsUsernameRename($name_panel): bool
     {
         $panel = $this->loadPanel((string) $name_panel, 'name_panel');
-        return is_array($panel) && in_array((string) ($panel['type'] ?? ''), ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca'], true);
+        return is_array($panel) && in_array((string) ($panel['type'] ?? ''), ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca', 'connector'], true);
     }
 
 
@@ -571,12 +571,14 @@ trait PanelProvisioning
                     $Output['code'] = $jovadOutput['code'];
                 }
             }
+        } elseif ($Get_Data_Panel['type'] == "connector") {
+            $Output = \Faoxima\Services\Panels\Drivers\Connector::createUser($Get_Data_Panel, $code_product, $usernameC, $Data_Config, is_array($Get_Data_Product) ? $Get_Data_Product : array());
         } else {
             $Output['status'] = 'Unsuccessful';
             $Output['msg'] = 'Panel Not Found';
         }
         if (method_exists(\Faoxima\Services\Delivery\ServiceDelivery::class, 'normalizeServiceConfigs')) {
-            $rxNormalizeSubUrl = (($Get_Data_Panel['type'] ?? '') === 'jovadpanel') ? null : ($Output['subscription_url'] ?? null);
+            $rxNormalizeSubUrl = in_array(($Get_Data_Panel['type'] ?? ''), ['jovadpanel', 'connector'], true) ? null : ($Output['subscription_url'] ?? null);
             if (isset($Output['status']) && $Output['status'] === 'successful') {
                 $Output['configs'] = \Faoxima\Services\Delivery\ServiceDelivery::normalizeServiceConfigs($Output['configs'] ?? null, $rxNormalizeSubUrl);
             } else {

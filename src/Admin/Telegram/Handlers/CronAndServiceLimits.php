@@ -220,6 +220,8 @@ final class CronAndServiceLimits
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionPasarGuard, 'HTML');
                 } elseif ($typepanel == "jovadpanel") {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionJovad, 'HTML');
+                } elseif ($typepanel == "connector") {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $GLOBALS['optionConnector'] ?? null, 'HTML');
                 } elseif ($typepanel == "Manualsale") {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionManualsale, 'HTML');
                 }

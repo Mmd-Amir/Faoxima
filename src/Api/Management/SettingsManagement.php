@@ -48,6 +48,10 @@ final class SettingsManagement
             if (isset($result['error'])) {
                 EndpointSupport::sendJsonResponse(false, \Faoxima\Telegram\Keyboard\CustomLinkButtons::message($result['error']), ['error' => $result['error']], 200);
             }
+            if (!\Faoxima\Telegram\Keyboard\CustomMenuSettings::placementAllowed(\Faoxima\Api\Runtime\Db::pdo(), (string) ($stored['keyboardmain'] ?? ''), $result['rows'])) {
+                EndpointSupport::sendJsonResponse(false, \Faoxima\Telegram\Keyboard\CustomMenuSettings::PLACEMENT_ERROR, ['error' => 'custom_menu_disabled'], 200);
+                return;
+            }
             $keyboardmain = ['keyboard' => $result['rows']];
             \Faoxima\Core\Database\Db::update("setting", "keyboardmain", json_encode($keyboardmain, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), null, null);
             EndpointSupport::sendJsonResponse(true, "Successful", [], 200);

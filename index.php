@@ -48,7 +48,7 @@ try {
     }
 
     $pdo = null;
-    $connect->close();
+    $connect?->close();
 
 } catch (Throwable $__rx_throwable) {
     \Faoxima\Core\Logging\RuntimeLog::throwable('index', $__rx_throwable);

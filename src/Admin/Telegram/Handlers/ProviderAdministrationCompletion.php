@@ -321,6 +321,9 @@ $rx_sales_metrics
 
 لطفاً آدرس پنل یا توکن API را بررسی کنید.", $option_remnawave, 'HTML');
                 }
+            } elseif ($marzban_list_get['type'] == "connector") {
+                $rx_sales_metrics = \Faoxima\Admin\Reporting\PanelSalesMetrics::rx_panel_sales_metrics_block($marzban_list_get['name_panel']);
+                \Faoxima\Services\Panels\PanelSetup::outtypepanel('connector', \Faoxima\Services\Panels\Drivers\Connector::diagnostics($marzban_list_get) . "\n\n{$rx_sales_metrics}");
             } elseif ($marzban_list_get['type'] == "jovadpanel") {
                 $jovadStatusCheck = \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelTestConnection($marzban_list_get['url_panel'] ?? '', $marzban_list_get['api_key'] ?? '');
                 $rx_sales_metrics = \Faoxima\Admin\Reporting\PanelSalesMetrics::rx_panel_sales_metrics_block($marzban_list_get['name_panel']);

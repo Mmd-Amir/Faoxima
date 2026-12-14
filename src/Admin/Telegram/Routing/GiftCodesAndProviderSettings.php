@@ -61,6 +61,10 @@ final class GiftCodesAndProviderSettings
             $adminAction = 14;
         } elseif ($user['step'] == "jovad_devices" && !isset($update['callback_query'])) {
             $adminAction = 15;
+        } elseif ($text == "🧩 پلن پیش‌فرض کانکتور" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 18;
+        } elseif ($user['step'] == "connector_default_plan" && !isset($update['callback_query'])) {
+            $adminAction = 19;
         } elseif (($datain == "cartsetting" || $text == "▶️ بازگشت به منوی تظنیمات کارت") && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 16;
         } elseif ($datain == "cart_manage_inline" || $text == "💳 مدیریت شماره کارت" || preg_match('/^card_list_page_(\d+)$/', $datain, $_clpg_m)) {

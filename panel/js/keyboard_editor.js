@@ -9,10 +9,12 @@
 
     var textbotMap = {};
     var primaryKeys = [];
+    var customMenuEnabled = false;
+    var customMenuError = '';
 
     var rowsEl, modalEl, modalSelectEl, modalCustomWrapEl, modalCustomTextEl,
         modalColorEls, toastEl, formEl, modalTitleText,
-        kindEls, builtinWrapEl, linkWrapEl, linkLabelEl, linkUrlEl, linkErrorEl, rowWrapEl, rowSelectEl,
+        kindEls, builtinWrapEl, builtinErrorEl, linkWrapEl, linkLabelEl, linkUrlEl, linkErrorEl, rowWrapEl, rowSelectEl,
         routesModalEl, routesListEl, routesSearchEl, routesNavEl;
 
     var routeData = { bot: '', areas: {}, items: [], unavailable: {}, reasons: {}, lists: {} };
@@ -41,6 +43,7 @@
         modalColorEls     = document.querySelectorAll('input[name="kb-color"]');
         kindEls           = document.querySelectorAll('input[name="kb-kind"]');
         builtinWrapEl     = document.getElementById('kb-builtin-wrap');
+        builtinErrorEl    = document.getElementById('kb-builtin-error');
         linkWrapEl        = document.getElementById('kb-link-wrap');
         linkLabelEl       = document.getElementById('kb-link-label');
         linkUrlEl         = document.getElementById('kb-link-url');
@@ -56,7 +59,10 @@
         csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
 
         try {
-            var initial = JSON.parse(document.getElementById('kb-initial').textContent || '{}');
+            var initialEl = document.getElementById('kb-initial');
+            customMenuEnabled = initialEl.dataset.customMenuEnabled === '1';
+            customMenuError = initialEl.dataset.customMenuError || '';
+            var initial = JSON.parse(initialEl.textContent || '{}');
             rows = Array.isArray(initial.keyboard) ? initial.keyboard : [];
             rows = rows.map(function (row) {
                 if (!Array.isArray(row)) return [];
@@ -547,6 +553,7 @@
     }
 
     function openModal(rowIdx, btnIdx, prefill) {
+        builtinErrorEl.textContent = '';
         editing = { rowIdx: rowIdx, btnIdx: btnIdx };
         modalTitleText.textContent = btnIdx !== null ? 'ویرایش دکمه' : 'افزودن دکمه';
 
@@ -625,6 +632,12 @@
             }
             btn = { text: editing.linkId || newLinkId(), type: 'link', label: label, url: url };
         } else {
+            var existing = editing.rowIdx === null || editing.btnIdx === null ? null : rows[editing.rowIdx][editing.btnIdx];
+            if (modalSelectEl.value === 'text_custom_menu' && !customMenuEnabled && (!existing || existing.text !== 'text_custom_menu')) {
+                builtinErrorEl.textContent = customMenuError;
+                return;
+            }
+            builtinErrorEl.textContent = '';
             btn = { text: modalSelectEl.value };
         }
         if (style !== 'default') btn.style = style;

@@ -100,6 +100,10 @@ final class ProviderTypeSelection
                 \Faoxima\Admin\Telegram\Support\CoreFunctionsHelpers::rxAdminClearPanelCredentials();
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🔑 لطفاً API Key فروشندگی پنل JovadPanel را ارسال کنید.", $backadmin, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('switchtype_jovad_api_key', $from_id);
+            } elseif ($userdata['new_type'] == "connector") {
+                \Faoxima\Admin\Telegram\Support\CoreFunctionsHelpers::rxAdminClearPanelCredentials();
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🔑 کلید اختصاصی کانکتور (Bearer) را ارسال کنید.\n\nسرویس‌های قبلی این پنل فقط در صورتی به کانکتور وصل می‌شوند که کانکتور قابلیت lookup را اعلام کند و سرویس با همان نام کاربری (label) در آن وجود داشته باشد.", $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('switchtype_connector_api_key', $from_id);
             } elseif ($userdata['new_type'] == "pasarguard" || $userdata['new_type'] == "pasargard") {
                 \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "new_type", "pasarguard");
                 $switchPasarguardAuthKb = json_encode([
@@ -212,6 +216,15 @@ final class ProviderTypeSelection
             if ($apiKey === '') {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['invalidapikey'], $backadmin, 'HTML');
                 return;
+            }
+            if ($user['step'] === 'switchtype_connector_api_key') {
+                $rxSwitchDraft = json_decode((string) ($user['Processing_value'] ?? ''), true);
+                $rxSwitchTest = \Faoxima\Services\Panels\Drivers\Connector::testConnection(is_array($rxSwitchDraft) ? ($rxSwitchDraft['url_panel'] ?? '') : '', $apiKey);
+                if (empty($rxSwitchTest['status'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ اتصال به کانکتور تأیید نشد:\n" . htmlspecialchars((string) $rxSwitchTest['msg'], ENT_QUOTES, 'UTF-8') . "\n\n📌 کلید را بررسی کرده و دوباره ارسال کنید.", $backadmin, 'HTML');
+                    return;
+                }
+                \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "url_panel", (string) $rxSwitchTest['url']);
             }
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "api_key", $apiKey);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['getlimitedpanel'], $backadmin, 'HTML');

@@ -145,7 +145,8 @@ final class PurchaseDiscount
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBuyKinds);
             $autoDiscount = ['applied' => false];
             if (is_numeric($autoSubtotal)) {
-                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($info_product['price_product'], $user['pricediscount']), $marzban_list_get, $fxBuyKinds));
+                $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($info_product['price_product'], $user['pricediscount']), $marzban_list_get, $fxBuyKinds), null, 1,
+                    $parts[0] == "customvolume" ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($marzban_list_get, $user['agent'], $parts[2], $parts[1]) : null);
             }
             $_rx_nav_s = (isset($_rx_nav_styles) && is_array($_rx_nav_styles)) ? $_rx_nav_styles : [];
             if (!empty($autoDiscount['applied'])) {

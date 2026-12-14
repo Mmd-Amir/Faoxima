@@ -749,6 +749,7 @@ final class Purchase
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'manage_panel_unavailable', true);
         }
         $rxReconcilable = \Faoxima\Services\Fulfillment\Delivery::panelReconcilable($marzban_list_get);
+        $rxConnectorPurchase = ($marzban_list_get['type'] ?? '') === 'connector';
         $rxAllowRename = true;
         $__isRetryCall = false;
         $dataoutput = null;
@@ -771,7 +772,8 @@ final class Purchase
         } else {
             $rxBeforeState = ['username' => (string) $username_ac, 'exists' => null];
             if ($rxReconcilable) {
-                $rxSnap = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($ManagePanel, (string) $marzban_list_get['name_panel'], (string) $username_ac);
+                $rxSnap = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($ManagePanel, (string) $marzban_list_get['name_panel'],
+                    (string) $username_ac, $rxConnectorPurchase ? 'connector' : '', $rxConnectorPurchase ? $marzban_list_get : null);
                 if (empty($rxSnap['ok'])) {
                     return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'buy_panel_read_failed', true);
                 }
@@ -784,7 +786,9 @@ final class Purchase
             try {
                 $__pr2 = \Faoxima\Core\Database\Db::select("Payment_report", "crypto_check_count", "id_order", $order_id, "select");
                 $__cnt = is_array($__pr2) ? (int)($__pr2['crypto_check_count'] ?? 0) : 0;
-                if ($__cnt >= 1) $__isRetryCall = true;
+                if ($__cnt >= 1 && !($rxConnectorPurchase && $rxBeforeState['exists'] === false)) {
+                    $__isRetryCall = true;
+                }
             } catch (Throwable $__e) { /* ignore */ }
         }
 
@@ -806,6 +810,9 @@ final class Purchase
 
         if (empty($dataoutput) || empty($dataoutput['username'])) {
             try {
+                if ($rxConnectorPurchase && !empty($get_invoice['id_invoice'])) {
+                    $datac['defer_connector_files'] = true;
+                }
                 $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], $info_product['code_product'], $username_ac, $datac, $rxAllowRename);
             } catch (Throwable $rxPanelError) {
                 return \Faoxima\Payments\Fulfillment\Settlement::reconcileLater($pdo, $order_id, $rxToken, 'buy_panel_exception: ' . $rxPanelError->getMessage());
@@ -818,6 +825,16 @@ final class Purchase
         }
         if (($marzban_list_get['type'] ?? '') === 'jovadpanel' && ($dataoutput['code'] ?? '') === 'uncertain') {
             return \Faoxima\Payments\Fulfillment\Settlement::reconcileLater($pdo, $order_id, $rxToken, 'jovad_creation_result_unknown');
+        }
+        if ($rxConnectorPurchase && ($dataoutput['code'] ?? '') === 'uncertain') {
+            $connectorCode = (string) ($dataoutput['connector_code'] ?? '');
+            if (function_exists('rx_log_event')) {
+                rx_log_event('PAYMENT_CONNECTOR_CREATE_UNCERTAIN', 'Connector did not confirm service creation', [
+                    'id_order' => $order_id,
+                    'connector_code' => preg_match('/^[a-z0-9_]{1,60}$/D', $connectorCode) ? $connectorCode : 'unknown',
+                ]);
+            }
+            return \Faoxima\Payments\Fulfillment\Settlement::reconcileLater($pdo, $order_id, $rxToken, 'connector_creation_result_unknown');
         }
         if (empty($dataoutput['username']) && $rxReconcilable && is_array($rxBeforeState) && ($rxBeforeState['exists'] ?? null) === false) {
             $rxSnap = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($ManagePanel, (string) $marzban_list_get['name_panel'], (string) $username_ac);
@@ -910,6 +927,9 @@ final class Purchase
             }
         }
         $deliveryPanel = \Faoxima\Services\Delivery\ServiceDelivery::rxPurchaseDeliveryPanel($marzban_list_get, $dataoutput['subscription_url'] ?? '');
+        if (($dataoutput['connector_configs']['state'] ?? '') === 'deferred' && $rxConnectorPurchase) {
+            $deliveryPanel['connector_files_pending'] = true;
+        }
         $output_config_link = $deliveryPanel['sublink'] == "onsublink" ? \Faoxima\Services\Delivery\ServiceDelivery::rxResolveConnectionLink($deliveryPanel, $dataoutput['subscription_url'], $dataoutput['file_ext'] ?? null) : "";
         $rxAfterPayTpl = $marzban_list_get['type'] == "Manualsale" ? $datatextbot['textmanual'] : $datatextbot['textafterpay'];
         $rxAfterPayTpl = $marzban_list_get['type'] == "WGDashboard" ? $datatextbot['text_wgdashboard'] : $rxAfterPayTpl;

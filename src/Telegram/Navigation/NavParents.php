@@ -386,6 +386,7 @@ final class NavParents
                 'switchtype_guard_api_key'  => 'PanelMenu',
                 'switchtype_remna_token'    => 'PanelMenu',
                 'switchtype_rebecca_api_key' => 'PanelMenu',
+                'switchtype_connector_api_key' => 'PanelMenu',
                 'switchtype_pasarguard_api_key' => 'PanelMenu',
                 'switchtype_pasarguard_auth_method' => 'PanelMenu',
                 'switchtype_pasarguard_username' => 'PanelMenu',

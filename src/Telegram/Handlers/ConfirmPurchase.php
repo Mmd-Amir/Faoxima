@@ -62,9 +62,10 @@ final class ConfirmPurchase
             rxRemoveMessageKeyboard($from_id, $message_id);
 
             $parts = explode("_", $user['Processing_value_one']);
+            $unlimitedCustomTime = $parts[0] === 'customvolume' && ctype_digit($parts[1] ?? '') && (int) $parts[1] === 0;
         
             $partsdic = explode("_", $user['Processing_value_four']);
-            $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select");
+            $marzban_list_get = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $userdate['name_panel'], "select", $unlimitedCustomTime ? ['cache' => false] : []);
             if (!is_array($marzban_list_get)) {
                 sendmessage($from_id, $datatextbot['dyn_errors_panel_not_found'] ?? "❌ پنل انتخاب‌شده یافت نشد؛ لطفا مراحل خرید را مجددا انجام دهید.", $keyboard, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
@@ -83,6 +84,14 @@ final class ConfirmPurchase
                 sendmessage($from_id, $datatextbot['dyn_errors_panel_unavailable_choose_other'] ?? "❌ این پنل در دسترس نیست لطفا از پنل دیگری خرید را انجام دهید.", $backuser, 'html');
                 \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
                 return;
+            }
+            if ($unlimitedCustomTime) {
+                $bounds = \Faoxima\Orders\Pricing\CustomServiceQuote::bounds($marzban_list_get, (string) $user['agent']);
+                if (($bounds['min_days'] ?? null) !== 0) {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('custom_buy_unlimited_unavailable'), $keyboard, 'HTML');
+                    \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                    return;
+                }
             }
             $eextraprice = json_decode($marzban_list_get['pricecustomvolume'], true);
             $custompricevalue = \Faoxima\Orders\Pricing\ExchangePricing::fxAdjustBaseToman($eextraprice[$user['agent']], $marzban_list_get, 'custom_volume');
@@ -142,6 +151,7 @@ final class ConfirmPurchase
             }
             $autoListProduct = $parts[0] != "customvolume" ? $info_product : null;
             $autoSubtotal = $info_product['price_product'];
+            $autoBreakdown = $parts[0] == "customvolume" ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($marzban_list_get, $user['agent'], $parts[2], $parts[1]) : null;
             $autoDiscount = ['applied' => false];
             $autoQuoteKey = \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('buy', (string) $user['Processing_value_one']);
             if ($datain == "confirmandgetserviceDiscount") {
@@ -166,7 +176,7 @@ final class ConfirmPurchase
                 }
                 if (is_numeric($autoSubtotal)) {
                     $autoCodeFinal = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($priceproduct, $user['pricediscount']), $marzban_list_get, $fxBuyKinds);
-                    $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $autoCodeFinal, $autoListProduct);
+                    $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $autoCodeFinal, $autoListProduct, 1, $autoBreakdown);
                     if (!empty($autoDiscount['applied'])) {
                         \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, $autoQuoteKey, $autoDiscount, $marzban_list_get, $fxBuyKinds);
                         \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "none", "id", $from_id);
@@ -179,7 +189,7 @@ final class ConfirmPurchase
                 $fxBuyCheckAmount = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($priceproduct, $user['pricediscount']), $marzban_list_get, $fxBuyKinds);
                 $fxBuyQuoteKey = \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('buy', (string) $user['Processing_value_one']);
                 if (is_numeric($autoSubtotal)) {
-                    $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $fxBuyCheckAmount, $autoListProduct);
+                    $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $fxBuyCheckAmount, $autoListProduct, 1, $autoBreakdown);
                     if (\Faoxima\Orders\Discounts\ProductDiscount::quoteChanged($from_id, $autoQuoteKey, $autoDiscount, $marzban_list_get, $fxBuyKinds)) {
                         \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, $autoQuoteKey, $autoDiscount, $marzban_list_get, $fxBuyKinds);
                         \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, $fxBuyQuoteKey, $fxBuyCheckAmount, $marzban_list_get, $fxBuyKinds);

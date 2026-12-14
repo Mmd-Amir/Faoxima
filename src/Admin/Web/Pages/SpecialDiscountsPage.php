@@ -91,6 +91,12 @@ final class SpecialDiscountsPage
             $label = $plans && $rule['plan_scope'] !== 'catalog' ? ($extras ? 'سرویس دلخواه و افزودنی‌ها' : 'سرویس دلخواه') : 'حجم و زمان اضافه';
             $lines[] = $label . ': ' . ($rule['panel_scope'] === 'all' ? 'همه پنل‌ها' : implode('، ', array_map(static fn ($code) => $panelNames[$code] ?? $code, $rule['panels'])));
         }
+        if ((int) ($rule['min_volume'] ?? 0) > 0) {
+            $lines[] = 'حداقل حجم: ' . number_format((int) $rule['min_volume']) . ' گیگ';
+        }
+        if (($rule['basis'] ?? 'total') === 'data') {
+            $lines[] = 'مبنا: ' . AutoDiscountRules::BASES['data'];
+        }
         return $lines;
     }
 }

@@ -145,7 +145,7 @@ final class FilenameCatalog
                 \Faoxima\Admin\Web\Support\FilenamingApi::fn_json(['ok' => true, 'targets' => \Faoxima\Admin\Web\Actions\FilenameTargetsHelpers::fn_finalize_targets($targets, $ref, ''), 'notice' => $notice, 'service_required' => false]);
             }
 
-            if (!in_array($type, ['x-ui_single', 'jovadpanel', 'rebecca', 'pasarguard'], true)) {
+            if (!in_array($type, ['x-ui_single', 'jovadpanel', 'rebecca', 'pasarguard', 'connector'], true)) {
                 \Faoxima\Admin\Web\Support\FilenamingApi::fn_json(['ok' => true, 'targets' => [], 'notice' => 'بارگذاری فایل‌های این نوع پنل هنوز به تنظیمات نام و کپشن متصل نشده است.', 'service_required' => false]);
             }
 
@@ -214,6 +214,31 @@ final class FilenameCatalog
                 }
                 if (empty($targets)) {
                     $notice = 'در خروجی این سرویس فایل قابل‌شناسایی پیدا نشد. فایل‌های WireGuard و AmneziaWG با لینک معتبر و فایل‌های دانلودی WireGuard و OpenVPN پشتیبانی می‌شوند؛ لینک‌های معمولی و متن کانفیگ در این فهرست نمایش داده نمی‌شوند.';
+                }
+            } elseif ($type === 'connector') {
+                $connectorFiles = \Faoxima\Services\Panels\Drivers\Connector::fetchFiles($panel, $service);
+                if (($connectorFiles['state'] ?? '') !== 'ok') {
+                    $notice = 'دریافت فایل‌های این سرویس از کانکتور ناموفق بود' . (!empty($connectorFiles['msg']) ? ': ' . (string) $connectorFiles['msg'] : '.');
+                } else {
+                    foreach ((array) $connectorFiles['entries'] as $connectorEntry) {
+                        if (($connectorEntry['kind'] ?? '') !== 'file') {
+                            continue;
+                        }
+                        $targets[] = [
+                            'key' => \Faoxima\Services\Panels\Drivers\Connector::namingKey($connectorEntry),
+                            'label' => (string) $connectorEntry['filename'],
+                            'owner' => (string) ($connectorEntry['name'] ?? ''),
+                            'basis' => 'file',
+                            'hint' => \Faoxima\Services\Delivery\FileNaming::rxFileNamingBasisLabel('file'),
+                            'ext' => strtolower((string) pathinfo((string) $connectorEntry['filename'], PATHINFO_EXTENSION)),
+                            'protocol' => (string) $connectorEntry['protocol'],
+                            'source' => 'connector',
+                            'record_id' => 0,
+                        ];
+                    }
+                    if (empty($targets)) {
+                        $notice = 'کانکتور برای این سرویس فایل کانفیگی برنگرداند؛ لینک‌ها در این فهرست نمایش داده نمی‌شوند.';
+                    }
                 }
             } elseif ($type === 'jovadpanel') {
                 $remoteId = trim((string) ($output['remote_id'] ?? ''));

@@ -68,6 +68,10 @@ final class TestServiceCleaner
         if (!is_array($state) || empty($state['status'])) {
             return;
         }
+        if (($panelRow['type'] ?? '') === 'connector' && ($state['status'] ?? '') === 'Unsuccessful' && ($state['verified_missing'] ?? false) === true) {
+            Db::update("invoice", "status", "disabled", "id_invoice", $invoice['id_invoice']);
+            return;
+        }
         if (in_array($state['status'], ['active', 'on_hold', "Unsuccessful", "disabled"])) {
             return;
         }

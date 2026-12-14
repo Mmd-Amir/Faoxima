@@ -175,7 +175,8 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
 
 
         $product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($product['price_product'], $panel, $fxKinds);
-        $autoQuote = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $panel, $fxKinds, $autoSubtotal, $product['price_product'], $autoListProduct);
+        $autoQuote = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $panel, $fxKinds, $autoSubtotal, $product['price_product'], $autoListProduct, 1,
+            empty($customService) ? null : \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($panel, (string) ($this->user['agent'] ?? 'f'), $product['Volume_constraint'] ?? 0, $product['Service_time'] ?? 0));
         $autoApplied = !empty($autoQuote['applied']);
         if ($autoApplied) {
             $product['price_product'] = $autoQuote['final_price'];

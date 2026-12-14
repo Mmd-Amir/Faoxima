@@ -93,6 +93,9 @@ final class CustomLinkButtons
 
     public static function message(string $code): string
     {
+        if ($code === 'custom_menu_disabled') {
+            return CustomMenuSettings::PLACEMENT_ERROR;
+        }
         return self::ERRORS[$code] ?? self::ERRORS['link_invalid'];
     }
 
@@ -121,7 +124,7 @@ final class CustomLinkButtons
         $keys = [
             'text_usertest', 'text_Purchased_services', 'text_support', 'text_help', 'accountwallet',
             'text_sell', 'text_Tariff_list', 'text_affiliates', 'text_wheel_luck', 'text_extend',
-            'text_miniapp_button', 'textpanelagent', 'textrequestagent',
+            'text_miniapp_button', 'textpanelagent', 'textrequestagent', CustomMenuSettings::ENTRY_KEY,
         ];
         $labels = [];
         foreach ($keys as $key) {
@@ -133,6 +136,9 @@ final class CustomLinkButtons
         }
         if ($labels['text_miniapp_button'] === '') {
             $labels['text_miniapp_button'] = '🚀 Open Mini App';
+        }
+        if ($labels[CustomMenuSettings::ENTRY_KEY] === '') {
+            $labels[CustomMenuSettings::ENTRY_KEY] = CustomMenuSettings::ENTRY_DEFAULT;
         }
         $admin = $GLOBALS['textbotlang']['Admin']['textpaneladmin'] ?? '';
         if (is_string($admin) && trim($admin) !== '') {

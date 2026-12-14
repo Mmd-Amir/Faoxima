@@ -7,6 +7,7 @@ final class KeyboardLayoutHandler
     private const STANDARD_KEYS = [
         'text_sell', 'text_extend', 'text_usertest', 'text_wheel_luck', 'text_Purchased_services',
         'accountwallet', 'text_affiliates', 'text_Tariff_list', 'text_support', 'text_help',
+        'text_custom_menu',
     ];
 
     public static function describe(array $textRows, ?string $encodedLayout, bool $includeUrls = false): array
@@ -14,11 +15,15 @@ final class KeyboardLayoutHandler
         $labels = array_fill_keys([
             'text_usertest', 'text_Purchased_services', 'text_support', 'text_help', 'accountwallet',
             'text_sell', 'text_Tariff_list', 'text_affiliates', 'text_wheel_luck', 'text_extend',
+            'text_custom_menu',
         ], '');
         foreach ($textRows as $row) {
             if (array_key_exists($row['id_text'], $labels) || (is_string($row['text']) && trim($row['text']) !== '')) {
                 $labels[$row['id_text']] = $row['text'];
             }
+        }
+        if (trim((string) $labels['text_custom_menu']) === '') {
+            $labels['text_custom_menu'] = \Faoxima\Telegram\Keyboard\CustomMenuSettings::ENTRY_DEFAULT;
         }
 
         $layout = json_decode($encodedLayout ?? '', true)['keyboard'] ?? null;

@@ -31,6 +31,9 @@ final class ProducteditRequestHelpers
 
         $result = $catalog::save($pdo, $draft, (int) $id_product);
         if (!empty($result['ok'])) {
+            if (array_key_exists('connector_plan', $post)) {
+                self::fx_product_edit_save_connector_plan($pdo, (int) $id_product, (string) $post['connector_plan'], $draft['panels']);
+            }
             return [false, ''];
         }
 
@@ -42,5 +45,33 @@ final class ProducteditRequestHelpers
             }
         }
         return [true, htmlspecialchars($message, ENT_QUOTES, 'UTF-8')];
+    }
+
+    private static function fx_product_edit_save_connector_plan(PDO $pdo, int $productId, string $plan, array $panels): void
+    {
+        $plan = trim($plan);
+        $names = array_values(array_filter(array_map('trim', $panels), static function ($name) {
+            return $name !== '' && $name !== '/all';
+        }));
+        if (empty($names) || count($names) !== count(array_filter(array_map('trim', $panels), static function ($name) {
+            return $name !== '';
+        }))) {
+            return;
+        }
+        if ($plan !== '' && !\Faoxima\Services\Panels\Drivers\Connector::validPlanId($plan)) {
+            return;
+        }
+        $types = $pdo->prepare('SELECT type FROM marzban_panel WHERE name_panel = ?');
+        foreach ($names as $name) {
+            $types->execute([$name]);
+            if ((string) $types->fetchColumn() !== 'connector') {
+                return;
+            }
+        }
+        $update = $pdo->prepare('UPDATE product SET inbounds = ? WHERE id = ?');
+        $update->execute([$plan === '' ? null : $plan, $productId]);
+        if (method_exists(\Faoxima\Core\Database\SelectCache::class, 'clearSelectCache')) {
+            \Faoxima\Core\Database\SelectCache::clearSelectCache('product');
+        }
     }
 }

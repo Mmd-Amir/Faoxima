@@ -25,6 +25,7 @@ final class TextbotEdge
             'text_wheel_luck',
             'text_extend',
             'text_Purchased_services',
+            'text_custom_menu',
             'jsontext.users.backbtn',
             'jsontext.users.agenttext.customnameusername',
             'jsontext.Admin.backadmin',

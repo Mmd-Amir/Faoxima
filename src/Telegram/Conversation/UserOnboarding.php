@@ -266,6 +266,9 @@ final class UserOnboarding
             }
             return null;
         }
+        if (\Faoxima\Telegram\Handlers\CustomMenu::handle($pdo, $text, $datain, $user, $from_id, $callback_query_id, $message_id, $Chat_type, $setting, $datatextbot, $textbotlang, $keyboard, $isAdmin) !== true) {
+            return null;
+        }
 
         return true;
     }

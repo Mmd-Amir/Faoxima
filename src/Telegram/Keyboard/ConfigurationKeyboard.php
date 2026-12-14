@@ -20,6 +20,10 @@ final class ConfigurationKeyboard
             'jovadwg' => 'WireGuard',
             'jovadovpn' => 'OpenVPN',
             'jovaddns' => 'DNS',
+            'fxcwg' => 'WireGuard',
+            'fxcawg' => 'AmneziaWG',
+            'fxcovpn' => 'OpenVPN',
+            'fxcfile' => 'File',
             'amneziawg' => 'AmneziaWG',
             'awg' => 'AmneziaWG',
         ];

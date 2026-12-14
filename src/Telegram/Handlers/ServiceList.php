@@ -317,7 +317,8 @@ final class ServiceList
         } elseif ($serviceRows !== []) {
             $callbackPrefix = 'ms:' . ($productKey === 'custom' ? 'custom' : "$panelKey:$productKey");
             [$rows, $pagination] = \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxBotServiceUsernameButtonRows(
-                $serviceRows, $requestedPage, $callbackPrefix, $setting['statusnamecustom'] === 'onnamecustom', $language['users']['page']
+                $serviceRows, $requestedPage, $callbackPrefix, $setting['statusnamecustom'] === 'onnamecustom', $language['users']['page'],
+                displayPanelUsername: true
             );
             $items['services'] = $rows;
             if ($pagination !== []) {

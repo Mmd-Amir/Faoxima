@@ -48,6 +48,8 @@ final class InboundAndProviderAccess
             $adminAction = 7;
         } elseif ($user['step'] == "jovad_edit_api_key") {
             $adminAction = 8;
+        } elseif ($user['step'] == "connector_edit_api_key") {
+            $adminAction = 9;
         }
 
         if (!isset($adminAction)) {

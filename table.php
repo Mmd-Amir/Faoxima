@@ -1129,6 +1129,40 @@ try {
 }
 
 try {
+    $connect->query("CREATE TABLE IF NOT EXISTS panel_connector (
+        code_panel VARCHAR(100) NOT NULL PRIMARY KEY,
+        default_plan VARCHAR(128) NULL,
+        health_json MEDIUMTEXT NULL,
+        checked_at INT UNSIGNED NOT NULL DEFAULT 0,
+        key_hint VARCHAR(16) NULL,
+        key_changed_at INT UNSIGNED NOT NULL DEFAULT 0,
+        updated_at INT UNSIGNED NOT NULL DEFAULT 0
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $connect->query("CREATE TABLE IF NOT EXISTS panel_connector_services (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        code_panel VARCHAR(100) NOT NULL,
+        username VARCHAR(191) NOT NULL,
+        service_id VARCHAR(64) NOT NULL,
+        id_invoice VARCHAR(191) NULL,
+        plan_id VARCHAR(128) NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'pending',
+        create_payload MEDIUMTEXT NULL,
+        pending_op MEDIUMTEXT NULL,
+        configs_cache MEDIUMTEXT NULL,
+        configs_at INT UNSIGNED NOT NULL DEFAULT 0,
+        remote_state MEDIUMTEXT NULL,
+        last_error VARCHAR(191) NULL,
+        created_at INT UNSIGNED NOT NULL DEFAULT 0,
+        updated_at INT UNSIGNED NOT NULL DEFAULT 0,
+        UNIQUE KEY uq_connector_service (code_panel, username),
+        UNIQUE KEY uq_connector_remote (code_panel, service_id),
+        KEY idx_connector_status (code_panel, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+} catch (Exception $e) {
+    error_log('[panel-connector-migrate] ' . $e->getMessage());
+}
+
+try {
     $connect->query("CREATE TABLE IF NOT EXISTS fx_rate_cache (
         pair VARCHAR(20) NOT NULL PRIMARY KEY,
         rate DECIMAL(18,4) NOT NULL,
@@ -1844,6 +1878,7 @@ try {
         ['text_extend', '♻️ تمدید سرویس'],
         ['text_wgdashboard', $text_wgdashboard],
         ['text_miniapp_button', '🚀 Open Mini App'],
+        ['text_custom_menu', '🧩 منوی سفارشی'],
         ['miniapp_suggest_1', "کاربر گرامی، برای خرید، تمدید و مدیریت سرویس‌های خود لطفاً از مینی‌اپ اختصاصی ربات استفاده کنید.\n\n✨ مزایای استفاده از مینی‌اپ:\n• رابط کاربری مدرن و بسیار ساده\n• سرعت بسیار بالا در خرید و تحویل سرویس\n• مدیریت کامل و لحظه‌ای اکانت‌ها\n• پرداخت امن و آسان\n\n👇 جهت ورود روی دکمه زیر کلیک کنید:"],
         ['dyn_errors_verification_failed', '❌ خطایی در تایید انجام شده است لطفا مراحل پرداخت را مجددا انجام دهید'],
         ['dyn_errors_restart_process', '❌ مراحل خرید را مجددا از اول انجام دهید'],

@@ -365,6 +365,10 @@ trait PanelRenewal
         if (($panel['type'] ?? '') === 'jovadpanel' && in_array((string) ($opts['source'] ?? ''), ['payment', 'reservation'], true) && trim((string) ($opts['ref'] ?? '')) !== '') {
             $opId = hash('sha256', 'jovad|' . $opts['source'] . '|' . $opts['ref'] . '|' . $serviceKey);
         }
+        if (($panel['type'] ?? '') === 'connector' && in_array((string) ($opts['source'] ?? ''), ['payment', 'reservation'], true) && trim((string) ($opts['ref'] ?? '')) !== '' && !isset($opts['op_id'])) {
+            $opId = hash('sha256', 'connector|' . $opts['source'] . '|' . $opts['ref'] . '|' . $serviceKey);
+        }
+        $rxAtomicWrite = in_array(($panel['type'] ?? ''), ['jovadpanel', 'connector'], true);
         $lockOwner = isset($opts['lock_owner']) ? (string) $opts['lock_owner'] : '';
         $ownLock = $lockOwner === '';
         $source = (string) ($opts['source'] ?? 'wallet');
@@ -478,10 +482,10 @@ trait PanelRenewal
             if (!in_array($rxResetStage, ['planned', 'reset_sent', 'reset_done', 'modify_sent'], true)) {
                 return $this->rxRenewalUncertain($opId, $plan, $before, null, 'renewal_operation_stage_not_resumable', $diag);
             }
-            if ($rxResetStage === 'modify_sent' && !empty($plan['reset_usage']) && ($panel['type'] ?? '') !== 'jovadpanel') {
+            if ($rxResetStage === 'modify_sent' && !empty($plan['reset_usage']) && !$rxAtomicWrite) {
                 return $this->rxRenewalUncertain($opId, $plan, $before, null, 'modify_confirmation_pending', $diag);
             }
-            if (!empty($plan['reset_usage']) && ($panel['type'] ?? '') !== 'jovadpanel') {
+            if (!empty($plan['reset_usage']) && !$rxAtomicWrite) {
                 if ($rxResetStage === 'reset_sent') {
                     $probe = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($this, (string) $panel['name_panel'], $username, (string) $panel['type']);
                     if (empty($probe['ok']) || empty($probe['exists'])) {
@@ -541,7 +545,7 @@ trait PanelRenewal
             $write = $this->rxRenewalPanelWrite($panel, $data_user, $invoice, $product, $plan, $username, $opId);
             if (empty($write['status'])) {
                 $writeMsg = is_scalar($write['msg'] ?? null) ? (string) $write['msg'] : json_encode($write['msg'] ?? '');
-                if (($panel['type'] ?? '') === 'jovadpanel' && !empty($write['uncertain'])) {
+                if ($rxAtomicWrite && !empty($write['uncertain'])) {
                     return $this->rxRenewalUncertain($opId, $plan, $before, null, $writeMsg, $diag);
                 }
                 $probe = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($this, (string) $panel['name_panel'], $username, (string) $panel['type']);
@@ -556,7 +560,7 @@ trait PanelRenewal
                     return array('status' => false, 'code' => 'panel_write_failed', 'no_mutation' => true, 'operation_id' => $opId, 'msg' => $writeMsg);
                 }
                 if ($class === 'before') {
-                    if ($resetDone && ($panel['type'] ?? '') !== 'jovadpanel') {
+                    if ($resetDone && !$rxAtomicWrite) {
                         return $this->rxRenewalUncertain($opId, $plan, $before, \Faoxima\Services\Fulfillment\ProviderState::limits($probe), 'modify_confirmation_pending: ' . $writeMsg, $diag);
                     }
                     $write = $this->rxRenewalPanelWrite($panel, $data_user, $invoice, $product, $plan, $username, $opId);
@@ -828,6 +832,8 @@ trait PanelRenewal
             );
         } elseif ($panel['type'] == "jovadpanel") {
             return \Faoxima\Services\Panels\Drivers\JovadPanel::jovadpanelApplyRenewalPlan($panel, $data_user, $plan, (string) $username, (string) $opId);
+        } elseif ($panel['type'] == "connector") {
+            return \Faoxima\Services\Panels\Drivers\Connector::applyRenewalPlan($panel, $data_user, $plan, (string) $username, (string) $opId);
         } else {
             return array('status' => false, 'msg' => 'unsupported panel type for renewal');
         }

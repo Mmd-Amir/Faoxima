@@ -124,6 +124,12 @@ final class ProviderSettingsMenus
                     ['text' => "JovadPanel", 'callback_data' => 'typepanel#jovadpanel']
                 ],
                 [
+                    ['text' => "🧩 کانکتور عمومی (Universal)", 'callback_data' => 'typepanel#connector']
+                ],
+                [
+                    ['text' => "🔗 پنل سفارشی API (بدون کدنویسی)", 'callback_data' => 'custom_panel_api']
+                ],
+                [
                     ['text' => "فروش دستی" , 'callback_data' => 'typepanel#Manualsale']
                 ],
                 [
@@ -138,6 +144,12 @@ final class ProviderSettingsMenus
                 ],
                 [
                     ['text' => "💳 پنل‌های اشتراکی (پولی)", 'callback_data' => 'panelcat#subscription']
+                ],
+                [
+                    ['text' => "🧩 کانکتور عمومی (Universal)", 'callback_data' => 'typepanel#connector']
+                ],
+                [
+                    ['text' => "🔗 پنل سفارشی API (بدون کدنویسی)", 'callback_data' => 'custom_panel_api']
                 ],
                 [
                     ['text' => "📦 فروش دستی", 'callback_data' => 'typepanel#Manualsale']

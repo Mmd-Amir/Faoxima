@@ -76,6 +76,7 @@ final class Steps
                 'add_guard_version'    => 'panel',
                 'add_rebecca_api_key'  => 'panel',
                 'add_jovad_api_key'    => 'panel',
+                'add_connector_api_key' => 'panel',
                 'add_pasarguard_auth_method' => 'panel',
                 'add_pasarguard_api_key' => 'panel',
                 'add_pasarguard_username' => 'panel',
@@ -252,6 +253,9 @@ final class Steps
                 return true;
             case 'add_jovad_api_key':
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, '🔑 لطفاً API Key فروشندگی پنل JovadPanel را ارسال کنید.', $backadmin, 'HTML');
+                return true;
+            case 'add_connector_api_key':
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, '🔑 کلید اختصاصی کانکتور (Bearer) را ارسال کنید.', $backadmin, 'HTML');
                 return true;
             case 'add_pasarguard_api_key':
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, '🔑 لطفاً API Key پنل PasarGuard را ارسال کنید.', $backadmin, 'HTML');

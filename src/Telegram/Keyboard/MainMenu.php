@@ -52,6 +52,8 @@ final class MainMenu
             $keyboardRows = $keyboardLayout['keyboard'];
         }
         [$keyboardRows, $customLinks] = \Faoxima\Telegram\Keyboard\CustomLinkButtons::detach($keyboardRows);
+        $rxMainInline = $setting['inlinebtnmain'] == "oninline" || ($richSection !== null && $richSection('main_menu'));
+        $keyboardRows = \Faoxima\Telegram\Keyboard\CustomMenuSettings::prepareEntry($keyboardRows, $setting, $users, $datatextbot, $rxMainInline);
 
         $rxMiniAppApply = function (array $rows, bool $inline) use ($datatextbot, $rxMiniAppDomain, $log) {
             $rxMiniAppUrl = '';
@@ -95,7 +97,7 @@ final class MainMenu
             return $rxMiniAppRows;
         };
 
-        if (($setting['inlinebtnmain'] == "oninline" || ($richSection !== null && $richSection('main_menu'))) && !empty($keyboardRows)) {
+        if ($rxMainInline && !empty($keyboardRows)) {
             $trace_keyboard = $keyboardRows;
             foreach ($trace_keyboard as $key => $callback_set) {
                 foreach ($callback_set as $keyboard_key => $keyboard) {

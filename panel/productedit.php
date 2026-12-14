@@ -153,6 +153,14 @@ unset($adminWebPage);
                         <small style="color:var(--text-muted)" id="edit_product_hwid_limit_hint">تعداد دستگاه‌های مجاز برای اتصال از طریق سابسکریپشن (مخصوص پنل‌های PasarGuard، Remnawave و ثنایی (3x-ui)). مقدار ۰ به معنی بدون محدودیت است.</small>
                     </div>
 
+                    <?php if (in_array('connector', array_values($panelTypeMap), true)): ?>
+                    <div class="form-group">
+                        <label class="form-label" for="edit_product_connector_plan">شناسه پلن کانکتور</label>
+                        <input type="text" name="connector_plan" id="edit_product_connector_plan" class="form-control" dir="ltr" maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}" value="<?php echo htmlspecialchars(\Faoxima\Services\Panels\Drivers\Connector::productPlan($product), ENT_QUOTES, 'UTF-8'); ?>" placeholder="basic-30d">
+                        <small style="color:var(--text-muted)">فقط وقتی ذخیره می‌شود که همهٔ لوکیشن‌های انتخاب‌شده از نوع «کانکتور عمومی» باشند. خالی بگذارید تا پلن پیش‌فرض پنل استفاده شود. تغییر فقط روی سرویس‌های جدید اثر دارد.</small>
+                    </div>
+                    <?php endif; ?>
+
                     <div class="form-group">
                         <label class="form-label">
                             <input type="checkbox" name="symbolic_limit_enabled" id="edit_product_symbolic_limit_enabled" value="1" <?php if (($product['symbolic_limit_enabled'] ?? '0') == '1') echo 'checked'; ?> onchange="document.getElementById('edit_product_symbolic_limit_users').disabled = !this.checked;">

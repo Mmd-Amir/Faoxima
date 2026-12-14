@@ -20,6 +20,13 @@ final class AutoDiscountRules
         'custom' => 'فقط سرویس دلخواه',
     ];
 
+    public const BASES = [
+        'total' => 'کل مبلغ سفارش',
+        'data' => 'فقط هزینهٔ حجم (سرویس دلخواه و حجم اضافه)',
+    ];
+
+    public const MAX_MIN_VOLUME = 1000000;
+
     private static ?array $activeMemo = null;
 
     public static function ensureSchema(PDO $pdo): bool
@@ -36,15 +43,57 @@ final class AutoDiscountRules
                 panel_scope VARCHAR(16) NOT NULL DEFAULT 'all',
                 panels TEXT NULL,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                min_volume INT UNSIGNED NOT NULL DEFAULT 0,
+                basis VARCHAR(8) NOT NULL DEFAULT 'total',
                 created_at INT UNSIGNED NOT NULL DEFAULT 0,
                 updated_at INT UNSIGNED NOT NULL DEFAULT 0,
                 KEY idx_auto_discount_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_unicode_ci");
-            return true;
         } catch (Throwable $e) {
             error_log('[auto_discount] schema: ' . $e->getMessage());
             return false;
         }
+        foreach ([['min_volume', 'INT UNSIGNED NOT NULL DEFAULT 0'], ['basis', "VARCHAR(8) NOT NULL DEFAULT 'total'"]] as [$column, $definition]) {
+            if (ProductDiscount::columnExists($pdo, 'auto_discount_rule', $column)) {
+                continue;
+            }
+            try {
+                $pdo->exec("ALTER TABLE auto_discount_rule ADD COLUMN `{$column}` {$definition}");
+            } catch (Throwable $e) {
+                if (stripos($e->getMessage(), 'Duplicate column') === false) {
+                    error_log('[auto_discount] schema: ' . $e->getMessage());
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    public static function parseVolume($raw): ?int
+    {
+        if (is_int($raw)) {
+            $text = (string) $raw;
+        } elseif (is_string($raw)) {
+            $text = trim(strtr($raw, [
+                '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+                '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+                '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+                '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+                ',' => '', '٬' => '', ' ' => '',
+            ]));
+            if ($text === '') {
+                return 0;
+            }
+        } elseif ($raw === null) {
+            return 0;
+        } else {
+            return null;
+        }
+        if (!preg_match('/^\d{1,7}$/', $text)) {
+            return null;
+        }
+        $volume = (int) $text;
+        return $volume <= self::MAX_MIN_VOLUME ? $volume : null;
     }
 
     public static function decode(array $row): array
@@ -63,6 +112,8 @@ final class AutoDiscountRules
             'panel_scope' => ($row['panel_scope'] ?? 'all') === 'selected' ? 'selected' : 'all',
             'panels' => is_array($panels) ? array_values(array_unique(array_map('strval', $panels))) : [],
             'status' => (int) ($row['status'] ?? 0) === 1,
+            'min_volume' => max(0, (int) ($row['min_volume'] ?? 0)),
+            'basis' => ($row['basis'] ?? '') === 'data' ? 'data' : 'total',
             'created_at' => (int) ($row['created_at'] ?? 0),
             'updated_at' => (int) ($row['updated_at'] ?? 0),
         ];
@@ -106,9 +157,13 @@ final class AutoDiscountRules
         self::$activeMemo = null;
     }
 
-    public static function matches(array $rule, string $section, string $kind, int $productId, string $panelCode): bool
+    public static function matches(array $rule, string $section, string $kind, int $productId, string $panelCode, ?int $volume = null): bool
     {
         if (!in_array('all', $rule['sections'], true) && !in_array($section, $rule['sections'], true)) {
+            return false;
+        }
+        $minVolume = (int) ($rule['min_volume'] ?? 0);
+        if ($minVolume > 0 && ($volume === null || $volume < $minVolume)) {
             return false;
         }
         $panelMatch = $rule['panel_scope'] === 'all' || ($panelCode !== '' && in_array($panelCode, $rule['panels'], true));
@@ -131,8 +186,31 @@ final class AutoDiscountRules
     {
         $best = 0;
         foreach (self::active() as $rule) {
+            if (($rule['basis'] ?? 'total') !== 'total') {
+                continue;
+            }
             if ($rule['percent'] > $best && self::matches($rule, $section, $kind, $productId, $panelCode)) {
                 $best = $rule['percent'];
+            }
+        }
+        return $best;
+    }
+
+    public static function bestOffer(string $section, string $kind, int $productId, string $panelCode, ?int $volume, float $total, ?float $data): array
+    {
+        $best = ['percent' => 0, 'basis' => 'total', 'base' => 0.0, 'amount' => 0.0];
+        foreach (self::active() as $rule) {
+            if (!self::matches($rule, $section, $kind, $productId, $panelCode, $volume)) {
+                continue;
+            }
+            $isData = ($rule['basis'] ?? 'total') === 'data';
+            if ($isData && ($data === null || $data <= 0)) {
+                continue;
+            }
+            $base = $isData ? min($data, $total) : $total;
+            $amount = $base * $rule['percent'] / 100;
+            if ($amount > $best['amount']) {
+                $best = ['percent' => (int) $rule['percent'], 'basis' => $isData ? 'data' : 'total', 'base' => (float) $base, 'amount' => (float) $amount];
             }
         }
         return $best;
@@ -173,6 +251,21 @@ final class AutoDiscountRules
         if ($usesPanels && $panelScope === 'selected' && !$panels) {
             $errors[] = 'حداقل یک پنل را انتخاب کنید.';
         }
+        $minVolume = self::parseVolume($input['min_volume'] ?? '');
+        if ($minVolume === null) {
+            $errors[] = 'حداقل حجم باید یک عدد صحیح بین ۰ تا ' . self::MAX_MIN_VOLUME . ' گیگ باشد.';
+            $minVolume = 0;
+        }
+        $basis = ($input['basis'] ?? 'total') === 'data' ? 'data' : 'total';
+        $targetSections = in_array('all', $sections, true) ? array_keys(self::SECTIONS) : $sections;
+        $dataSections = $planScope === 'custom' ? ['buy', 'volume'] : ['volume'];
+        if ($basis === 'data' && array_diff($targetSections, $dataSections)) {
+            $errors[] = 'برای مبنای «فقط هزینهٔ حجم»، فقط خرید با دامنهٔ «فقط سرویس دلخواه» یا بخش «حجم اضافه» را انتخاب کنید.';
+        }
+        if ($minVolume > 0 && (in_array('time', $targetSections, true)
+                || ($planScope !== 'catalog' && in_array('extend', $targetSections, true)))) {
+            $errors[] = 'شرط حداقل حجم برای «زمان اضافه» و تمدید سرویس دلخواه پشتیبانی نمی‌شود.';
+        }
         $title = trim((string) ($input['title'] ?? ''));
         return [
             'errors' => $errors,
@@ -186,6 +279,8 @@ final class AutoDiscountRules
                 'panel_scope' => $panelScope,
                 'panels' => json_encode($panelScope === 'selected' ? $panels : [], JSON_UNESCAPED_UNICODE),
                 'status' => !empty($input['status']) ? 1 : 0,
+                'min_volume' => $minVolume,
+                'basis' => $basis,
             ],
         ];
     }
@@ -197,11 +292,11 @@ final class AutoDiscountRules
         }
         $now = time();
         if ($id > 0) {
-            $stmt = $pdo->prepare('UPDATE auto_discount_rule SET title = ?, percent = ?, sections = ?, plan_scope = ?, product_scope = ?, products = ?, panel_scope = ?, panels = ?, status = ?, updated_at = ? WHERE id = ?');
-            $ok = $stmt->execute([$rule['title'], $rule['percent'], $rule['sections'], $rule['plan_scope'], $rule['product_scope'], $rule['products'], $rule['panel_scope'], $rule['panels'], $rule['status'], $now, $id]);
+            $stmt = $pdo->prepare('UPDATE auto_discount_rule SET title = ?, percent = ?, sections = ?, plan_scope = ?, product_scope = ?, products = ?, panel_scope = ?, panels = ?, status = ?, min_volume = ?, basis = ?, updated_at = ? WHERE id = ?');
+            $ok = $stmt->execute([$rule['title'], $rule['percent'], $rule['sections'], $rule['plan_scope'], $rule['product_scope'], $rule['products'], $rule['panel_scope'], $rule['panels'], $rule['status'], (int) ($rule['min_volume'] ?? 0), (string) ($rule['basis'] ?? 'total'), $now, $id]);
         } else {
-            $stmt = $pdo->prepare('INSERT INTO auto_discount_rule (title, percent, sections, plan_scope, product_scope, products, panel_scope, panels, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-            $ok = $stmt->execute([$rule['title'], $rule['percent'], $rule['sections'], $rule['plan_scope'], $rule['product_scope'], $rule['products'], $rule['panel_scope'], $rule['panels'], $rule['status'], $now, $now]);
+            $stmt = $pdo->prepare('INSERT INTO auto_discount_rule (title, percent, sections, plan_scope, product_scope, products, panel_scope, panels, status, min_volume, basis, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $ok = $stmt->execute([$rule['title'], $rule['percent'], $rule['sections'], $rule['plan_scope'], $rule['product_scope'], $rule['products'], $rule['panel_scope'], $rule['panels'], $rule['status'], (int) ($rule['min_volume'] ?? 0), (string) ($rule['basis'] ?? 'total'), $now, $now]);
         }
         self::forget();
         return (bool) $ok;

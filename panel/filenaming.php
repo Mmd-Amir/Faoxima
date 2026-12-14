@@ -38,7 +38,7 @@ unset($adminWebPage);
     <link rel="stylesheet" href="css/admin-extra.css?v=flat39">
     <link rel="stylesheet" href="css/filenaming.css?v=fn6">
     <script src="js/theme.js?v=dark62" defer></script>
-    <script src="js/filenaming.js?v=fn6" defer></script>
+    <script src="js/filenaming.js?v=fn7" defer></script>
     <style>
         #fnPage .fn-master-card {
             background: radial-gradient(ellipse at 100% 0%, var(--accent-soft), transparent 65%), var(--surface-1);

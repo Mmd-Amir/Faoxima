@@ -316,6 +316,8 @@ final class ServiceHandler extends \Faoxima\Api\Handlers\BaseHandler
                     ];
                 }
             }
+        } elseif ($type === 'connector') {
+            $config = \Faoxima\Services\Panels\Drivers\Connector::miniAppOutput($panel, (string) $invoice['username'], $remote);
         } elseif ($type === 'Manualsale') {
             $manualItemsOut = is_array($remote['manual_items'] ?? null) ? $remote['manual_items'] : [];
             $config = array_merge($config, \Faoxima\Services\Delivery\ServiceOutput::faoxima_build_service_output([
@@ -879,6 +881,10 @@ final class ServiceHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         if ($panelChloc === 'offchangeloc' || $panelCount === 1) {
             $disabled[] = 'change_location';
+        }
+
+        foreach (\Faoxima\Services\Panels\Drivers\Connector::unavailableActions($panel, $remote) as $connectorAction) {
+            $disabled[] = $connectorAction;
         }
 
         $hasInlineConfig = false;

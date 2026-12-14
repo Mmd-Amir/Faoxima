@@ -82,13 +82,15 @@ final class ProviderState
         ];
     }
 
-    public static function panelSnapshot($managePanel, string $namePanel, string $username, string $panelType = ''): array
+    public static function panelSnapshot($managePanel, string $namePanel, string $username, string $panelType = '', ?array $stateOnlyConnector = null): array
     {
         if (!is_object($managePanel)) {
             return ['ok' => false, 'error' => 'manage_panel_unavailable'];
         }
         try {
-            $data = $managePanel->DataUser($namePanel, $username);
+            $data = $stateOnlyConnector === null
+                ? $managePanel->DataUser($namePanel, $username)
+                : \Faoxima\Services\Panels\Drivers\Connector::dataUser($stateOnlyConnector, $username, includeConfigs: false);
         } catch (Throwable $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
         }

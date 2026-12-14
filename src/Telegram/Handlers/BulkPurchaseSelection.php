@@ -295,7 +295,8 @@ final class BulkPurchaseSelection
             $info_product['price_product'] = intval($info_product['price_product']) * intval($user['Processing_value_four']);
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBulkKinds);
             $bulkRegularDisplay = $info_product['price_product'];
-            $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $autoListProduct, max(1, intval($user['Processing_value_four'])));
+            $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBulkKinds, $bulkRegularDisplay, \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount(\Faoxima\Orders\Pricing\ExchangePricing::fxApplyUserDiscount($bulkRegularDisplay, $user['pricediscount']), $marzban_list_get, $fxBulkKinds), $autoListProduct, max(1, intval($user['Processing_value_four'])),
+                $parts[0] == "customvolume" ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($marzban_list_get, $user['agent'], $parts[2], $parts[1], max(1, intval($user['Processing_value_four']))) : null);
             \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('bulk', (string) $loc . '|' . (string) $user['Processing_value_four']), $autoDiscount, $marzban_list_get, $fxBulkKinds);
             if (!empty($autoDiscount['applied'])) {
                 $info_product['price_product'] = $autoDiscount['final_price'];

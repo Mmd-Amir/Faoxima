@@ -985,7 +985,7 @@ final class TestAccountPolicy
             $output = ['status' => 'Unsuccessful', 'msg' => $e->getMessage()];
         }
         $result['output'] = $output;
-        if (($panel['type'] ?? '') === 'jovadpanel' && ($output['code'] ?? '') === 'uncertain') {
+        if (in_array(($panel['type'] ?? ''), ['jovadpanel', 'connector'], true) && ($output['code'] ?? '') === 'uncertain') {
             $pdo->prepare("UPDATE invoice SET Status = 'manual_review' WHERE id_invoice = ? AND id_user = ?")->execute([$orderId, (string) $user['id']]);
             self::rx_test_reservation_update($reservation, 'reserved', $orderId, (string) $usernameAc);
             if (is_callable([\Faoxima\Payments\Fulfillment\Settlement::class, 'alertAdmin'])) {

@@ -19,7 +19,8 @@ final class ProviderPanels
         &$optionwg,
         $rxAdminPanelBtn,
         $rxFxPricingRow,
-        $textbotlang
+        $textbotlang,
+        &$optionConnector = null
     ) {
         $optionGuard = \Faoxima\Admin\Keyboard\ProviderMenuRenderingHelpers::rx_finalizeInlineAdminKb(json_encode([
             'keyboard' => [
@@ -89,6 +90,29 @@ final class ProviderPanels
                 [$rxAdminPanelBtn("🌐 وضعیت نت ملی", 'admin_panel_jovadpanel')],
                 [$rxAdminPanelBtn("🫣 مخفی پنل برای کاربر", 'admin_panel_jovadpanel')],
                 [$rxAdminPanelBtn("❌ حذف از لیست مخفی", 'admin_panel_jovadpanel', 'danger')],
+                [['text' => $textbotlang['Admin']['backadmin']], ['text' => $textbotlang['Admin']['backmenu']]]
+            ],
+            'resize_keyboard' => true
+        ]));
+        $optionConnector = \Faoxima\Admin\Keyboard\ProviderMenuRenderingHelpers::rx_finalizeInlineAdminKb(json_encode([
+            'keyboard' => [
+                [$rxAdminPanelBtn("⚙️ وضعیت قابلیت ها پنل", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🔄 تغییر نوع پنل", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("✍️ نام پنل", 'admin_panel_connector'), $rxAdminPanelBtn("❌ حذف پنل", 'admin_panel_connector', 'danger')],
+                [$rxAdminPanelBtn("🔐 ویرایش کلید", 'admin_panel_connector'), $rxAdminPanelBtn("⁉️ اتصال به پنل", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🔗 ویرایش آدرس پنل", 'admin_panel_connector'), $rxAdminPanelBtn("🧩 پلن پیش‌فرض کانکتور", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🔋 روش تمدید سرویس", 'admin_panel_connector'), $rxAdminPanelBtn("💡 ساخت نام کاربری", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🚨 محدودیت اکانت", 'admin_panel_connector'), $rxAdminPanelBtn("📍 تغییر گروه", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🧪 تنظیمات تست", 'admin_panel_connector')],
+                $rxFxPricingRow('admin_panel_connector'),
+                [$rxAdminPanelBtn("⚙️ قیمت حجم دلخواه", 'admin_panel_connector'), $rxAdminPanelBtn("➕ قیمت حجم اضافه", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("⏳ قیمت زمان اضافه", 'admin_panel_connector'), $rxAdminPanelBtn("⏳ قیمت زمان دلخواه", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🌍 قیمت تغییر مکان", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("📍 کف حجم دلخواه", 'admin_panel_connector'), $rxAdminPanelBtn("📍 سقف حجم دلخواه", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("📍 کف زمان دلخواه", 'admin_panel_connector'), $rxAdminPanelBtn("📍 سقف زمان دلخواه", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🌐 وضعیت نت ملی", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("🫣 مخفی پنل برای کاربر", 'admin_panel_connector')],
+                [$rxAdminPanelBtn("❌ حذف از لیست مخفی", 'admin_panel_connector', 'danger')],
                 [['text' => $textbotlang['Admin']['backadmin']], ['text' => $textbotlang['Admin']['backmenu']]]
             ],
             'resize_keyboard' => true

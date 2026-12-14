@@ -433,7 +433,8 @@ final class PurchaseSelection
             }
             $info_product['price_product'] = \Faoxima\Orders\Pricing\ExchangePricing::fxFinalizeAmount($info_product['price_product'], $marzban_list_get, $fxBuyKinds);
             \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteStore($from_id, \Faoxima\Orders\Pricing\ExchangePricing::fxQuoteContextKey('buy', (string) $loc), $info_product['price_product'], $marzban_list_get, $fxBuyKinds);
-            $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $info_product['price_product'], $autoListProduct);
+            $autoBreakdown = $parts[0] == "customvolume" ? \Faoxima\Orders\Pricing\CustomDuration::fx_custom_breakdown($marzban_list_get, $user['agent'], $parts[2], $parts[1]) : null;
+            $autoDiscount = \Faoxima\Orders\Discounts\ProductDiscount::resolveFor('buy', $marzban_list_get, $fxBuyKinds, $autoSubtotal, $info_product['price_product'], $autoListProduct, 1, $autoBreakdown);
             \Faoxima\Orders\Discounts\ProductDiscount::storeQuote($from_id, \Faoxima\Orders\Discounts\ProductDiscount::quoteKey('buy', (string) $loc), $autoDiscount, $marzban_list_get, $fxBuyKinds);
             if (!empty($autoDiscount['applied'])) {
                 $info_product['price_product'] = $autoDiscount['final_price'];

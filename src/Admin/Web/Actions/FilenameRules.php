@@ -39,7 +39,7 @@ final class FilenameRules
                     'source' => (string) ($row['source'] ?? ''),
                     'source_service' => (string) ($row['source_service'] ?? ''),
                     'match_key' => (string) ($row['match_key'] ?? ''),
-                    'requires_reselect' => in_array((string) ($row['source'] ?? ''), ['xui_wg', 'xui_file', 'rebecca', 'jovad'], true)
+                    'requires_reselect' => in_array((string) ($row['source'] ?? ''), ['xui_wg', 'xui_file', 'rebecca', 'jovad', 'connector'], true)
                         && strpos((string) ($row['match_key'] ?? ''), '|') === false
                         && empty(\Faoxima\Services\Delivery\FileNaming::rxFileNamingLegacyRuleKeys($row)),
                     'match_label' => (string) ($row['match_label'] ?? ''),
@@ -100,7 +100,7 @@ final class FilenameRules
                 }
             }
             $source = \Faoxima\Admin\Web\Support\FilenamingApi::fn_post_string('source');
-            $allowedSources = ['xui_wg', 'xui_file', 'rebecca', 'jovad', 'wgdashboard', 'manual'];
+            $allowedSources = ['xui_wg', 'xui_file', 'rebecca', 'jovad', 'wgdashboard', 'manual', 'connector'];
             if (!in_array($source, $allowedSources, true)) {
                 \Faoxima\Admin\Web\Support\FilenamingApi::fn_fail('invalid_source');
             }
@@ -132,6 +132,7 @@ final class FilenameRules
                 'jovad' => ['file', 'server'],
                 'wgdashboard' => ['sub'],
                 'manual' => ['record', 'file'],
+                'connector' => ['file'],
             ];
             if (!in_array($basis, $allowedBasisBySource[$source] ?? ['label'], true)) {
                 \Faoxima\Admin\Web\Support\FilenamingApi::fn_fail('invalid_target');

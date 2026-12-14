@@ -744,6 +744,30 @@ final class MessageTemplates
         $d['service_custom_volume_invalid'] = self::def('msg_service_buy', 'حجم دلخواه نامعتبر', "❌ حجم نامعتبر است.\n🔔 حداقل حجم {min} گیگابایت و حداکثر {max} گیگابایت می باشد", ['min' => 'حداقل حجم (گیگابایت)', 'max' => 'حداکثر حجم (گیگابایت)']);
         $d['service_custom_volume_prompt_bulk'] = self::def('msg_service_buy', 'درخواست حجم دلخواه (خرید انبوه)', "🔋 لطفا مقدار حجم سرویس مورد نظر را وارد کنید ( برحسب گیگابایت ) :\n📌 تعرفه هر گیگ :  {price}\n🔔 حداقل حجم 1 گیگابایت و حداکثر 1000 گیگابایت می باشد.", ['price' => 'قیمت هر گیگ به تومان']);
         $d['service_custom_duration_prompt'] = self::def('msg_service_buy', 'درخواست مدت دلخواه', "⌛️ زمان سرویس خود را انتخاب نمایید\n📌 تعرفه هر روز  : {price}  تومان\n⚠️ حداقل زمان {min} روز  و حداکثر {max} روز  می توانید تهیه کنید", ['price' => 'تعرفهٔ هر روز به تومان', 'min' => 'حداقل روز', 'max' => 'حداکثر روز']);
+        $d['custom_menu_title'] = self::def('msg_service_buy', 'منوی سفارشی: متن منو', '🧩 یکی از گزینه‌های زیر را انتخاب کنید:');
+        $d['custom_menu_unavailable'] = self::def('msg_service_buy', 'منوی سفارشی: در دسترس نیست', '❌ این بخش در حال حاضر در دسترس نیست.');
+        $d['custom_buy_title'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: متن صفحه انتخاب', '🛒 نوع سرویس، زمان و حجم مورد نظرت رو انتخاب کن:');
+        $d['custom_buy_unavailable'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: سرویسی در دسترس نیست', '❌ در حال حاضر سرویس دلخواهی برای خرید در دسترس نیست.');
+        $d['custom_buy_changed'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: استعلام جدید', '⚠️ استعلام قبلی معتبر نیست. انتخاب و مبلغ فعلی را بررسی و دوباره تأیید کنید.');
+        $d['custom_buy_retry_quote'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: تلاش دوباره برای استعلام', 'استعلام قیمت انجام نشد؛ تلاش دوباره');
+        $d['custom_buy_btn_panels'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: عنوان نوع سرویس', '⚡ نوع سرویس');
+        $d['custom_buy_btn_days_title'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: عنوان زمان', '⏳ زمان (روز) • هر روز {price} تومان', ['price' => 'قیمت هر روز به تومان']);
+        $d['custom_buy_btn_days_title_tariff'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: عنوان زمان (تعرفهٔ مدت‌دار)', '⏳ زمان (روز)');
+        $d['custom_buy_btn_gb_title'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: عنوان حجم', '📊 حجم (گیگ) • هر گیگ {price} تومان', ['price' => 'قیمت هر گیگ به تومان']);
+        $d['custom_buy_btn_day'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: دکمهٔ روز', '{value} روز', ['value' => 'تعداد روز']);
+        $d['custom_buy_btn_day_unlimited'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: گزینهٔ زمان نامحدود', 'زمان نامحدود');
+        $d['custom_buy_unlimited_unavailable'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: زمان نامحدود در دسترس نیست', 'زمان نامحدود برای این پنل در دسترس نیست. لطفاً خرید را دوباره آغاز کنید.');
+        $d['custom_buy_btn_gb'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: دکمهٔ حجم', '{value} گیگ', ['value' => 'مقدار حجم']);
+        $d['custom_buy_btn_days_selected'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: روز انتخاب‌شده', '✅ روز انتخاب شده: {value}', ['value' => 'تعداد روز']);
+        $d['custom_buy_btn_days_selected_unlimited'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: زمان نامحدود انتخاب‌شده', '✅ زمان انتخاب‌شده: نامحدود');
+        $d['custom_buy_btn_gb_selected'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: حجم انتخاب‌شده', '✅ گیگ انتخاب شده: {value}', ['value' => 'مقدار حجم']);
+        $d['custom_buy_btn_days_label'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: برچسب تنظیم روز', 'روز');
+        $d['custom_buy_btn_gb_label'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: برچسب تنظیم حجم', 'گیگ');
+        $d['custom_buy_btn_advanced_open'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: نمای پیشرفته', '••• نمای پیشرفته');
+        $d['custom_buy_btn_advanced_close'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: بستن نمای پیشرفته', '••• بستن نمای پیشرفته');
+        $d['custom_buy_btn_savings'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: سطر صرفه‌جویی', '{list} ← {final} (صرفه‌جویی {savings})', ['list' => 'مبلغ پیش از تخفیف', 'final' => 'مبلغ قابل پرداخت', 'savings' => 'مبلغ صرفه‌جویی']);
+        $d['custom_buy_btn_balance'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: پرداخت از موجودی', '💰 استفاده از موجودی {price} تومان', ['price' => 'مبلغ قابل پرداخت']);
+        $d['custom_buy_btn_pay'] = self::def('msg_service_buy', 'خرید سرویس دلخواه: پرداخت', '💳 پرداخت {price} تومان', ['price' => 'مبلغ قابل پرداخت']);
 
         $d['service_extra_traffic_ask'] = self::def('msg_service_renew', 'حجم اضافه: درخواست مقدار', " ⭕️ مقدار حجمی که میخواهید خریداری کنید را ارسال کنید.\n❌ مبلغ را به انگلیسی ارسال نمایید.\n        ⚠️ هر گیگ  حجم اضافه {price} تومان  است.", ['price' => 'قیمت هر گیگ حجم اضافه']);
         $d['service_extra_traffic_invoice'] = self::def('msg_service_renew', 'حجم اضافه: فاکتور', "📜 فاکتور خرید حجم اضافه برای شما ایجاد شد.\n\n📌 تعرفه هر گیگابایت حجم اضافه : {price} تومان\n🔋 حجم اضافه درخواستی : {amount} گیگابایت\n💰 مبلغ فاکتور شما : {total} تومان\n🏷 مبلغ عادی <del>{base_price} تومان</del> · 🔥 تخفیف ویژه {discount_percent}٪\n\n✅ جهت پرداخت و اضافه شدن حجم، روی دکمه زیر کلیک کنید", ['price' => 'تعرفه هر گیگ', 'amount' => 'حجم درخواستی', 'total' => 'مبلغ قابل پرداخت', 'base_price' => 'مبلغ عادی پیش از تخفیف ویژه (سطر آن فقط با تخفیف ویژه نمایش داده می‌شود)', 'discount_percent' => 'درصد تخفیف ویژه']);
@@ -764,6 +788,7 @@ final class MessageTemplates
         $d['service_preview_line_user_count'] = self::def('msg_service_buy', 'پیش‌فاکتور: سطر تعداد کاربر', "👥 تعداد کاربر: {count}", ['count' => 'تعداد کاربر']);
         $d['service_preview_line_device_limit'] = self::def('msg_service_buy', 'پیش‌فاکتور: سطر محدودیت دستگاه', "🔒 محدودیت دستگاه: {count} دستگاه", ['count' => 'تعداد دستگاه']);
         $d['service_preview_product_discount'] = self::def('msg_service_buy', 'پیش‌فاکتور: تخفیف درصدی محصول', "🏷 قیمت پایه: <del>{base} تومان</del>\n🔥 تخفیف ویژه: {percent}٪\n💰 قیمت نهایی: {final} تومان", ['base' => 'قیمت پایه', 'percent' => 'درصد تخفیف', 'final' => 'قیمت نهایی']);
+        $d['service_preview_data_discount_note'] = self::def('msg_service_buy', 'پیش‌فاکتور: مبنا و صرفه‌جویی تخفیف حجمی', 'مبنای تخفیف فقط هزینهٔ حجم است. صرفه‌جویی: {savings} تومان', ['savings' => 'مبلغ صرفه‌جویی']);
         $d['service_plan_discount_heading'] = self::def('msg_service_buy', 'انتخاب پلن: عنوان فهرست پلن‌های تخفیف‌دار', "🔥 پیشنهادهای این صفحه");
         $d['service_plan_discount_item'] = self::def('msg_service_buy', 'انتخاب پلن: سطر هر پلن تخفیف‌دار', "• {product_name} — {discount_percent}٪ تخفیف", ['product_name' => 'نام پلن', 'discount_percent' => 'درصد تخفیف']);
         $d['service_product_discount_beats_code'] = self::def('msg_service_buy', 'تخفیف درصدی محصول بهتر از کد تخفیف', "ℹ️ کد تخفیف قیمتی کمتر از تخفیف ویژه {percent}٪ این محصول ایجاد نمی‌کند؛ کد تخفیف استفاده نشد و فقط تخفیف ویژه اعمال می‌شود.", ['percent' => 'درصد تخفیف']);

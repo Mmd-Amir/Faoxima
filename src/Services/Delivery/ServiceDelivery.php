@@ -601,7 +601,8 @@ final class ServiceDelivery
         $validConfigs = is_array($config) ? array_values(array_filter($config, function ($item) {
             return is_string($item) && trim($item) !== '';
         })) : [];
-        $hasConfig = (($panel_info['config'] ?? '') == "onconfig") && !empty($validConfigs);
+        $hasConfig = (($panel_info['config'] ?? '') == "onconfig")
+            && (!empty($validConfigs) || !empty($panel_info['connector_files_pending']));
         return ['sub' => $hasSub, 'config' => $hasConfig];
     }
 
@@ -960,6 +961,11 @@ final class ServiceDelivery
             $result['file_states'] = $fileStates;
             return self::rxAutoFileIncludeUnresolved($result, $state, $handled);
         }
+        if ((string) ($panel['type'] ?? '') === 'connector') {
+            $handled = [];
+            $result = \Faoxima\Services\Panels\Drivers\Connector::autoDeliverFiles($panel, $username_service, $user_id, $invoice_id, $state, $pdo, $handled);
+            return self::rxAutoFileIncludeUnresolved($result, $state, $handled);
+        }
         if ((string) ($panel['type'] ?? '') === 'WGDashboard') {
             $content = (string) $sub_link;
             if (trim($content) === '' && is_object($autoManager)) {
@@ -1029,7 +1035,7 @@ final class ServiceDelivery
         foreach ($links as $index => $link) {
             $rawLink = (string) $link;
             $link = trim((string) $link);
-            if ($link === '' || (method_exists(\Faoxima\Services\Panels\Drivers\JovadPanel::class, 'jovadIsProtocolMarker') && \Faoxima\Services\Panels\Drivers\JovadPanel::jovadIsProtocolMarker($link))) {
+            if ($link === '' || \Faoxima\Services\Panels\Drivers\Connector::isFileMarker($link) || (method_exists(\Faoxima\Services\Panels\Drivers\JovadPanel::class, 'jovadIsProtocolMarker') && \Faoxima\Services\Panels\Drivers\JovadPanel::jovadIsProtocolMarker($link))) {
                 continue;
             }
             $fileKey = '';

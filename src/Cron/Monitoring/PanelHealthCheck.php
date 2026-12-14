@@ -30,7 +30,7 @@ final class PanelHealthCheck
 
     public static function remoteTypes(): array
     {
-        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel'];
+        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
     }
 
     public static function typeLabel(string $type): string
@@ -44,6 +44,7 @@ final class PanelHealthCheck
             'remnawave' => 'رمن‌ویو (Remnawave)',
             'rebecca' => 'ربکا (Rebecca)',
             'jovadpanel' => 'جوادپنل (JovadPanel)',
+            'connector' => 'کانکتور عمومی (Universal Connector)',
             'Manualsale' => 'فروش دستی',
         ];
         return $labels[$type] ?? $type;
@@ -107,6 +108,9 @@ final class PanelHealthCheck
                     break;
                 case 'jovadpanel':
                     $result = self::probeJovad($panel);
+                    break;
+                case 'connector':
+                    $result = self::probeConnector($panel);
                     break;
                 case 'remnawave':
                     $result = self::probeRemnawave($panel);
@@ -227,6 +231,15 @@ final class PanelHealthCheck
             case 'jovadpanel':
                 if ($blank($panel['api_key'] ?? '')) {
                     return 'کلید API پنل ثبت نشده است.';
+                }
+                break;
+            case 'connector':
+                if ($blank($panel['api_key'] ?? '')) {
+                    return 'کلید کانکتور ثبت نشده است.';
+                }
+                $connectorBase = \Faoxima\Services\Panels\Drivers\Connector::normalizeBaseUrl($panel['url_panel'] ?? '');
+                if (empty($connectorBase['ok'])) {
+                    return (string) $connectorBase['msg'];
                 }
                 break;
             case 'guard':
@@ -504,6 +517,47 @@ final class PanelHealthCheck
             return self::fail(self::UNEXPECTED, 'پاسخ GET /me ساختار مورد انتظار جوادپنل را ندارد.', (int) ($response['status'] ?? 0));
         }
         return self::ok((int) $response['status'], 'GET /me موفق بود.', true);
+    }
+
+    private static function probeConnector(array $panel): array
+    {
+        $probe = \Faoxima\Services\Panels\Drivers\Connector::probe($panel);
+        $decoded = $probe['decoded'];
+        $health = $probe['health'];
+        $http = (int) ($decoded['http'] ?? 0);
+        $class = (string) ($decoded['class'] ?? '');
+        if ($class === 'tls') {
+            return self::fail(self::TLS, (string) $decoded['message']);
+        }
+        if ($http === 0) {
+            $code = (string) ($decoded['code'] ?? '');
+            if ($code === 'transport_timeout') {
+                return self::fail(self::TIMEOUT, (string) $decoded['message']);
+            }
+            if ($code === 'transport_dns') {
+                return self::fail(self::DNS, (string) $decoded['message']);
+            }
+            if ($code === 'invalid_config') {
+                return self::fail(self::INVALID_CONFIG, (string) $decoded['message']);
+            }
+            return self::fail(self::CONNECTION, (string) $decoded['message']);
+        }
+        if ($class === 'auth') {
+            return self::fail($http === 403 ? self::PERMISSION : self::AUTH, 'کلید کانکتور رد شد (' . (string) $decoded['code'] . ').', $http);
+        }
+        if ($class === 'throttled') {
+            return self::skipped('محدودیت نرخ کانکتور اجازهٔ بررسی نداد.');
+        }
+        if ($http >= 500) {
+            return self::fail(self::UPSTREAM, (string) $health['msg'], $http);
+        }
+        if (empty($health['ok'])) {
+            return self::fail(self::UNEXPECTED, (string) $health['msg'], $http);
+        }
+        if (empty($health['upstream'])) {
+            return self::fail(self::UPSTREAM, 'کانکتور پاسخ داد اما پنل متصل به آن در دسترس نیست.', $http);
+        }
+        return self::ok($http, 'GET /health موفق بود؛ نسخه ' . (string) $health['version'] . '.', true);
     }
 
     private static function probeRemnawave(array $panel): array

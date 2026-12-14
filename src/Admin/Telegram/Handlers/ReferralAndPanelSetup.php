@@ -64,7 +64,7 @@ final class ReferralAndPanelSetup
                 return;
             }
             $userdata = json_decode($user['Processing_value'], true);
-            if (!is_array($userdata) || !in_array((string) ($userdata['type'] ?? ''), ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'Manualsale'], true)) {
+            if (!is_array($userdata) || !in_array((string) ($userdata['type'] ?? ''), ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'], true)) {
                 \Faoxima\Services\Panels\PanelSetup::rxAddPanelShowCategory($from_id, is_array($userdata) ? ($userdata['type'] ?? '') : '', "❌ اطلاعات افزودن پنل منقضی شده است. لطفاً نوع پنل را دوباره انتخاب کنید.");
                 return;
             }
@@ -116,6 +116,17 @@ final class ReferralAndPanelSetup
             } elseif ($userdata['type'] == "rebecca") {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🔑 لطفاً API Key پنل Rebecca را ارسال کنید.", $backadmin, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step('add_rebecca_api_key', $from_id);
+                \Faoxima\Admin\Telegram\Support\CoreFunctionsHelpers::rxAdminClearPanelCredentials();
+                return;
+            } elseif ($userdata['type'] == "connector") {
+                $rxConnectorBase = \Faoxima\Services\Panels\Drivers\Connector::normalizeBaseUrl($normalizedPanelUrl);
+                if (empty($rxConnectorBase['ok'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, '⚠️ ' . htmlspecialchars((string) $rxConnectorBase['msg'], ENT_QUOTES, 'UTF-8'), $backadmin, 'HTML');
+                    return;
+                }
+                \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "url_panel", (string) $rxConnectorBase['url']);
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "🔑 کلید اختصاصی کانکتور (Bearer) را ارسال کنید.\n\nاین کلید را در کانکتور یا آداپتور پنل خود برای همین ربات بسازید؛ حداقل ۲۴ کاراکتر و بدون فاصله. کلید فقط سمت سرور ذخیره می‌شود و بعداً بدون حذف پنل قابل تعویض است.", $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('add_connector_api_key', $from_id);
                 \Faoxima\Admin\Telegram\Support\CoreFunctionsHelpers::rxAdminClearPanelCredentials();
                 return;
             } elseif ($userdata['type'] == "jovadpanel") {
@@ -248,6 +259,35 @@ final class ReferralAndPanelSetup
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "api_key", $apiKey);
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "url_panel", $jovadBaseUrl);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ اتصال به JovadPanel برقرار شد.\n\n" . $textbotlang['Admin']['managepanel']['getlimitedpanel'], $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step('getlimitedpanel', $from_id);
+            break;
+        case 15:
+            if (!isset($update['message']) && empty($text)) { return; }
+            $apiKey = trim((string) ($update['message']['text'] ?? $text));
+            if ($apiKey === '') {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['invalidapikey'], $backadmin, 'HTML');
+                return;
+            }
+            $userdata = json_decode($user['Processing_value'], true);
+            try {
+                $connectionResult = \Faoxima\Services\Panels\Drivers\Connector::testConnection(is_array($userdata) ? ($userdata['url_panel'] ?? '') : '', $apiKey);
+            } catch (Throwable $connectorConnectionError) {
+                $connectionResult = ['status' => false, 'msg' => 'بررسی اتصال با خطای داخلی متوقف شد.'];
+            }
+            if (empty($connectionResult['status'])) {
+                $feedback = "❌ اتصال به کانکتور تأیید نشد:\n" . htmlspecialchars((string) ($connectionResult['msg'] ?? ''), ENT_QUOTES, 'UTF-8') . "\n\n📌 آدرس، کلید و قابلیت‌های الزامی (create، read، configs، renew، delete) را بررسی کرده و کلید را دوباره ارسال کنید.";
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $feedback, $backadmin, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('add_connector_api_key', $from_id);
+                return;
+            }
+            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "api_key", $apiKey);
+            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "url_panel", (string) $connectionResult['url']);
+            $rxConnectorHealth = (array) ($connectionResult['health'] ?? []);
+            $rxConnectorSummary = "✅ اتصال به کانکتور برقرار شد.\n"
+                . (!empty($rxConnectorHealth['panel']['name']) ? 'پنل: ' . htmlspecialchars((string) $rxConnectorHealth['panel']['name'], ENT_QUOTES, 'UTF-8') . "\n" : '')
+                . 'قابلیت‌ها: <code>' . htmlspecialchars(implode(', ', (array) ($rxConnectorHealth['capabilities'] ?? [])), ENT_QUOTES, 'UTF-8') . "</code>\n"
+                . (empty($rxConnectorHealth['upstream']) ? "⚠️ کانکتور پاسخ داد اما پنل متصل به آن در دسترس نیست.\n" : '');
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rxConnectorSummary . "\n" . $textbotlang['Admin']['managepanel']['getlimitedpanel'], $backadmin, 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step('getlimitedpanel', $from_id);
             break;
         case 13:

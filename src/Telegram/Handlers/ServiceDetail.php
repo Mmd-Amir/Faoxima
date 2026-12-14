@@ -249,6 +249,7 @@ final class ServiceDetail
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
+            $displayServiceUsername = $DataUserOut['panel_username'] ?? $DataUserOut['username'];
             $lastonline = \Faoxima\Services\Delivery\ServiceDelivery::formatOnlineAtLabel($DataUserOut['online_at'] ?? null, $DataUserOut['is_online'] ?? null);
 
             $status = $DataUserOut['status'];
@@ -413,7 +414,7 @@ final class ServiceDetail
             $statusremoveserveice = \Faoxima\Services\Panels\PanelFeatures::panel_feature_enabled($nameloc['Service_location'], 'refund') ? "on" : "off";
             if (!in_array($status, ["active", "on_hold", "disabled", "Unknown"])) {
                 $textinfo = "وضعیت سرویس : <b>$status_var</b>
-👤 نام کاربری سرویس : <code>{$DataUserOut['username']}</code>
+👤 نام کاربری سرویس : <code>{$displayServiceUsername}</code>
 🌍 موقعیت سرویس :{$nameloc['Service_location']}
 نام محصول :{$nameloc['name_product']}
 
@@ -438,6 +439,12 @@ $nameconfig";
                     unset($_rx_inactive_buttons['Extra_time']);
                 if ($marzbanstatusextra == "offextra")
                     unset($_rx_inactive_buttons['Extra_volume']);
+                if (is_array($marzban) && ($marzban['type'] ?? '') === 'connector') {
+                    $rxConnectorOff = \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($marzban, is_array($DataUserOut) ? $DataUserOut : null);
+                    if (in_array('renew', $rxConnectorOff, true)) unset($_rx_inactive_buttons['extend']);
+                    if (in_array('extra_volume', $rxConnectorOff, true)) unset($_rx_inactive_buttons['Extra_volume']);
+                    if (in_array('extra_time', $rxConnectorOff, true)) unset($_rx_inactive_buttons['Extra_time']);
+                }
                 $keyboardsetting = json_encode(['inline_keyboard' => \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('service', $_rx_inactive_buttons, [['extend', 'Extra_volume'], ['removeservice', 'Extra_time'], ['backorder']])]);
             } else {
                 $marzbancount = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "status", "active", "count");
@@ -541,6 +548,21 @@ $nameconfig";
                     unset($keyboarddate['Extra_volume']);
                     unset($keyboarddate['extend']);
                 }
+                if ($marzban['type'] == "connector") {
+                    $rxConnectorOff = \Faoxima\Services\Panels\Drivers\Connector::unavailableActions($marzban, is_array($DataUserOut) ? $DataUserOut : null);
+                    $rxConnectorButtons = ['renew' => 'extend', 'extra_volume' => 'Extra_volume', 'extra_time' => 'Extra_time', 'toggle_status' => 'changestatus', 'changelink' => 'changelink'];
+                    foreach ($rxConnectorButtons as $rxConnectorAction => $rxConnectorButton) {
+                        if (in_array($rxConnectorAction, $rxConnectorOff, true)) {
+                            unset($keyboarddate[$rxConnectorButton]);
+                        }
+                    }
+                    if (($marzban['sublink'] ?? '') !== "onsublink") {
+                        unset($keyboarddate['linksub']);
+                    }
+                    if (($marzban['config'] ?? '') !== "onconfig") {
+                        unset($keyboarddate['config']);
+                    }
+                }
                 if ($statusremoveserveice == "off")
                     unset($keyboarddate['removeservice']);
                 if ($statusshowconfig == "offconfig")
@@ -624,7 +646,7 @@ $nameconfig";
 📅 تاریخ اتمام : {expire_date} ({days_left})";
                 $textinfo_replacements = [
                     '{status}' => $status_var,
-                    '{username}' => $DataUserOut['username'],
+                    '{username}' => $displayServiceUsername,
                     '{location}' => $nameloc['Service_location'],
                     '{product}' => $nameloc['name_product'],
                     '{traffic}' => $LastTraffic,

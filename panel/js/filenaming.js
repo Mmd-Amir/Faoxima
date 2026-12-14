@@ -360,7 +360,7 @@
                 var option = document.createElement('option');
                 option.value = panel.ref;
                 option.textContent = panel.name;
-                option.dataset.detail = 'نوع پنل: ' + ({ 'Manualsale': 'فروش دستی', 'pasarguard': 'پاسارگارد', 'WGDashboard': 'وایرگارد', 'x-ui_single': 'ایکس‌یو‌آی', 'jovadpanel': 'جواد پنل', 'rebecca': 'ربکا' }[panel.type] || panel.type);
+                option.dataset.detail = 'نوع پنل: ' + ({ 'Manualsale': 'فروش دستی', 'pasarguard': 'پاسارگارد', 'WGDashboard': 'وایرگارد', 'x-ui_single': 'ایکس‌یو‌آی', 'jovadpanel': 'جواد پنل', 'rebecca': 'ربکا', 'connector': 'کانکتور عمومی' }[panel.type] || panel.type);
                 panelSelect.appendChild(option);
             });
             return res;
@@ -751,7 +751,7 @@
         }
         var panel = findPanel(panelRef);
         var service = serviceSelect.value;
-        var needsService = panel && ['x-ui_single', 'jovadpanel', 'rebecca', 'pasarguard'].indexOf(panel.type) !== -1;
+        var needsService = panel && ['x-ui_single', 'jovadpanel', 'rebecca', 'pasarguard', 'connector'].indexOf(panel.type) !== -1;
         if (needsService && !service) {
             setFormError('برای این پنل ابتدا یک سرویس منبع انتخاب کنید.');
             return Promise.resolve(null);

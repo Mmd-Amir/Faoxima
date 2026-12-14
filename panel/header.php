@@ -521,6 +521,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                 <ul class="sidebar-menu">
                     <li><a href="textbot.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('text', 'svg-icon'); ?></span><span>متن‌های ربات</span></a></li>
                     <li><a href="keyboard.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('keyboard', 'svg-icon'); ?></span><span>چیدمان کیبورد</span></a></li>
+                    <li><a href="custom_menu.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('custom-menu', 'svg-icon'); ?></span><span>منوی سفارشی</span></a></li>
                     <li><a href="account_layout.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('wallet', 'svg-icon'); ?></span><span>چیدمان حساب</span></a></li>
                     <li><a href="service_keyboard.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('palette', 'svg-icon'); ?></span><span>رنگ‌بندی دکمه‌ها</span></a></li>
                     <li><a href="appearance.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('sparkles', 'svg-icon'); ?></span><span>تنظیمات ظاهر</span></a></li>
@@ -528,6 +529,7 @@ if (isset($pdo) && $pdo instanceof PDO) {
                     <li><a href="trust_channel.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('shield', 'svg-icon'); ?></span><span>تنظیم کانال اعتماد</span></a></li>
                     <li><a href="banner.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('image', 'svg-icon'); ?></span><span>تنظیم بنر</span></a></li>
                     <li><a href="panel_proxy.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('server', 'svg-icon'); ?></span><span>تنظیمات پروکسی</span></a></li>
+                    <li><a href="custom_panel_api.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('server', 'svg-icon'); ?></span><span>پنل سفارشی API</span></a></li>
                 </ul>
             </div>
         </div>
