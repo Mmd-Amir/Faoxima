@@ -420,7 +420,8 @@ function isAutoConfirmGatewayId(id) {
     return (
         x === 'plisio' || x === 'nowpayment' || x === 'digitaltron' ||
         x.startsWith('iranpay') || x === 'tonpay' || x === 'rialit' || x === 'tetraminator' || x === 'cubepay' ||
-        x === 'zarinpal' || x === 'blupal' || x === 'variza' || x === 'abangateway' || x === 'atlaspay'
+        x === 'zarinpal' || x === 'blupal' || x === 'variza' || x === 'abangateway' || x === 'atlaspay' ||
+        x.startsWith('cgw_')
     );
 }
 
@@ -446,7 +447,7 @@ function handleInitResult(view, methodId, obj) {
         return;
     }
 
-    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator')) {
+    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_'))) {
 
         if (isAutoConfirmGatewayId(methodId)) {
             startGatewayWatchForRecharge(view, methodId, obj);
@@ -1007,13 +1008,13 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
         mod.startGatewayWatch(view, {
             orderId: obj.order_id,
             title: isCrypto ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…',
-            subtitle: 'به‌محض تایید درگاه، نتیجه نمایش داده می‌شود.',
+            subtitle: (!obj.url && String(methodId).startsWith('cgw_') && obj.message) ? String(obj.message).replace(/^⏳\s*/, '') : 'به‌محض تایید درگاه، نتیجه نمایش داده می‌شود.',
             gatewayUrl: obj.url,
             isCrypto,
             mode: 'recharge',
             method: methodId,
-            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator') ? Number(obj.expires_at || 0) : 0,
-            timeoutSec: (methodId === 'cubepay' || methodId === 'tetraminator') ? 3600 : (methodId === 'atlaspay' ? 1200 : (methodId === 'tonpay' ? 86400 : (methodId === 'rialit' ? 1800 : 1800))),
+            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
+            timeoutSec: (methodId === 'cubepay' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? 3600 : (methodId === 'atlaspay' ? 1200 : (methodId === 'tonpay' ? 86400 : (methodId === 'rialit' ? 1800 : 1800))),
             pollEverySec: 5,
             onSuccess: (st) => {
                 const amount = Number(st.amount || 0).toLocaleString('en-US');

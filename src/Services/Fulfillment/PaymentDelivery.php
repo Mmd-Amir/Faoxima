@@ -52,6 +52,18 @@ final class PaymentDelivery
             sendmessage($Payment_report['id_user'], \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_late_approved_wallet', ['amount' => number_format((int) $Payment_report['price'])]), null, 'HTML');
             return \Faoxima\Payments\Fulfillment\Claims::result('completed', 'wallet_credit', ['resolved' => 'wallet_credit']);
         }
+        if ((string) ($Payment_report['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\CustomGateway\Store::METHOD && \Faoxima\Payments\Gateways\CustomGateway\Store::abandonedAt($pdo, $order_id) > 0) {
+            $rxLateCredit = \Faoxima\Wallet\Ledger\FulfillmentCredit::walletCredit($pdo, $order_id, $rxToken, $Payment_report['id_user'], (int) $Payment_report['price'], 'topup_gateway', 'تأیید پرداخت درگاه سفارشی پس از انصراف');
+            if ($rxLateCredit === 'already_completed') {
+                return \Faoxima\Payments\Fulfillment\Claims::result('already_completed', 'customgw_cancelled_already_credited');
+            }
+            if ($rxLateCredit !== 'credited') {
+                return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'customgw_cancelled_credit_failed', true);
+            }
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $Payment_report['id_user'], $order_id);
+            sendmessage($Payment_report['id_user'], '✅ پرداخت قبلی شما پس از انصراف در درگاه تأیید شد و مبلغ ' . number_format((int) $Payment_report['price']) . ' تومان به کیف پول شما اضافه شد.', null, 'HTML');
+            return \Faoxima\Payments\Fulfillment\Claims::result('completed', 'wallet_credit', ['resolved' => 'wallet_credit']);
+        }
         $receipt = $telegram->receipt($Payment_report);
         $keyboard =& $telegram->keyboard;
         $paymentNote = \Faoxima\Payments\Settlement\PendingInvoices::formatPaymentReportNote($Payment_report['dec_not_confirmed'] ?? null);

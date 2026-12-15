@@ -46,6 +46,9 @@ final class PaymentPolicy
         if ((int) ($payment['fulfillment_recovery'] ?? 0) === 1) {
             return $created > 0 && $created <= $now && $created >= $now - \Faoxima\Payments\Recovery\RecoveryStore::RECOVERY_WINDOW_SECONDS;
         }
+        if ((string) ($payment['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\CustomGateway\Store::METHOD) {
+            return $created > 0 && $created <= $now && $created >= $now - \Faoxima\Payments\Gateways\CustomGateway\Store::RECONCILE_SECONDS;
+        }
         if ((string) ($payment['Payment_Method'] ?? '') === 'tetraminator' && defined('TETRAMINATOR_RECONCILE_SECONDS')) {
             $tetraminatorCreated = (int) ($payment['tetraminator_created_at'] ?? 0);
             if ($tetraminatorCreated <= 0) {

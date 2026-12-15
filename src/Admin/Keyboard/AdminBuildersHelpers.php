@@ -133,6 +133,10 @@ final class AdminBuildersHelpers
             ['text' => '💫Star Telegram', 'callback_data' => 'none'],
         ],
         [
+            ['text' => 'افزودن درگاه سفارشی API', 'callback_data' => 'custom_payment_gateway'],
+            ['text' => 'کانکتور پرداخت', 'callback_data' => 'payment_connector'],
+        ],
+        [
             ['text' => '⬆️ سقف شارژ', 'callback_data' => 'maxbalanceaccount'],
             ['text' => '⬇️ کف شارژ', 'callback_data' => 'mainbalanceaccount'],
         ],

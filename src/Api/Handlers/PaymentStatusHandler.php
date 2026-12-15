@@ -204,6 +204,19 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             ];
         }
 
+        $customGatewayView = null;
+        $customGatewayUrl = '';
+        if ((string) ($report['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\CustomGateway\Store::METHOD) {
+            $customGatewayAttempt = \Faoxima\Payments\Gateways\CustomGateway\Store::attempt(\Faoxima\Api\Runtime\Db::pdo(), $orderId);
+            $customGatewayView = \Faoxima\Payments\Gateways\CustomGateway\Checkout::publicView($customGatewayAttempt, $report);
+            if ($customGatewayAttempt !== null && \Faoxima\Payments\Gateways\CustomGateway\Checkout::linkAvailable($customGatewayAttempt, $report)) {
+                $customGatewayUrl = (string) $customGatewayAttempt['checkout_url'];
+            }
+            if ($customGatewayAttempt !== null && (int) $customGatewayAttempt['expires_at'] > 0) {
+                $expiresAt = (int) $customGatewayAttempt['expires_at'];
+            }
+        }
+
         $recoveryView = (string) ($report['id_user'] ?? '') === (string) $this->user['id']
             ? \Faoxima\Payments\Recovery\RecoveryFlow::publicState(\Faoxima\Api\Runtime\Db::pdo(), $report)
             : null;
@@ -234,8 +247,9 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'atlaspay_receipt' => $atlaspayReceipt,
             'rialit'           => $rialitMeta,
             'tetraminator'     => $tetraminatorMeta,
+            'custom_gateway'   => $customGatewayView,
             'fulfillment'      => ($sbvView !== null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_fulfillment_outcome')) ? \Faoxima\Payments\Receipts\Recovery::fulfillmentOutcome(\Faoxima\Api\Runtime\Db::pdo(), $orderId) : null,
-            'gateway_url'      => $rialitGatewayUrl ?: ($tetraminatorGatewayUrl ?: (trim((string)($report['tronado_payment_url'] ?? '')) ?: ($tonpayGatewayUrl ?: (trim((string)($report['cubepay_payment_link'] ?? '')) ?: (trim((string)($report['blupal_payment_link'] ?? '')) ?: (trim((string)($report['atlaspay_payment_url'] ?? '')) ?: (trim((string)($report['tetrapay_payment_link'] ?? '')) ?: $abangatewayUrl))))))),
+            'gateway_url'      => $customGatewayUrl ?: $rialitGatewayUrl ?: ($tetraminatorGatewayUrl ?: (trim((string)($report['tronado_payment_url'] ?? '')) ?: ($tonpayGatewayUrl ?: (trim((string)($report['cubepay_payment_link'] ?? '')) ?: (trim((string)($report['blupal_payment_link'] ?? '')) ?: (trim((string)($report['atlaspay_payment_url'] ?? '')) ?: (trim((string)($report['tetrapay_payment_link'] ?? '')) ?: $abangatewayUrl))))))),
         ];
 
         \Faoxima\Api\Runtime\Response::ok($payload);
@@ -260,7 +274,7 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
         $sbvView = method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_public_view') ? \Faoxima\Payments\Receipts\ReceiptOrders::publicView(\Faoxima\Api\Runtime\Db::pdo(), $orderId) : null;
         if ($report === null) {
             $report = \Faoxima\Api\Runtime\Db::fetchOne(
-                'SELECT * FROM Payment_report WHERE id_order = :o AND id_user = :u AND ' . ($sbvView !== null ? '1 = 1' : '(source = \'miniapp\' OR (Payment_Method = \'tonpay\' AND tonpay_gateway_mode = \'custom\') OR (Payment_Method = \'atlaspay\' AND atlaspay_gateway_mode = \'custom\') OR Payment_Method = \'rialit\' OR Payment_Method = \'tetraminator\' OR Payment_Method IN (\'cart to cart\', \'carttocart_pv\'))') . ' LIMIT 1',
+                'SELECT * FROM Payment_report WHERE id_order = :o AND id_user = :u AND ' . ($sbvView !== null ? '1 = 1' : '(source = \'miniapp\' OR (Payment_Method = \'tonpay\' AND tonpay_gateway_mode = \'custom\') OR (Payment_Method = \'atlaspay\' AND atlaspay_gateway_mode = \'custom\') OR Payment_Method = \'rialit\' OR Payment_Method = \'tetraminator\' OR Payment_Method = \'customgw\' OR Payment_Method IN (\'cart to cart\', \'carttocart_pv\'))') . ' LIMIT 1',
                 [
                     ':o' => $orderId,
                     ':u' => (string)$this->user['id'],
@@ -308,6 +322,15 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         if ((string) ($report['Payment_Method'] ?? '') === 'tetraminator' && method_exists(\Faoxima\Payments\Gateways\Tetraminator\BotRuntime::class, 'tetraminatorPollThrottled')) {
             $fresh = \Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorPollThrottled($orderId, (string) $this->user['id']);
+            if (is_array($fresh)) {
+                $report = $fresh;
+            }
+            if (method_exists(\Faoxima\Core\Cache\RedisCache::class, 'rx_redis_del')) {
+                \Faoxima\Core\Cache\RedisCache::rx_redis_del($rxPayCacheKey);
+            }
+        }
+        if ((string) ($report['Payment_Method'] ?? '') === \Faoxima\Payments\Gateways\CustomGateway\Store::METHOD) {
+            $fresh = \Faoxima\Payments\Gateways\CustomGateway\Verification::pollThrottled(\Faoxima\Api\Runtime\Db::pdo(), $this->setting, $orderId, (string) $this->user['id']);
             if (is_array($fresh)) {
                 $report = $fresh;
             }

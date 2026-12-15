@@ -142,6 +142,7 @@ final class Conversations
             'recharge_amount', 'recharge_no_discount', 'recharge_discount_prompt', 'recharge_discount' => 'RechargeAmount',
             'recharge_payment' => 'RechargePayment',
             'crypto_status' => 'CryptoStatusCheck',
+            'custom_gateway_action' => 'CustomGatewayFollowup',
             default => null,
         };
 
@@ -527,6 +528,14 @@ final class Conversations
                     usernamePromptKb: $usernamePromptKb ?? null,
                     username_ac: $username_ac ?? null,
                     value: $value
+                ),
+                'CustomGatewayFollowup' => \Faoxima\Telegram\Handlers\CustomGatewayFollowup::handle(
+                    callback_query_id: $callback_query_id ?? null,
+                    datain: $datain ?? null,
+                    from_id: $from_id ?? null,
+                    message_id: $message_id ?? null,
+                    pdo: $pdo ?? null,
+                    setting: $setting ?? null
                 ),
                 'CryptoStatusCheck' => \Faoxima\Telegram\Handlers\Gateways\CheckCryptoStatus::handle(
                     callback_query_id: $callback_query_id ?? null,

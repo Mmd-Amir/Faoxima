@@ -4,7 +4,7 @@ import { setUser } from '../state.js';
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, showConfirm, getInitDataUnsafe } from '../telegram.js?v=0.0.52';
 import { mountHomeBell } from '../notifications.js?v=0.0.52';
-import { methodLabel } from '../payment-ui.js?v=0.0.84';
+import { methodLabel } from '../payment-ui.js?v=0.0.86';
 import { cancelVerifyPayment } from '../card-verify.js?v=0.0.10';
 
 function greetingName() {
@@ -274,7 +274,7 @@ async function loadPendingBanner(view) {
     } catch (_) { return () => {}; }
     if (!pending.length) return () => {};
 
-    const externalGatewayPending = pending.find(p => p.method === 'iranpay2' || p.method === 'tonpay' || p.method === 'rialit' || p.method === 'tetraminator' || p.method === 'cubepay' || p.method === 'blupal' || p.method === 'variza' || p.method === 'abangateway' || p.method === 'atlaspay');
+    const externalGatewayPending = pending.find(p => p.method === 'iranpay2' || p.method === 'tonpay' || p.method === 'rialit' || p.method === 'tetraminator' || p.method === 'cubepay' || p.method === 'blupal' || p.method === 'variza' || p.method === 'abangateway' || p.method === 'atlaspay' || p.method === 'customgw');
     if (externalGatewayPending) {
         const autoJumpKey = 'faoxima_extgw_autojump_' + externalGatewayPending.order_id;
         let alreadyJumped = false;

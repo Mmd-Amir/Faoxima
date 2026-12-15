@@ -270,6 +270,19 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
 
+        $customGatewayRanges = [];
+        foreach (\Faoxima\Payments\Gateways\CustomGateway\Checkout::enabledGateways(\Faoxima\Api\Runtime\Db::pdo(), (string) ($user['id'] ?? '')) as $customGateway) {
+            $customGatewayId = 'cgw_' . $customGateway['gateway_key'];
+            $customGatewayRanges[$customGatewayId] = \Faoxima\Payments\Gateways\CustomGateway\Checkout::range($customGateway['def']);
+            $methods[] = [
+                'id'    => $customGatewayId,
+                'label' => (string) $customGateway['def']['name'] . ((string) $customGateway['status'] === 'draft' ? ' (آزمایشی)' : ''),
+                'icon'  => '💳',
+                'kind'  => 'form',
+                'purposes' => array_values((array) $customGateway['def']['purposes']),
+            ];
+        }
+
         $methods = \Faoxima\Payments\GatewayOrder::sortMethods($methods);
 
         foreach ($methods as &$m) {
@@ -285,6 +298,9 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
             if ($mid === 'blufox') {
                 [$mMin, $mMax] = \Faoxima\Payments\Gateways\Blufox\Settings::amountRange(\Faoxima\Api\Runtime\Db::pdo());
+            }
+            if (isset($customGatewayRanges[$mid])) {
+                [$mMin, $mMax] = $customGatewayRanges[$mid];
             }
             $m['min'] = $mMin;
             $m['max'] = $mMax;

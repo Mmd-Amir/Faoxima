@@ -131,7 +131,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 CardInvoiceState::releaseExpired($pdo, (string) $this->user['id'], $keepInvoiceKey);
                 $this->guardActiveCardInvoice();
             } else {
-                if ($method !== 'rialit' && $method !== 'tetraminator' && $method !== 'blufox') {
+                if ($method !== 'rialit' && $method !== 'tetraminator' && $method !== 'blufox' && strpos($method, 'cgw_') !== 0) {
                     $this->purgeStaleGatewayOrders((int)$this->user['id'], $method);
 
                     $botMethod = PendingInvoices::rx_gateway_payment_method_map()[$method] ?? null;
@@ -224,6 +224,11 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 \Faoxima\Core\Database\Db::update('user', 'Processing_value_tow', '', 'id', $this->user['id']);
                 $this->user['Processing_value_one'] = '';
                 $this->user['Processing_value_tow'] = '';
+            }
+
+            if (strpos($method, 'cgw_') === 0) {
+                $this->handleCustomGateway(substr($method, 4), $amount);
+                return;
             }
 
             switch ($method) {
@@ -541,7 +546,92 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         if ($method === 'blufox') {
             [$min, $max] = \Faoxima\Payments\Gateways\Blufox\Settings::amountRange(\Faoxima\Api\Runtime\Db::pdo());
         }
+        if (strpos($method, 'cgw_') === 0) {
+            $customGateway = \Faoxima\Payments\Gateways\CustomGateway\Checkout::enabledGateway(\Faoxima\Api\Runtime\Db::pdo(), substr($method, 4), (string) $this->user['id']);
+            if ($customGateway !== null) {
+                [$min, $max] = \Faoxima\Payments\Gateways\CustomGateway\Checkout::range($customGateway['def']);
+            }
+        }
         return [$min, $max];
+    }
+
+    private function handleCustomGateway(string $key, int $amount): void
+    {
+        $pdo = \Faoxima\Api\Runtime\Db::pdo();
+        $gateway = \Faoxima\Payments\Gateways\CustomGateway\Checkout::enabledGateway($pdo, $key, (string) $this->user['id']);
+        if ($gateway === null) {
+            \Faoxima\Api\Runtime\Response::fail(409, '❌ این روش پرداخت در حال حاضر فعال نیست. روش دیگری انتخاب کنید.');
+            return;
+        }
+        $userId = (string) $this->user['id'];
+        $invoice = (string) ($this->user['Processing_value_tow'] ?? '') . '|' . (string) ($this->user['Processing_value_one'] ?? '');
+        $refusal = \Faoxima\Payments\Gateways\CustomGateway\Checkout::admissible($gateway, $amount, $invoice);
+        if ($refusal === 'amount') {
+            [$min, $max] = \Faoxima\Payments\Gateways\CustomGateway\Checkout::range($gateway['def']);
+            \Faoxima\Api\Runtime\Response::fail(422, '❌ مبلغ این روش پرداخت باید بین ' . number_format($min) . ' و ' . number_format($max) . ' تومان باشد.');
+            return;
+        }
+        if ($refusal === 'purpose') {
+            \Faoxima\Api\Runtime\Response::fail(422, '❌ این روش پرداخت برای این نوع سفارش فعال نیست. روش دیگری انتخاب کنید.', ['code' => 'method_not_allowed']);
+            return;
+        }
+        if ($refusal !== '') {
+            \Faoxima\Api\Runtime\Response::fail(409, '❌ تنظیمات این روش پرداخت کامل نیست؛ با پشتیبانی تماس بگیرید.');
+            return;
+        }
+        $lockName = \Faoxima\Payments\Gateways\CustomGateway\Checkout::userLockName($userId);
+        $lock = $pdo->prepare('SELECT GET_LOCK(?, 5)');
+        $lock->execute([$lockName]);
+        if ((int) $lock->fetchColumn() !== 1) {
+            \Faoxima\Api\Runtime\Response::fail(409, '⏳ درخواست پرداخت قبلی شما در حال ساخت است. چند لحظه بعد دوباره تلاش کنید.');
+            return;
+        }
+        register_shutdown_function(static function () use ($pdo, $lockName): void {
+            try {
+                $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
+            } catch (Throwable $e) {
+            }
+        });
+        $existing = \Faoxima\Payments\Gateways\CustomGateway\Checkout::findReusable($pdo, $userId, (int) $gateway['id'], $invoice, $amount, [
+            'checkout_id' => $this->checkoutId ?? '',
+            'charge_bonus' => $this->chargeBonus,
+            'discount_code' => $this->chargeDiscountCode,
+        ]);
+        if ($existing === null) {
+            $other = \Faoxima\Payments\Gateways\CustomGateway\Store::openForUser($pdo, $userId);
+            if ($other !== null) {
+                \Faoxima\Api\Runtime\Response::fail(409, '⏳ یک پرداخت باز دیگر با «' . (string) $other['display_name'] . '» دارید. ابتدا آن را کامل کنید یا از ربات انصراف دهید.', ['code' => 'gateway_payment_pending', 'order_id' => (string) $other['id_order']]);
+                return;
+            }
+            $orderId = bin2hex(random_bytes(5));
+            $this->insertPaymentReport(\Faoxima\Payments\Gateways\CustomGateway\Store::METHOD, $amount, $orderId);
+            try {
+                $result = \Faoxima\Payments\Gateways\CustomGateway\Checkout::open($pdo, $gateway, $orderId, $userId, $amount);
+            } catch (Throwable $e) {
+                \Faoxima\Api\Runtime\Logger::userFacing('customGatewayOpen() threw', ['err' => $e->getMessage()]);
+                $result = ['ok' => false, 'code' => 'exception', 'message' => 'ساخت پرداخت ناموفق بود. دوباره تلاش کنید.'];
+            }
+            if (empty($result['ok']) && ($result['code'] ?? '') !== 'uncertain') {
+                \Faoxima\Api\Runtime\Response::fail(502, '❌ ' . (string) ($result['message'] ?? 'ساخت لینک پرداخت ناموفق بود.'));
+                return;
+            }
+        } else {
+            $orderId = (string) $existing['id_order'];
+            \Faoxima\Payments\Gateways\CustomGateway\Verification::pollThrottled($pdo, $this->setting, $orderId, $userId);
+        }
+        $attempt = \Faoxima\Payments\Gateways\CustomGateway\Store::attempt($pdo, $orderId);
+        $report = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, $orderId);
+        $link = \Faoxima\Payments\Gateways\CustomGateway\Checkout::linkAvailable($attempt, $report);
+        $publicView = \Faoxima\Payments\Gateways\CustomGateway\Checkout::publicView($attempt, $report);
+        \Faoxima\Api\Runtime\Response::ok([
+            'kind'       => 'url',
+            'url'        => $link ? (string) $attempt['checkout_url'] : '',
+            'order_id'   => $orderId,
+            'expires_at' => $attempt !== null ? (int) $attempt['expires_at'] : 0,
+            'message'    => $link
+                ? '✅ پرداخت با «' . (string) $gateway['def']['name'] . '» ساخته شد. برای پرداخت روی لینک بزنید؛ اطلاعات کارت را فقط در صفحهٔ درگاه وارد کنید.'
+                : '⏳ ' . ((string) ($publicView['message'] ?? '') !== '' ? (string) $publicView['message'] : 'مهلت لینک پرداخت تمام شده است. اگر پرداخت کرده‌اید، نتیجه از درگاه پیگیری می‌شود؛ پرداخت دوباره انجام ندهید.'),
+        ]);
     }
 
 

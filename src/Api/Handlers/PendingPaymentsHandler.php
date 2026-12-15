@@ -240,7 +240,40 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         $cardPending = $this->cardInvoices($userId, $resolveMethodLabel, $now);
 
-        \Faoxima\Api\Runtime\Response::ok(['pending' => array_merge($cardPending, $pending)]);
+        \Faoxima\Api\Runtime\Response::ok(['pending' => array_merge($cardPending, $pending, $this->customGatewayInvoices($userId, $now))]);
+    }
+
+    private function customGatewayInvoices(string $userId, int $now): array
+    {
+        $pdo = \Faoxima\Api\Runtime\Db::pdo();
+        $attempt = \Faoxima\Payments\Gateways\CustomGateway\Store::openForUser($pdo, $userId);
+        if ($attempt === null) {
+            return [];
+        }
+        $report = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, (string) $attempt['id_order']);
+        if ($report === null) {
+            return [];
+        }
+        $view = \Faoxima\Payments\Gateways\CustomGateway\Checkout::publicView($attempt, $report);
+        $expiresAt = (int) $attempt['expires_at'];
+        return [[
+            'order_id'      => (string) $attempt['id_order'],
+            'method'        => \Faoxima\Payments\Gateways\CustomGateway\Store::METHOD,
+            'method_label'  => (string) $attempt['display_name'],
+            'amount'        => (int) $report['price'],
+            'status'        => (string) $report['payment_Status'],
+            'created_at'    => (int) $attempt['created_at'],
+            'expires_at'    => $expiresAt,
+            'remaining_sec' => max(0, $expiresAt - $now),
+            'currency_code' => null,
+            'verify'        => false,
+            'rialit'        => null,
+            'tetraminator'  => null,
+            'custom_gateway' => $view,
+            'cancellable'   => false,
+            'cancel_eligible' => null,
+            'resumable'     => false,
+        ]];
     }
 
 

@@ -4518,6 +4518,14 @@ try {
     file_put_contents('error_log', '[table.php textbot temp tables] ' . $e->getMessage() . "\n", FILE_APPEND);
 }
 
+try {
+    foreach (\Faoxima\Payments\Gateways\CustomGateway\Store::ddl() as $rxCustomGatewayDdl) {
+        $pdo->exec($rxCustomGatewayDdl);
+    }
+} catch (Throwable $e) {
+    file_put_contents('error_log', '[table.php custom payment gateway] ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
 $rxRouteIntentSchemaError = '';
 try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS route_intent (

@@ -160,7 +160,7 @@ final class PendingInvoices
         if (!($pdo instanceof PDO)) {
             return;
         }
-        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator') {
+        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator' || $paymentMethod === 'customgw') {
             return;
         }
         try {
@@ -251,7 +251,7 @@ final class PendingInvoices
             return false;
         }
 
-        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator') {
+        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator' || $paymentMethod === 'customgw') {
             return false;
         }
 

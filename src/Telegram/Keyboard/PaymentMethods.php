@@ -131,6 +131,12 @@ final class PaymentMethods
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['textpaymentnotverify'] ?: 'درگاه ریالی', 'callback_data' => "paymentnotverify"], 'paymentnotverify', $_rx_pay_styles)
             ];
             }
+            foreach (\Faoxima\Payments\Gateways\CustomGateway\Checkout::enabledGateways($pdo, $from_id) as $customGateway) {
+                $customGatewayKey = 'cgw_pay_' . $customGateway['gateway_key'];
+                $gatewayRows[$customGatewayKey] = [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => '💳 ' . $customGateway['def']['name'] . ((string) $customGateway['status'] === 'draft' ? ' (آزمایشی)' : ''), 'callback_data' => $customGatewayKey], 'customgw', $_rx_pay_styles)
+            ];
+            }
             if(intval($paymentsstartelegram) == 1){
              $gatewayRows['startelegrams'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['text_star_telegram'] ?: '💫 Star Telegram', 'callback_data' => "startelegrams"], 'startelegrams', $_rx_pay_styles)

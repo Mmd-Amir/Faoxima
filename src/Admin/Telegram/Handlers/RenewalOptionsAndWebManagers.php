@@ -287,9 +287,13 @@ final class RenewalOptionsAndWebManagers
         case 12:
         case 13:
         case 14:
+        case 15:
+        case 16:
             $customApiAccess = $adminAction === 14;
-            $retryCallback = $customApiAccess ? 'custom_panel_api' : 'webpanel_mgr_quick_browser';
-            $backCallback = $customApiAccess ? 'panelcat#root' : 'webpanel_mgr_quick';
+            $customGatewayAccess = $adminAction === 15;
+            $connectorAccess = $adminAction === 16;
+            $retryCallback = $customApiAccess ? 'custom_panel_api' : ($customGatewayAccess ? 'custom_payment_gateway' : ($connectorAccess ? 'payment_connector' : 'webpanel_mgr_quick_browser'));
+            $backCallback = $customApiAccess ? 'panelcat#root' : ($customGatewayAccess || $connectorAccess ? 'backmenu' : 'webpanel_mgr_quick');
             $quickAdmin = self::quickAccessAdmin($pdo, $from_id, $adminnumber, $update);
             $quickHost = rtrim((string) preg_replace('#^https?://#i', '', (string) $domainhosts), '/');
             if ($quickAdmin === null || $quickHost === '') {
@@ -318,13 +322,13 @@ final class RenewalOptionsAndWebManagers
                     ]];
                 } else {
                     $quickUrl = 'https://' . $quickHost . '/panel/quick_access.php'
-                        . ($customApiAccess ? '?page=custom_api' : '') . '#t=' . $quickToken;
+                        . ($customApiAccess ? '?page=custom_api' : ($customGatewayAccess ? '?page=custom_gateway' : ($connectorAccess ? '?page=payment_connector' : ''))) . '#t=' . $quickToken;
                     $quickMsg = "🌐 <b>ورود سریع در مرورگر</b>\n";
                     $quickMsg .= "━━━━━━━━━━━━━━━━━━━━\n";
                     $quickMsg .= "🔐 لینک ورود حساب شما ساخته شد. این لینک فقط یک بار و تا " . (int) ceil(\Faoxima\Admin\Security\QuickAccess::LINK_TTL / 60) . " دقیقه معتبر است؛ آن را برای کسی ارسال نکنید.\n\n";
                     $quickMsg .= "📲 برای ورود در مرورگر جداگانه، می‌توانید لینک را کپی کنید و در مرورگر دلخواه باز کنید. باز کردن لینک، ورود را خودکار شروع می‌کند.";
                     $quickKeyboard = ['inline_keyboard' => [
-                        [['text' => $customApiAccess ? '🔐 ورود به تنظیمات API سفارشی' : '🔐 ورود به پنل', 'url' => $quickUrl]],
+                        [['text' => $customApiAccess ? '🔐 ورود به تنظیمات API سفارشی' : ($customGatewayAccess ? '🔐 ورود به فرم درگاه سفارشی API' : ($connectorAccess ? '🔐 ورود به فرم کانکتور پرداخت' : '🔐 ورود به پنل')), 'url' => $quickUrl]],
                     ]];
                     if (\Faoxima\Core\Support\Formatting::rx_copy_text_fits($quickUrl)) {
                         $quickKeyboard['inline_keyboard'][] = [['text' => "📋 کپی لینک ورود", 'copy_text' => ['text' => $quickUrl]]];

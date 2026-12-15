@@ -22,6 +22,7 @@ final class RecoveryNotifier
         'arze digital offline' => 'ارز دیجیتال آفلاین',
         'abangateway' => 'آبان گیت وی',
         'wallet' => 'کیف پول',
+        'customgw' => 'درگاه سفارشی API',
     ];
 
     private const ERRORS = [

@@ -35,6 +35,7 @@ final class Schedules
             'tonpaycheck' => ['script' => 'tonpaycheck.php', 'admin_label' => 'پولر تون‌پی', 'instruction' => '💠 بررسی پرداخت‌های تون‌پی — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'rialitcheck' => ['script' => 'rialitcheck.php', 'admin_label' => 'پولر ریالیت', 'instruction' => '💚 بررسی پرداخت‌های ریالیت — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
             'tetraminatorcheck' => ['script' => 'tetraminatorcheck.php', 'admin_label' => 'پولر تترامیناتور', 'instruction' => '💎 بررسی پرداخت‌های تترامیناتور — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
+            'customgatewaycheck' => ['script' => 'customgatewaycheck.php', 'admin_label' => 'پولر درگاه سفارشی API', 'instruction' => '💳 بررسی پرداخت‌های درگاه سفارشی API — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'blufoxsync' => ['script' => 'blufoxsync.php', 'admin_label' => 'همگام‌سازی بلو فاکس', 'instruction' => '🦊 خواندن تراکنش‌های بلو فاکس — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'remnawave_usage' => ['script' => 'remnawave_usage.php', 'admin_label' => 'مصرف رمن‌ویو', 'instruction' => '📊 بررسی مصرف کاربران رمن‌ویو — %s', 'default' => ['unit' => 'minute', 'value' => 15]],
             'logs_cleanup' => ['script' => 'logs_cleanup.php', 'admin_label' => 'پاکسازی لاگ API', 'instruction' => '🧹 پاکسازی لاگ‌های قدیمی API — %s', 'default' => ['unit' => 'day', 'value' => 7]],
@@ -604,7 +605,7 @@ final class Schedules
                         $pdo,
                         "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid'"
                         . " AND (crypto_currency IS NULL OR crypto_currency = '')"
-                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND Payment_Method != 'blufox' AND time < ? LIMIT 1",
+                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND Payment_Method != 'blufox' AND Payment_Method != 'customgw' AND time < ? LIMIT 1",
                         [$rxCutoff]
                     ),
                     static fn() => self::rx_cron_work_probe(
@@ -663,6 +664,8 @@ final class Schedules
                     [(int) $now],
                     'auto_file_delivery_queue'
                 );
+            case 'customgatewaycheck':
+                return \Faoxima\Payments\Gateways\CustomGateway\Store::hasWork($pdo);
             case 'fulfillment_recovery':
                 return self::rx_cron_work_combine([
                     static fn() => self::rx_cron_work_probe(

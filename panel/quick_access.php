@@ -89,7 +89,7 @@ $qaAsset = static function (string $relative): string {
             <form method="post" action="quick_access.php" id="qaLinkForm" autocomplete="off" hidden>
                 <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars((string) $qaCsrf, ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="link">
-                <?php if (($_GET['page'] ?? '') === 'custom_api'): ?><input type="hidden" name="page" value="custom_api"><?php endif; ?>
+                <?php if (in_array($_GET['page'] ?? '', ['custom_api', 'custom_gateway', 'payment_connector'], true)): ?><input type="hidden" name="page" value="<?php echo $_GET['page']; ?>"><?php endif; ?>
                 <input type="hidden" name="token" value="">
             </form>
 <?php endif; ?>

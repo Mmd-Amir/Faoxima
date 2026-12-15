@@ -530,6 +530,8 @@ if (isset($pdo) && $pdo instanceof PDO) {
                     <li><a href="banner.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('image', 'svg-icon'); ?></span><span>تنظیم بنر</span></a></li>
                     <li><a href="panel_proxy.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('server', 'svg-icon'); ?></span><span>تنظیمات پروکسی</span></a></li>
                     <li><a href="custom_panel_api.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('server', 'svg-icon'); ?></span><span>پنل سفارشی API</span></a></li>
+                    <li><a href="custom_payment_gateway.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('credit-card', 'svg-icon'); ?></span><span>درگاه سفارشی API</span></a></li>
+                    <li><a href="payment_connector.php"><span class="menu-symbol"><?php echo \Faoxima\Admin\Web\Support\Icons::icon('link', 'svg-icon'); ?></span><span>کانکتور پرداخت</span></a></li>
                 </ul>
             </div>
         </div>

@@ -48,6 +48,7 @@ export function methodLabel(m) {
     if (id === 'abangateway')               return 'آبان گیت وی';
     if (id === 'atlaspay')                  return 'اطلس‌پی';
     if (id === 'zarinpal')                  return 'زرین‌پال';
+    if (id === 'customgw')                  return 'درگاه پرداخت';
     return m || 'پرداخت';
 }
 
@@ -324,7 +325,8 @@ function isAutoConfirmGateway(methodId) {
     return (
         id === 'plisio' || id === 'nowpayment' || id === 'digitaltron' ||
         id.startsWith('iranpay') || id === 'tonpay' || id === 'rialit' || id === 'tetraminator' || id === 'cubepay' ||
-        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'atlaspay'
+        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'atlaspay' ||
+        id.startsWith('cgw_')
     );
 }
 
@@ -341,6 +343,7 @@ function gatewayTimeoutSec(methodId) {
     if (id === 'tonpay') return 86400;
     if (id === 'rialit') return 1800;
     if (id === 'tetraminator') return 3600;
+    if (id.startsWith('cgw_') || id === 'customgw') return 3600;
     return 1800;
 }
 
@@ -558,13 +561,13 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
         const cleanup = mod.startGatewayWatch(watchHost, {
             orderId,
             title: isCryptoMethod(methodId) ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…',
-            subtitle: 'به‌محض تایید درگاه، صفحه به‌روزرسانی می‌شود.',
+            subtitle: (!url && String(methodId).startsWith('cgw_') && obj.message) ? String(obj.message).replace(/^⏳\s*/, '') : 'به‌محض تایید درگاه، صفحه به‌روزرسانی می‌شود.',
             gatewayUrl: url,
             isCrypto: isCryptoMethod(methodId),
             mode: opts.purchaseUsername ? 'direct_buy' : 'recharge',
             method: methodId,
             timeoutSec: gatewayTimeoutSec(methodId),
-            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator') ? Number(obj.expires_at || 0) : 0,
+            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
             pollEverySec: 5,
             onSuccess: (statusObj) => renderGatewaySuccess(watchHost, statusObj, opts),
             onFail: (statusObj) => renderGatewayFail(watchHost, statusObj, opts),
@@ -803,7 +806,7 @@ export function handleInitResult(view, methodId, obj, opts = {}) {
         return;
     }
 
-    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator')) {
+    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_'))) {
 
         if ($form) $form.innerHTML = '';
 

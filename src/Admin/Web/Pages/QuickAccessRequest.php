@@ -99,7 +99,8 @@ final class QuickAccessRequest
 
     public static function browserDestination(mixed $page): string
     {
-        return $page === 'custom_api' ? 'custom_panel_api.php' : 'index.php';
+        $destinations = ['custom_api' => 'custom_panel_api.php', 'custom_gateway' => 'custom_payment_gateway.php', 'payment_connector' => 'payment_connector.php'];
+        return is_string($page) && isset($destinations[$page]) ? $destinations[$page] : 'index.php';
     }
 
     private static function signInWithTelegram(\PDO $pdo): void

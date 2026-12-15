@@ -35,6 +35,7 @@ final class Eligibility
         'auto_file_delivery' => 'روشن بودن ارسال خودکار فایل در حداقل یک پنل پشتیبانی‌شده',
         'queued_renewal' => 'وجود حداقل یک پنل با روش تمدید «رزرو اشتراک» یا رزرو در جریانِ حل‌نشده',
         'uptime_panel' => 'روشن بودن «آپتایم پنل» در بخش کرون‌ها و زمان‌بندی',
+        'customgatewaycheck' => 'فعال بودن حداقل یک درگاه سفارشی API یا وجود پرداخت باز آن',
     ];
 
     private const FIXED_SCHEDULES = [
@@ -132,6 +133,7 @@ final class Eligibility
         $result['auto_file_delivery'] = AutoFileQueue::hasEnabledPanel($pdo);
         $result['queued_renewal'] = self::reservationsEligible($pdo, $panels);
         $result['uptime_panel'] = self::cronSwitchEnabled($pdo, 'uptime_panel');
+        $result['customgatewaycheck'] = \Faoxima\Payments\Gateways\CustomGateway\Store::cronEligible($pdo);
         return $result;
     }
 
