@@ -184,38 +184,17 @@ final class PaymentConnectorRequest
             header('Location: ' . self::PAGE . '?edit=' . $id, true, 303);
             exit;
         }
-        $definition = Store::definition($existing);
-        $secrets = Store::secrets($existing);
-        $problems = [];
-        if (!Connector::is($definition) || Definition::check($definition)['definition'] === null) {
-            $problems[] = 'تنظیمات ذخیره‌شده معتبر نیست؛ فرم را دوباره ذخیره کنید.';
-        }
-        if ((string) ($secrets['credential'] ?? '') === '') {
-            $problems[] = 'کلید API کانکتور روی این سرور قابل بازکردن نیست؛ آن را دوباره وارد و ذخیره کنید.';
-        }
-        if (is_array($definition) && !empty($definition['webhook']['enabled']) && (string) ($secrets['webhook_secret'] ?? '') === '') {
-            $problems[] = 'برای اعلان وضعیت، رمز امضا را وارد و ذخیره کنید.';
-        }
-        if (Checkout::baseUrl() === '') {
-            $problems[] = 'دامنهٔ ربات در config.php تنظیم نشده است؛ آدرس بازگشت و اعلان ساخته نمی‌شود.';
-        }
-        if (empty($_POST['confirm_sandbox'])) {
-            $problems[] = 'تأیید کنید که یک پرداخت آزمایشی کامل و تأیید خودکار آن را بررسی کرده‌اید.';
-        }
-        if ($problems === [] && is_array($definition)) {
-            $probe = Connector::probe((string) $definition['connector']['url'], (string) $secrets['credential']);
-            Store::recordCheck($pdo, $id, !empty($probe['ok']), (string) $probe['message']);
-            if (empty($probe['ok'])) {
-                $problems[] = 'تست اتصال پیش از فعال‌سازی ناموفق بود: ' . $probe['message'];
-            } elseif (($changed = Connector::differences((array) ($definition['connector']['capabilities'] ?? []), (array) $probe['capabilities'])) !== []) {
-                $problems[] = 'قابلیت‌های کانکتور از آخرین ذخیره تغییر کرده است (' . implode('، ', $changed) . '). فرم را دوباره ذخیره کنید.';
-            }
-        }
+        $problems = empty($_POST['confirm_sandbox'])
+            ? ['تأیید کنید که یک پرداخت آزمایشی کامل و تأیید خودکار آن را بررسی کرده‌اید.']
+            : \Faoxima\Payments\Gateways\CustomGateway\Activation::problems($pdo, $existing);
         if ($problems !== []) {
             $view['errors'] = $problems;
             return;
         }
-        Store::setStatus($pdo, $id, 'enabled');
+        if (!Store::setStatus($pdo, $id, 'enabled', $existing)) {
+            $view['errors'][] = 'وضعیت یا تنظیمات درگاه عوض شده است. صفحه را تازه کنید.';
+            return;
+        }
         $_SESSION[self::FLASH] = 'کانکتور فعال شد و در ربات و مینی‌اپ برای مبالغ و کاربردهای انتخاب‌شده نمایش داده می‌شود.';
         header('Location: ' . self::PAGE . '?edit=' . $id, true, 303);
         exit;

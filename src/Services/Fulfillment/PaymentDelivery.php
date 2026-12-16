@@ -81,6 +81,9 @@ final class PaymentDelivery
         if ($rxGateAction === 'error') {
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'checkout_gate_error:' . $rxGateCode, true);
         }
+        if ($rxGateAction === 'manual_review') {
+            return \Faoxima\Payments\Fulfillment\Settlement::manualReview($pdo, $order_id, $rxToken, 'checkout_gate_manual_review:' . $rxGateCode, ['id_order' => $order_id]);
+        }
         if ($rxGateAction === 'resolved_credit') {
             $message = $rxGateCode === 'discount_unavailable'
                 ? '❌ کد تخفیف دیگر قابل استفاده نیست. مبلغ پرداختی به کیف پول شما برگشت داده شد.'

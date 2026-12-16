@@ -26,6 +26,7 @@ final class CustomPaymentGatewayRequest
             'notice' => '',
             'check' => null,
             'credentialState' => Secrets::mask(''),
+            'secondCredentialState' => Secrets::mask(''),
             'secretState' => Secrets::mask(''),
             'webhookUrl' => '',
             'showForm' => false,
@@ -59,6 +60,7 @@ final class CustomPaymentGatewayRequest
             $secrets = Store::secrets($existing);
             $view['settings'] = $saved ?? $view['settings'];
             $view['credentialState'] = Secrets::mask((string) ($secrets['credential'] ?? ''));
+            $view['secondCredentialState'] = Secrets::mask((string) ($secrets['second_credential'] ?? ''));
             $view['secretState'] = Secrets::mask((string) ($secrets['webhook_secret'] ?? ''));
             $view['webhookUrl'] = Checkout::webhookUrl((string) $existing['gateway_key']);
             $view['showForm'] = true;
@@ -86,6 +88,7 @@ final class CustomPaymentGatewayRequest
         }
         $view['editId'] = 0;
         $view['credentialState'] = Secrets::mask('');
+        $view['secondCredentialState'] = Secrets::mask('');
         $view['secretState'] = Secrets::mask('');
         $view['webhookUrl'] = '';
         $view['showForm'] = true;
@@ -141,9 +144,15 @@ final class CustomPaymentGatewayRequest
         $definition = $result['definition'];
         $savedSecrets = $existing !== null ? Store::secrets($existing) : [];
         $credential = is_string($_POST['credential'] ?? null) ? trim($_POST['credential']) : '';
+        $second = is_string($_POST['second_credential'] ?? null) ? trim($_POST['second_credential']) : '';
         $webhookSecret = is_string($_POST['webhook_secret'] ?? null) ? trim($_POST['webhook_secret']) : '';
         if ($credential !== '' && !Secrets::validCredential($credential)) {
             $view['errors'][] = 'کلید API یا شناسهٔ پذیرنده باید بدون فاصله و حداکثر ۵۰۰ نویسهٔ انگلیسی باشد.';
+            return;
+        }
+        $dualHeader = ($definition['auth']['type'] ?? '') === 'dual_header';
+        if ($dualHeader && $second !== '' && !Secrets::validCredential($second)) {
+            $view['errors'][] = 'اعتبارنامهٔ هدر دوم باید بدون فاصله و حداکثر ۵۰۰ نویسهٔ انگلیسی باشد.';
             return;
         }
         if ($webhookSecret !== '' && !Secrets::validSigningSecret($webhookSecret)) {
@@ -152,12 +161,17 @@ final class CustomPaymentGatewayRequest
         }
         $secrets = [
             'credential' => $credential !== '' ? $credential : (string) ($savedSecrets['credential'] ?? ''),
+            'second_credential' => $second !== '' ? $second : (string) ($savedSecrets['second_credential'] ?? ''),
             'webhook_secret' => $webhookSecret !== '' ? $webhookSecret : (string) ($savedSecrets['webhook_secret'] ?? ''),
         ];
+        if ($dualHeader && $secrets['second_credential'] === '') {
+            $view['errors'][] = 'اعتبارنامهٔ هدر دوم را در فرم وارد کنید.';
+            return;
+        }
         if ($intent === 'check') {
             $check = Diagnostics::connection($definition, $secrets);
             $view['check'] = $check;
-            if ($existing !== null && Store::definition($existing) === $definition && $credential === '') {
+            if ($existing !== null && Store::definition($existing) === $definition && $credential === '' && $second === '') {
                 Store::recordCheck($pdo, (int) $existing['id'], !empty($check['ok']), (string) $check['message']);
             }
             return;
@@ -181,6 +195,7 @@ final class CustomPaymentGatewayRequest
         try {
             $id = Store::saveGateway($pdo, $existing !== null ? (int) $existing['id'] : null, $definition, [
                 'credential' => $credential !== '' ? $credential : null,
+                'second_credential' => $dualHeader && $second !== '' ? $second : null,
                 'webhook_secret' => $webhookSecret !== '' ? $webhookSecret : null,
             ]);
         } catch (RuntimeException $e) {
@@ -215,30 +230,24 @@ final class CustomPaymentGatewayRequest
             header('Location: custom_payment_gateway.php?edit=' . (int) $existing['id'], true, 303);
             exit;
         }
-        $definition = Store::definition($existing);
-        $secrets = Store::secrets($existing);
-        $problems = [];
-        if ($definition === null || Definition::check($definition)['definition'] === null) {
-            $problems[] = 'تنظیمات ذخیره‌شده معتبر نیست؛ فرم را اصلاح و دوباره ذخیره کنید.';
-        }
-        if ((string) ($secrets['credential'] ?? '') === '') {
-            $problems[] = 'کلید API ذخیره نشده یا روی این سرور قابل بازکردن نیست؛ آن را دوباره وارد و ذخیره کنید.';
-        }
-        if (is_array($definition) && !empty($definition['webhook']['enabled']) && ($definition['webhook']['scheme'] ?? 'none') !== 'none' && (string) ($secrets['webhook_secret'] ?? '') === '') {
-            $problems[] = 'برای وب‌هوک امضاشده، رمز امضا را وارد و ذخیره کنید.';
-        }
-        if (Checkout::baseUrl() === '') {
-            $problems[] = 'دامنهٔ ربات در config.php تنظیم نشده است؛ آدرس بازگشت و وب‌هوک ساخته نمی‌شود.';
-        }
-        if (empty($_POST['confirm_sandbox'])) {
-            $problems[] = 'تأیید کنید که یک پرداخت آزمایشی کامل، تأیید خودکار آن و رد وب‌هوک نامعتبر را در sandbox درگاه بررسی کرده‌اید.';
+        $manualDelivery = !empty((Store::definition($existing) ?? [])['requires_delivery_report']);
+        $problems = \Faoxima\Payments\Gateways\CustomGateway\Activation::problems($pdo, $existing);
+        if ($manualDelivery && empty($_POST['confirm_manual_delivery'])) {
+            $problems[] = 'برای فعال‌سازی، ثبت دستی تحویل در درگاه را تأیید کنید.';
+        } elseif (!$manualDelivery && empty($_POST['confirm_sandbox'])) {
+            $problems[] = 'تأیید کنید که پرداخت آزمایشی، تأیید خودکار و رد وب‌هوک نامعتبر را بررسی کرده‌اید.';
         }
         if ($problems !== []) {
             $view['errors'] = $problems;
             return;
         }
-        Store::setStatus($pdo, (int) $existing['id'], 'enabled');
-        $_SESSION['custom_gateway_notice'] = 'درگاه فعال شد و در ربات و مینی‌اپ برای مبالغ و کاربردهای انتخاب‌شده نمایش داده می‌شود.';
+        if (!Store::setStatus($pdo, (int) $existing['id'], 'enabled', $existing)) {
+            $view['errors'][] = 'وضعیت یا تنظیمات درگاه عوض شده است. صفحه را تازه کنید.';
+            return;
+        }
+        $_SESSION['custom_gateway_notice'] = $manualDelivery
+            ? 'درگاه برای کاربردهای انتخاب‌شده فعال شد. بعد از شارژ موفق کیف پول یا تحویل سرویس، تحویل را در درگاه ثبت کنید.'
+            : 'درگاه فعال شد و در ربات و مینی‌اپ برای مبالغ و کاربردهای انتخاب‌شده نمایش داده می‌شود.';
         header('Location: custom_payment_gateway.php?edit=' . (int) $existing['id'], true, 303);
         exit;
     }

@@ -704,7 +704,7 @@ final class XuiInboundSync
     public static function xsync_run_all()
     {
         $pdo = self::xsync_pdo();
-        if (!$pdo) {
+        if (!$pdo || \Faoxima\Core\Cron\Eligibility::evaluatePanelJob('xui_inbound_sync', $pdo) === false) {
             return array();
         }
         self::xsync_reset_run();

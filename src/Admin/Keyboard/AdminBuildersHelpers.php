@@ -4,7 +4,9 @@ namespace Faoxima\Admin\Keyboard;
 
 final class AdminBuildersHelpers
 {
-    public static function buildPaymentGatewayKeyboard(array $textbotlang)
+    public const PAYMENT_GATEWAYS_PER_PAGE = 5;
+
+    public static function buildPaymentGatewayKeyboard(array $textbotlang, $page = 0)
 {
     $cartotcart = \Faoxima\Core\Database\Db::getPaySettingValue('Cartstatus', 'offcard');
     $plisio = \Faoxima\Core\Database\Db::getPaySettingValue('nowpaymentstatus', 'offnowpayment');
@@ -46,12 +48,12 @@ final class AdminBuildersHelpers
     $paymentstar = (string)$paymentsstartelegram === '1' ? $statusOn : $statusOff;
     $now_payment_status = (string)$payment_status_nowpayment === '1' ? $statusOn : $statusOff;
 
-    return json_encode(['inline_keyboard' => [
-        [
-            ['text' => 'عملیات', 'callback_data' => 'actions'],
-            ['text' => $textbotlang['Admin']['Status']['statussubject'] ?? 'وضعیت', 'callback_data' => 'subjectde'],
-            ['text' => $textbotlang['Admin']['Status']['subject'] ?? 'موضوع', 'callback_data' => 'subject'],
-        ],
+    $headerRow = [
+        ['text' => 'عملیات', 'callback_data' => 'actions'],
+        ['text' => $textbotlang['Admin']['Status']['statussubject'] ?? 'وضعیت', 'callback_data' => 'subjectde'],
+        ['text' => $textbotlang['Admin']['Status']['subject'] ?? 'موضوع', 'callback_data' => 'subject'],
+    ];
+    $gatewayRows = [
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'cartsetting'],
             ['text' => $cartotcartstatus, 'callback_data' => "editpayment-Cartstatus-$cartotcart"],
@@ -132,6 +134,28 @@ final class AdminBuildersHelpers
             ['text' => $paymentstar, 'callback_data' => "editpayment-startelegram-$paymentsstartelegram"],
             ['text' => '💫Star Telegram', 'callback_data' => 'none'],
         ],
+    ];
+
+    $gatewayRows = array_merge($gatewayRows, self::customPaymentGatewayRows($statusOn, $statusOff));
+    $totalPages = max(1, (int) ceil(count($gatewayRows) / self::PAYMENT_GATEWAYS_PER_PAGE));
+    $page = min(max(0, (int) $page), $totalPages - 1);
+    $paginationRows = [];
+    if ($totalPages > 1) {
+        $paginationRow = [];
+        if ($page > 0) {
+            $paginationRow[] = ['text' => $textbotlang['users']['page']['previous'] ?? 'قبلی', 'callback_data' => 'paygwprev_' . ($page - 1)];
+        }
+        if ($page < $totalPages - 1) {
+            $paginationRow[] = ['text' => $textbotlang['users']['page']['next'] ?? 'بعدی', 'callback_data' => 'paygwnext_' . ($page + 1)];
+        }
+        $paginationRows[] = $paginationRow;
+    }
+
+    return json_encode(['inline_keyboard' => array_merge(
+        [$headerRow],
+        array_slice($gatewayRows, $page * self::PAYMENT_GATEWAYS_PER_PAGE, self::PAYMENT_GATEWAYS_PER_PAGE),
+        $paginationRows,
+        [
         [
             ['text' => 'افزودن درگاه سفارشی API', 'callback_data' => 'custom_payment_gateway'],
             ['text' => 'کانکتور پرداخت', 'callback_data' => 'payment_connector'],
@@ -148,7 +172,73 @@ final class AdminBuildersHelpers
             ['text' => $textbotlang['Admin']['backmenu'] ?? '▶️ بازگشت به منوی قبل', 'callback_data' => 'backmenu'],
             ['text' => '❌ بستن', 'callback_data' => 'close_stat'],
         ],
-    ]], JSON_UNESCAPED_UNICODE);
+        ]
+    )], JSON_UNESCAPED_UNICODE);
+}
+
+    private static function customPaymentGatewayRows(string $statusOn, string $statusOff): array
+    {
+        global $pdo;
+        if (!$pdo instanceof \PDO) {
+            return [];
+        }
+
+        try {
+            $gateways = \Faoxima\Payments\Gateways\CustomGateway\Store::gateways($pdo);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($gateways as $gateway) {
+            $definition = \Faoxima\Payments\Gateways\CustomGateway\Store::definition($gateway);
+            $settings = \Faoxima\Payments\Gateways\CustomGateway\Connector::is($definition)
+                ? 'payment_connector'
+                : 'custom_payment_gateway';
+            $status = match ($gateway['status']) {
+                'enabled' => $statusOn,
+                'draft' => 'پیش‌نویس',
+                default => $statusOff,
+            };
+            $rows[] = [
+                ['text' => '⚙️ تنظیمات', 'callback_data' => $settings],
+                ['text' => $status, 'callback_data' => 'cpg_status_' . (int) $gateway['id'] . ($gateway['status'] === 'enabled' ? '_off' : '_on')],
+                ['text' => (string) $gateway['display_name'], 'callback_data' => 'none'],
+            ];
+        }
+        return $rows;
+    }
+
+    public static function currentPaymentGatewayPage($update)
+{
+    $rows = is_array($update) ? ($update['callback_query']['message']['reply_markup']['inline_keyboard'] ?? null) : null;
+    if (!is_array($rows)) {
+        return 0;
+    }
+    $previousTarget = null;
+    $nextTarget = null;
+    foreach ($rows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        foreach ($row as $button) {
+            $data = is_array($button) ? (string) ($button['callback_data'] ?? '') : '';
+            if (preg_match('/^paygw(prev|next)_(\d{1,4})$/', $data, $matches)) {
+                if ($matches[1] === 'prev') {
+                    $previousTarget = (int) $matches[2];
+                } else {
+                    $nextTarget = (int) $matches[2];
+                }
+            }
+        }
+    }
+    if ($previousTarget !== null) {
+        return $previousTarget + 1;
+    }
+    if ($nextTarget !== null) {
+        return max(0, $nextTarget - 1);
+    }
+    return 0;
 }
 
     public static function sendAdminFinanceMenu($chatId, $message = null)

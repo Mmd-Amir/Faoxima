@@ -54,6 +54,9 @@ final class Checkout
         }
         $preview = $userId !== null && self::isAdmin($pdo, (string) $userId);
         return array_values(array_filter(self::$enabledCache, static function (array $row) use ($preview): bool {
+            if (!empty($row['def']['requires_delivery_report']) && ($row['def']['mode'] ?? '') === 'test' && !$preview) {
+                return false;
+            }
             return (string) $row['status'] === 'enabled'
                 || ($preview && (string) $row['status'] === 'draft' && ($row['def']['mode'] ?? '') === 'test');
         }));
@@ -100,14 +103,22 @@ final class Checkout
             return 'amount';
         }
         $purpose = self::purpose($invoice);
-        $purposes = (array) ($gateway['def']['purposes'] ?? []);
-        if ($purpose === 'other' ? count($purposes) !== count(Definition::PURPOSES) : !in_array($purpose, $purposes, true)) {
+        $purposes = self::purposes($gateway['def']);
+        $allowed = $purpose === 'other'
+            ? empty($gateway['def']['requires_delivery_report']) && count($purposes) === count(Definition::PURPOSES)
+            : in_array($purpose, $purposes, true);
+        if (!$allowed) {
             return 'purpose';
         }
-        if (Store::secrets($gateway) === [] || (string) (Store::secrets($gateway)['credential'] ?? '') === '') {
+        if ((string) (Store::secrets($gateway)['credential'] ?? '') === '') {
             return 'credentials';
         }
         return '';
+    }
+
+    public static function purposes(array $definition): array
+    {
+        return (array) ($definition['purposes'] ?? []);
     }
 
     public static function baseUrl(): string
@@ -150,6 +161,11 @@ final class Checkout
         if (!is_array($definition) || $report === null || (int) $report['price'] !== $amount
             || (string) $report['id_user'] !== $userId || strtolower((string) $report['payment_Status']) !== 'unpaid') {
             return ['ok' => false, 'code' => 'prepare', 'message' => 'ثبت سفارش پرداخت ناموفق بود. دوباره تلاش کنید.'];
+        }
+        if (!empty($definition['requires_delivery_report'])
+            && (self::enabledGateway($pdo, (string) $gateway['gateway_key'], $userId) === null
+                || self::admissible(['def' => $definition] + $gateway, $amount, (string) $report['id_invoice']) !== '')) {
+            return ['ok' => false, 'code' => 'purpose', 'message' => 'این درگاه برای این سفارش در دسترس نیست.'];
         }
         $providerAmount = Mapper::providerAmount($amount, (string) $definition['amount']['provider_unit']);
         if ($providerAmount === null) {

@@ -52,6 +52,10 @@ final class Settlement
 
     private static function resolveAsWalletCredit(PDO $pdo, array $ck, string $orderId, string $userId, int $paid, int $now, string $code, string $description): array
     {
+        $customGateway = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, $orderId);
+        if ($customGateway !== null && \Faoxima\Payments\Gateways\CustomGateway\Store::requiresManualDelivery($pdo, $orderId)) {
+            return ['action' => 'manual_review', 'checkout' => $ck, 'code' => $code];
+        }
         Checkout::releasePurchaseDiscount($pdo, $ck);
         if (\Faoxima\Wallet\Balance\Balances::incrementLocked($pdo, $userId, $paid)->rowCount() !== 1) {
             throw new RuntimeException('checkout_credit_wallet_missing');

@@ -152,6 +152,12 @@ final class Store
         return is_array($decoded) ? $decoded : null;
     }
 
+    public static function requiresManualDelivery(PDO $pdo, string $orderId): bool
+    {
+        $attempt = self::attempt($pdo, $orderId);
+        return $attempt !== null && !empty((self::definition($attempt, 'definition_snapshot') ?? [])['requires_delivery_report']);
+    }
+
     public static function secrets(array $row, string $column = 'secrets'): array
     {
         return Secrets::open((string) ($row[$column] ?? ''));
@@ -201,13 +207,20 @@ final class Store
         }
     }
 
-    public static function setStatus(PDO $pdo, int $id, string $status): bool
+    public static function setStatus(PDO $pdo, int $id, string $status, ?array $expected = null): bool
     {
         if (!in_array($status, ['draft', 'enabled', 'disabled'], true)) {
             return false;
         }
-        $stmt = $pdo->prepare('UPDATE custom_payment_gateway SET status = ?, updated_at = ? WHERE id = ?');
-        $stmt->execute([$status, time(), $id]);
+        $sql = 'UPDATE custom_payment_gateway SET status = ?, updated_at = ? WHERE id = ?';
+        $params = [$status, time(), $id];
+        if ($expected !== null) {
+            $sql .= ' AND status = ? AND config_version = ?';
+            $params[] = (string) $expected['status'];
+            $params[] = (int) $expected['config_version'];
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         return $stmt->rowCount() > 0;
     }
 

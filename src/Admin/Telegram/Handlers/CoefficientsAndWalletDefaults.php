@@ -2,6 +2,10 @@
 
 namespace Faoxima\Admin\Telegram\Handlers;
 
+use Faoxima\Admin\Keyboard\AdminBuildersHelpers;
+use Faoxima\Payments\Gateways\CustomGateway\Activation;
+use Faoxima\Payments\Gateways\CustomGateway\Store;
+
 /**
  * Handler stage. Inherited by value: $adminAction, $adminExecution, $backadmin, $dataget, $from_id, $message_id, $shopkeyboard, $textbotlang, $update, $user.
  * Inherited or exported by reference: $text, $value, $valuenew.
@@ -217,13 +221,68 @@ final class CoefficientsAndWalletDefaults
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, null, 'HTML');
                 }
             }
-            $Bot_Status = \Faoxima\Admin\Keyboard\AdminBuildersHelpers::buildPaymentGatewayKeyboard($textbotlang);
+            $Bot_Status = \Faoxima\Admin\Keyboard\AdminBuildersHelpers::buildPaymentGatewayKeyboard($textbotlang, \Faoxima\Admin\Keyboard\AdminBuildersHelpers::currentPaymentGatewayPage($update));
             Editmessagetext($from_id, $message_id, "📌 از لیست زیر میتوانید درگاه ها را مدیریت کنید.
 
 ⚠️ تیم فاکسیما هیچ تضمینی برای درگاه ها نخواهد داشت و استفاده  و تمامی مسئولیت ها به عهده شما می باشد", $Bot_Status);
             break;
+        case 16:
+            $Bot_Status = \Faoxima\Admin\Keyboard\AdminBuildersHelpers::buildPaymentGatewayKeyboard($textbotlang, (int) $dataget[1]);
+            Editmessagetext($from_id, $message_id, "📌 از لیست زیر میتوانید درگاه ها را مدیریت کنید.
+
+⚠️ تیم فاکسیما هیچ تضمینی برای درگاه ها نخواهد داشت و استفاده  و تمامی مسئولیت ها به عهده شما می باشد", $Bot_Status);
+            break;
+        case 17:
+            global $pdo;
+            if ($pdo instanceof \PDO) {
+                self::changeCustomGatewayStatus($pdo, $dataget, $from_id, $message_id, $textbotlang, $update);
+            }
+            break;
         }
 
         return true;
+    }
+
+    private static function changeCustomGatewayStatus(\PDO $pdo, array $match, $chatId, $messageId, array $language, $update): void
+    {
+        $id = (int) $match[1];
+        $action = $match[2];
+        $page = $action === 'enable' && isset($match[4]) ? (int) $match[4] : AdminBuildersHelpers::currentPaymentGatewayPage($update);
+        $notice = 'وضعیت یا تنظیمات درگاه تغییر کرده است. دوباره از فهرست انتخاب کنید.';
+
+        try {
+            $gateway = Store::gateway($pdo, $id);
+            if ($gateway === null) {
+                $notice = 'درگاه پیدا نشد.';
+            } elseif ($action === 'off' && $gateway['status'] === 'enabled') {
+                if (Store::setStatus($pdo, $id, 'disabled', $gateway)) {
+                    $notice = 'درگاه خاموش شد. پرداخت‌های قبلی همچنان قابل پیگیری هستند.';
+                }
+            } elseif ($action === 'on' && $gateway['status'] !== 'enabled') {
+                $version = (int) $gateway['config_version'];
+                $buttons = ['inline_keyboard' => [[
+                    ['text' => '✅ تأیید فعال‌سازی', 'callback_data' => "cpg_status_{$id}_enable_{$version}_{$page}"],
+                    ['text' => 'بازگشت', 'callback_data' => 'paygwnext_' . $page],
+                ]]];
+                $name = htmlspecialchars((string) $gateway['display_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                Editmessagetext($chatId, $messageId, "فعال‌سازی <b>{$name}</b>\n\n" . Activation::confirmation($gateway), json_encode($buttons));
+                return;
+            } elseif ($action === 'enable' && $gateway['status'] !== 'enabled'
+                && isset($match[4]) && (int) $match[3] === (int) $gateway['config_version']) {
+                $problems = Activation::problems($pdo, $gateway);
+                if ($problems !== []) {
+                    $notice = implode("\n", $problems);
+                } elseif (Store::setStatus($pdo, $id, 'enabled', $gateway)) {
+                    $notice = 'درگاه روشن شد.';
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[custom-payment-gateway] Telegram status: ' . get_class($e));
+            $notice = 'بررسی یا تغییر وضعیت درگاه انجام نشد. دوباره تلاش کنید.';
+        }
+
+        $keyboard = AdminBuildersHelpers::buildPaymentGatewayKeyboard($language, $page);
+        $text = htmlspecialchars($notice, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n\n📌 از لیست زیر می‌توانید درگاه‌ها را مدیریت کنید.";
+        Editmessagetext($chatId, $messageId, $text, $keyboard);
     }
 }

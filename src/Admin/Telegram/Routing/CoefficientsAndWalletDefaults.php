@@ -36,7 +36,13 @@ final class CoefficientsAndWalletDefaults
             return true;
         }
 
-        if ($text == "💎 مالی و گزارشات" && $adminrulecheck['rule'] == "administrator") {
+        if (preg_match('/^cpg_status_([1-9]\d{0,9})_(off|on|enable)(?:_(\d{1,10})_(\d{1,4}))?$/D', (string) $datain, $statusMatch)) {
+            if (($adminrulecheck['rule'] ?? null) !== 'administrator') {
+                return true;
+            }
+            $dataget = $statusMatch;
+            $adminAction = 17;
+        } elseif ($text == "💎 مالی و گزارشات" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 9;
         } elseif ($text == "🎁 کش بک تمدید" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 10;
@@ -50,6 +56,11 @@ final class CoefficientsAndWalletDefaults
             $adminAction = 14;
         } elseif (preg_match('/^editpayment-(.*)-(.*)/', $datain, $dataget)) {
             $adminAction = 15;
+        } elseif (preg_match('/^paygw(?:prev|next)_(\d{1,4})$/', (string) $datain, $gatewayPageMatch)) {
+            if (($adminrulecheck['rule'] ?? null) == "administrator") {
+                $dataget = $gatewayPageMatch;
+                $adminAction = 16;
+            }
         }
 
         if (!isset($adminAction)) {

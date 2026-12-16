@@ -279,7 +279,7 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'label' => (string) $customGateway['def']['name'] . ((string) $customGateway['status'] === 'draft' ? ' (آزمایشی)' : ''),
                 'icon'  => '💳',
                 'kind'  => 'form',
-                'purposes' => array_values((array) $customGateway['def']['purposes']),
+                'purposes' => array_values(\Faoxima\Payments\Gateways\CustomGateway\Checkout::purposes($customGateway['def'])),
             ];
         }
 

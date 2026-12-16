@@ -310,21 +310,42 @@ final class Schedules
         return implode("\n\n", $parts);
     }
 
-    public static function buildCronJobsKeyboard(): string
+    public const CRON_JOBS_PER_PAGE = 5;
+
+    public static function cronJobsPageOf(string $key): int
+    {
+        $index = array_search($key, array_map('strval', array_keys(self::getCronJobDefinitions())), true);
+        return $index === false ? 1 : intdiv((int) $index, self::CRON_JOBS_PER_PAGE) + 1;
+    }
+
+    public static function buildCronJobsKeyboard(int $page = 1): string
     {
         $definitions = self::getCronJobDefinitions();
         $schedules = self::loadCronSchedules();
         $eligibility = Eligibility::evaluate();
+        $totalPages = max(1, (int) ceil(count($definitions) / self::CRON_JOBS_PER_PAGE));
+        $page = min(max(1, $page), $totalPages);
+        $pageDefinitions = array_slice($definitions, ($page - 1) * self::CRON_JOBS_PER_PAGE, self::CRON_JOBS_PER_PAGE, true);
         $rows = [];
-        foreach ($definitions as $key => $definition) {
+        foreach ($pageDefinitions as $key => $definition) {
             $schedule = Eligibility::configuredSchedule((string) $key, $schedules[$key] ?? $definition['default'], $definition['default']);
             $scheduleLabel = self::describeCronSchedule($schedule);
             if (($eligibility[$key] ?? null) === false) $scheduleLabel = '⏸ ' . $scheduleLabel;
             $rows[] = [
-                ['text' => '⚙️ تنظیمات', 'callback_data' => "cronjob_config-{$key}"],
+                ['text' => '⚙️ تنظیمات', 'callback_data' => "cronjob_config-{$key}-{$page}"],
                 ['text' => $scheduleLabel, 'callback_data' => 'cronjob_display'],
                 ['text' => $definition['admin_label'], 'callback_data' => 'cronjob_display'],
             ];
+        }
+        if ($totalPages > 1) {
+            $navRow = [];
+            if ($page > 1) {
+                $navRow[] = ['text' => 'قبلی', 'callback_data' => 'cronjobs_page-' . ($page - 1)];
+            }
+            if ($page < $totalPages) {
+                $navRow[] = ['text' => 'بعدی', 'callback_data' => 'cronjobs_page-' . ($page + 1)];
+            }
+            $rows[] = $navRow;
         }
         $rows[] = [['text' => '⚙️ تنظیم ورکرها', 'callback_data' => 'cronworkers_settings']];
         $rows[] = [['text' => '🔙 بازگشت به تنظیمات کرون', 'callback_data' => 'featcat_crons']];

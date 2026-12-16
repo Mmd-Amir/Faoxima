@@ -46,7 +46,7 @@ final class BotRuntime
             $text = $head . "\n⏳ مهلت لینک پرداخت تمام شده است. اگر پرداخت کرده‌اید، نتیجه از درگاه پیگیری می‌شود و پس از تأیید ثبت خواهد شد.";
             $rows[] = [rx_payment_button('customgw', 'check_status', ['text' => '🔄 بررسی وضعیت', 'callback_data' => 'cgw_chk_' . $orderId])];
         } elseif ((int) $attempt['abandoned_at'] > 0) {
-            $text = $head . "\n🚫 از این پرداخت انصراف داده‌اید. اگر پرداخت قبلی بعداً در درگاه تأیید شود، مبلغ آن به کیف پول شما اضافه می‌شود.";
+            $text = $head . "\n🚫 از این پرداخت انصراف داده‌اید. " . self::latePaymentMessage($attempt);
         } else {
             $text = $head . "\n❌ این پرداخت انجام نشد یا منقضی شد. در صورت نیاز یک پرداخت جدید بسازید.";
         }
@@ -122,6 +122,13 @@ final class BotRuntime
         if (method_exists(\Faoxima\Core\Cache\RedisCache::class, 'rx_redis_del')) {
             \Faoxima\Core\Cache\RedisCache::rx_redis_del(\Faoxima\Core\Cache\RedisCache::rx_payment_status_cache_key($orderId, $userId));
         }
-        return ['ok' => true, 'message' => 'انصراف ثبت شد. لینک درگاه را دیگر استفاده نکنید؛ اگر پرداخت قبلی بعداً تأیید شود، مبلغ آن به کیف پول شما اضافه می‌شود.'];
+        return ['ok' => true, 'message' => 'انصراف ثبت شد. لینک درگاه را دیگر استفاده نکنید. ' . self::latePaymentMessage($attempt)];
+    }
+
+    private static function latePaymentMessage(array $attempt): string
+    {
+        return !empty((Store::definition($attempt, 'definition_snapshot') ?? [])['requires_delivery_report'])
+            ? 'پرداخت تأییدشدهٔ بعد از انصراف برای بررسی ارسال می‌شود.'
+            : 'اگر پرداخت قبلی بعداً در درگاه تأیید شود، مبلغ آن به کیف پول شما اضافه می‌شود.';
     }
 }

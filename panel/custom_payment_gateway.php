@@ -22,7 +22,7 @@ try {
 } catch (Throwable $exception) {
     error_log('[custom-payment-gateway] ' . get_class($exception) . ($exception instanceof PDOException ? ' SQLSTATE=' . (string) $exception->getCode() : ''));
     $page = ['available' => false, 'gateways' => [], 'editId' => 0, 'settings' => [], 'errors' => ['خواندن تنظیمات درگاه‌های سفارشی ممکن نشد. گزارش PHP همین درخواست را بررسی کنید.'],
-        'notice' => '', 'check' => null, 'credentialState' => '', 'secretState' => '', 'webhookUrl' => '', 'showForm' => false, 'importNotice' => false, 'secretStore' => false];
+        'notice' => '', 'check' => null, 'credentialState' => '', 'secondCredentialState' => '', 'secretState' => '', 'webhookUrl' => '', 'showForm' => false, 'importNotice' => false, 'secretStore' => false];
 }
 $esc = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $settings = is_array($page['settings']) ? $page['settings'] : [];
@@ -224,10 +224,15 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
             </select>
           </label>
           <label class="cpg-auth-header">نام هدر کلید <input class="form-control" dir="ltr" name="s[auth][header_name]" maxlength="64" placeholder="X-API-Key" value="<?= $esc($val('auth.header_name')) ?>"></label>
+          <label class="cpg-auth-second">نام هدر دوم <input class="form-control" dir="ltr" name="s[auth][second_header_name]" maxlength="64" placeholder="X-API-Secret" value="<?= $esc($val('auth.second_header_name')) ?>"></label>
           <label class="cpg-auth-body">نام فیلد شناسهٔ پذیرنده در بدنه <input class="form-control" dir="ltr" name="s[auth][body_field]" maxlength="200" placeholder="merchant_id" value="<?= $esc($val('auth.body_field')) ?>"></label>
           <label>کلید API یا شناسهٔ پذیرنده
             <input class="form-control" type="password" dir="ltr" name="credential" maxlength="500" autocomplete="new-password" placeholder="<?= $editing ? 'خالی = مقدار فعلی' : 'فقط روی سرور ذخیره می‌شود' ?>">
             <small><?= $esc($page['credentialState']) ?></small>
+          </label>
+          <label class="cpg-auth-second">اعتبارنامهٔ هدر دوم
+            <input class="form-control" type="password" dir="ltr" name="second_credential" maxlength="500" autocomplete="new-password">
+            <small><?= $esc($page['secondCredentialState']) ?></small>
           </label>
         </div>
         <p class="cpg-hint">کلید فقط روی سرور و به‌صورت رمزشده نگه داشته می‌شود و پس از ذخیره در مرورگر نمایش داده نمی‌شود. با احراز هویت در بدنه، استعلام باید POST باشد تا کلید در آدرس قرار نگیرد.</p>
@@ -246,7 +251,7 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
             <label>قالب بدنه <select class="form-control" name="s[operations][<?= $op ?>][encoding]"><?= $encodingOptions($op) ?></select></label>
             <?php if ($op === 'create'): ?>
               <label>هدر تکرارناپذیری (اختیاری) <input class="form-control" dir="ltr" name="s[operations][create][idempotency_header]" maxlength="64" placeholder="Idempotency-Key" value="<?= $esc($val('operations.create.idempotency_header')) ?>"></label>
-              <label>اعتبار کلید تکرارناپذیری به ساعت <input class="form-control" dir="ltr" type="number" min="1" max="720" name="s[operations][create][idempotency_ttl_hours]" placeholder="24" value="<?= $esc($val('operations.create.idempotency_ttl_hours') === '0' ? '' : $val('operations.create.idempotency_ttl_hours')) ?>"></label>
+              <label>اعتبار کلید تکرارناپذیری به ساعت <input class="form-control" dir="ltr" type="number" min="0" max="720" name="s[operations][create][idempotency_ttl_hours]" placeholder="0 = بدون تلاش مجدد" value="<?= $esc($val('operations.create.idempotency_header') === '' ? '' : $val('operations.create.idempotency_ttl_hours')) ?>"></label>
             <?php endif ?>
           </div>
           <h3 class="cpg-subtitle">فیلدهای درخواست</h3>
@@ -257,6 +262,16 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
         </div>
       </fieldset>
       <?php endforeach ?>
+
+      <fieldset><legend>استعلام دومرحله‌ای (اختیاری)</legend>
+        <p class="cpg-hint">اگر درگاه ابتدا فهرست تراکنش‌ها را برمی‌گرداند، در مسیر استعلام اصلی از <code dir="ltr">{transaction_id}</code> استفاده کنید.</p>
+        <div class="custom-api-grid">
+          <label>مسیر GET فهرست <input class="form-control" dir="ltr" name="s[operations][status][lookup][path]" maxlength="300" placeholder="/v1/payments/{payment_id}" value="<?= $esc($val('operations.status.lookup.path')) ?>"></label>
+          <label>فیلد فهرست در پاسخ <input class="form-control" dir="ltr" name="s[operations][status][lookup][list_field]" maxlength="200" placeholder="transactions" value="<?= $esc($val('operations.status.lookup.list_field')) ?>"></label>
+          <label>فیلد شناسه در هر تراکنش <input class="form-control" dir="ltr" name="s[operations][status][lookup][id_field]" maxlength="200" placeholder="transaction_id" value="<?= $esc($val('operations.status.lookup.id_field')) ?>"></label>
+          <label>فیلد وضعیت در هر تراکنش <input class="form-control" dir="ltr" name="s[operations][status][lookup][status_field]" maxlength="200" placeholder="status" value="<?= $esc($val('operations.status.lookup.status_field')) ?>"></label>
+        </div>
+      </fieldset>
 
       <fieldset class="cpg-op cpg-op--check"><legend>تست اتصال (اختیاری)</legend>
         <label class="custom-api-check"><input type="checkbox" name="s[operations][check][enabled]" value="1" <?= $checked('operations.check.enabled') ?>> درگاه یک مسیر GET خواندنی بدون اثر جانبی دارد</label>
@@ -279,8 +294,10 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
       <fieldset><legend>صفحهٔ پرداخت مشتری</legend>
         <div class="custom-api-grid">
           <label>دامنه‌های مجاز صفحهٔ پرداخت <input class="form-control" dir="ltr" name="s[checkout][allowed_hosts]" maxlength="600" placeholder="pay.example.test" value="<?= $esc($val('checkout.allowed_hosts')) ?>"></label>
-          <label>اعتبار لینک (دقیقه) <input class="form-control" type="number" dir="ltr" name="s[checkout][ttl_minutes]" min="5" max="1440" value="<?= $esc($val('checkout.ttl_minutes', '30')) ?>"></label>
+          <label>اعتبار لینک (دقیقه) <input class="form-control" type="number" dir="ltr" name="s[checkout][ttl_minutes]" min="1" max="1440" value="<?= $esc($val('checkout.ttl_minutes', '30')) ?>"></label>
         </div>
+        <label class="custom-api-check"><input type="checkbox" name="s[requires_delivery_report]" value="1" <?= $checked('requires_delivery_report') ?>> درگاه به ثبت تحویل کالا یا سرویس نیاز دارد</label>
+        <p class="cpg-hint">بعد از شارژ موفق کیف پول یا تحویل سرویس، تحویل را دستی در درگاه ثبت کنید.</p>
         <p class="cpg-hint">مشتری فقط به آدرس HTTPS روی همین دامنه‌ها فرستاده می‌شود. این فرم شمارهٔ کارت، CVV2، رمز یا کد یک‌بارمصرف دریافت نمی‌کند.</p>
       </fieldset>
 
@@ -338,16 +355,24 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
     </form>
 
     <?php if ($editing && $current !== null): ?>
+    <?php $manualDelivery = !empty($settings['requires_delivery_report']); ?>
     <section class="card custom-api-form" aria-labelledby="cpgStatusTitle">
       <div class="card__head"><h2 class="card__title" id="cpgStatusTitle">وضعیت درگاه: <?= $esc($statusLabels[$current['status']] ?? $current['status']) ?></h2></div>
       <?php if ($current['status'] === 'enabled'): ?>
-        <p>این درگاه برای مشتریان نمایش داده می‌شود. با غیرفعال‌سازی، از پرداخت‌های جدید حذف می‌شود اما پرداخت‌های قبلی همچنان پیگیری و تکمیل می‌شوند.</p>
+        <?php if ($manualDelivery): ?>
+          <p>درگاه در حالت اصلی برای کاربردهای انتخاب‌شده به مشتریان نمایش داده می‌شود. بعد از شارژ موفق کیف پول یا تحویل سرویس، تحویل را در درگاه ثبت کنید.</p>
+        <?php else: ?>
+          <p>این درگاه برای مشتریان نمایش داده می‌شود. با غیرفعال‌سازی، از پرداخت‌های جدید حذف می‌شود اما پرداخت‌های قبلی همچنان پیگیری و تکمیل می‌شوند.</p>
+        <?php endif ?>
         <form method="post" action="custom_payment_gateway.php">
           <?= Csrf::fx_csrf_field() ?>
           <input type="hidden" name="edit_id" value="<?= (int) $current['id'] ?>">
           <button class="btn btn-outline" type="submit" name="intent" value="disable">غیرفعال‌سازی</button>
         </form>
       <?php else: ?>
+        <?php if ($manualDelivery): ?>
+          <p>با فعال‌سازی در حالت اصلی، درگاه برای کاربردهای انتخاب‌شده به مشتریان نمایش داده می‌شود.</p>
+        <?php else: ?>
         <ol class="cpg-steps">
           <li>وب‌هوک (در صورت پشتیبانی) را در پنل درگاه ثبت کنید.</li>
           <li>حالت «آزمایشی» را با آدرس و کلید sandbox ذخیره کنید. پیش‌نویسِ آزمایشی فقط برای ادمین‌های ربات در ربات و مینی‌اپ نمایش داده می‌شود و مشتریان آن را نمی‌بینند.</li>
@@ -355,10 +380,15 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
           <li>بررسی کنید پرداخت موفق خودکار تأیید می‌شود، وب‌هوک با امضای نادرست رد می‌شود و پرداخت ناموفق تأیید نمی‌شود.</li>
           <li>سپس حالت را به اصلی تغییر دهید، کلید اصلی را وارد و ذخیره کنید و درگاه را فعال کنید.</li>
         </ol>
+        <?php endif ?>
         <form method="post" action="custom_payment_gateway.php">
           <?= Csrf::fx_csrf_field() ?>
           <input type="hidden" name="edit_id" value="<?= (int) $current['id'] ?>">
-          <label class="custom-api-check"><input type="checkbox" name="confirm_sandbox" value="1" required> پرداخت آزمایشی، تأیید خودکار و رد وب‌هوک نامعتبر را بررسی کرده‌ام</label>
+          <?php if ($manualDelivery): ?>
+            <label class="custom-api-check"><input type="checkbox" name="confirm_manual_delivery" value="1" required> بعد از شارژ موفق کیف پول یا تحویل سرویس، تحویل را دستی در درگاه ثبت می‌کنم</label>
+          <?php else: ?>
+            <label class="custom-api-check"><input type="checkbox" name="confirm_sandbox" value="1" required> پرداخت آزمایشی، تأیید خودکار و رد وب‌هوک نامعتبر را بررسی کرده‌ام</label>
+          <?php endif ?>
           <div class="custom-api-buttons">
             <button class="btn" type="submit" name="intent" value="enable">فعال‌سازی درگاه</button>
             <?php if ($current['status'] === 'draft'): ?><span class="cpg-hint">پیش‌نویس‌ها به مشتری نمایش داده نمی‌شوند.</span><?php endif ?>

@@ -102,6 +102,15 @@ final class Refunds
             } else {
                 $pdo->exec('SAVEPOINT ' . $savepoint);
             }
+            $customGateway = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, $orderId);
+            if ($customGateway !== null && \Faoxima\Payments\Gateways\CustomGateway\Store::requiresManualDelivery($pdo, $orderId)) {
+                if ($ownTx) {
+                    $pdo->rollBack();
+                } else {
+                    $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+                }
+                return 'failed';
+            }
             $note = '[auto-refund: ' . $description . ' at ' . date('Y-m-d H:i:s') . ']';
             $claim = $pdo->prepare(
                 "UPDATE Payment_report SET direct_payment_done = 1, "

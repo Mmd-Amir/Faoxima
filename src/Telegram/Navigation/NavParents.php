@@ -481,7 +481,7 @@ final class NavParents
         if (strpos($step, 'get_remna_') === 0) {
             return 'PanelMenu';
         }
-        if (strpos($step, 'cronjob_get_hour-') === 0) {
+        if (strpos($step, 'cronjob_get_hour-') === 0 || strpos($step, 'cronjob_set_value-') === 0) {
             return 'cronjobs';
         }
         return null;
@@ -847,7 +847,14 @@ final class NavParents
 
             case 'cronjobs':
                 if (method_exists(\Faoxima\Core\Cron\Schedules::class, 'buildCronJobsKeyboard')) {
-                    $send(\Faoxima\Core\Cron\Schedules::buildCronJobsKeyboard(), $msg);
+                    $cronPage = 1;
+                    $cronStep = (string) ($user['step'] ?? '');
+                    if (preg_match('/^cronjob_set_value-(\d{1,6})$/D', $cronStep, $cronMatch)) {
+                        $cronPage = (int) $cronMatch[1];
+                    } elseif (preg_match('/^cronjob_get_hour-(lottery|statusday)(?:-(\d{1,6}))?$/D', $cronStep, $cronMatch)) {
+                        $cronPage = (int) ($cronMatch[2] ?? \Faoxima\Core\Cron\Schedules::cronJobsPageOf($cronMatch[1]));
+                    }
+                    $send(\Faoxima\Core\Cron\Schedules::buildCronJobsKeyboard($cronPage), $msg);
                     \Faoxima\Telegram\Navigation\Steps::step('admin_nav_cron_jobs', $from_id);
                     self::rxNavSetState($from_id, 'cronjobs');
                     return true;

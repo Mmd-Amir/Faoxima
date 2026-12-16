@@ -28,6 +28,7 @@ final class Eligibility
     private const PANEL_TYPE_JOBS = [
         'remnawave_usage' => [['remnawave'], 'ثبت حداقل یک پنل رمن‌ویو'],
         'ip_block_notify' => [['x-ui_single', 'rebecca'], 'ثبت حداقل یک پنل ثنایی (3x-ui) یا ربکا'],
+        'xui_inbound_sync' => [['x-ui_single'], 'ثبت حداقل یک پنل ثنایی (3x-ui)'],
     ];
 
     private const FEATURE_JOBS = [
@@ -101,6 +102,11 @@ final class Eligibility
         return $schedules;
     }
 
+    public static function evaluatePanelJob(string $jobKey, PDO $pdo): ?bool
+    {
+        return self::panelJobEligibility($jobKey, self::panelRows($pdo));
+    }
+
     public static function evaluate(?PDO $pdo = null): array
     {
         $pdo = $pdo instanceof PDO ? $pdo : (\Faoxima\Core\Database\Db::runtimeReady() ? \Faoxima\Core\Database\Db::getDatabaseConnection() : null);
@@ -125,8 +131,8 @@ final class Eligibility
         }
 
         $panels = self::panelRows($pdo);
-        foreach (self::PANEL_TYPE_JOBS as $jobKey => $rule) {
-            $result[$jobKey] = $panels === null ? null : self::hasPanelType($panels, $rule[0]);
+        foreach (array_keys(self::PANEL_TYPE_JOBS) as $jobKey) {
+            $result[$jobKey] = self::panelJobEligibility($jobKey, $panels);
         }
 
         $result['public_log_drain'] = self::publicReportsEnabled($pdo);
@@ -188,8 +194,12 @@ final class Eligibility
         }
     }
 
-    private static function hasPanelType(array $panels, array $types): bool
+    private static function panelJobEligibility(string $jobKey, ?array $panels): ?bool
     {
+        $types = self::PANEL_TYPE_JOBS[$jobKey][0] ?? null;
+        if ($panels === null || $types === null) {
+            return null;
+        }
         foreach ($panels as $panel) {
             if (in_array(trim((string) ($panel['type'] ?? '')), $types, true)) {
                 return true;

@@ -129,7 +129,7 @@ final class Mapper
     public static function path(string $template, array $vars): ?string
     {
         $missing = false;
-        $path = preg_replace_callback('/\{(payment_id|merchant_ref)\}/', static function (array $m) use ($vars, &$missing): string {
+        $path = preg_replace_callback('/\{(payment_id|merchant_ref|transaction_id)\}/', static function (array $m) use ($vars, &$missing): string {
             $value = (string) ($vars[$m[1] === 'merchant_ref' ? 'order_ref' : $m[1]] ?? '');
             if ($value === '') {
                 $missing = true;
@@ -183,6 +183,13 @@ final class Mapper
                 $headers[] = 'Authorization: Bearer ' . $credential;
             } elseif ($type === 'header') {
                 $headers[] = (string) $auth['header_name'] . ': ' . $credential;
+            } elseif ($type === 'dual_header') {
+                $second = (string) ($secrets['second_credential'] ?? '');
+                if (!Secrets::validCredential($second)) {
+                    return null;
+                }
+                $headers[] = (string) $auth['header_name'] . ': ' . $credential;
+                $headers[] = (string) $auth['second_header_name'] . ': ' . $second;
             } elseif ($type === 'body') {
                 self::set($body, (string) $auth['body_field'], $credential);
             } else {

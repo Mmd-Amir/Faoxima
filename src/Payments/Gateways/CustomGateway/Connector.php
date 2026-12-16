@@ -36,7 +36,7 @@ final class Connector
     public static function endpoint(string $url): ?array
     {
         $url = trim($url);
-        if (strlen($url) > 200 || !preg_match('~^(https://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)((?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*)/?$~D', $url, $parts)) {
+        if (strlen($url) > 200 || !preg_match('#^(https://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?)((?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*)/?$#D', $url, $parts)) {
             return null;
         }
         $origin = Http::origin($parts[1]);

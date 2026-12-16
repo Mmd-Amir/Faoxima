@@ -117,6 +117,14 @@ final class Verification
     public static function fetch(PDO $pdo, array $attempt, array $definition, array $secrets, string $operation): array
     {
         $vars = Checkout::vars($attempt, $definition);
+        $lookup = $operation === 'status' ? ($definition['operations']['status']['lookup'] ?? []) : [];
+        if ($lookup !== []) {
+            $resolved = self::lookupTransaction($attempt, $definition, $vars, $secrets, $lookup);
+            if (!isset($resolved['transaction_id'])) {
+                return $resolved;
+            }
+            $vars['transaction_id'] = $resolved['transaction_id'];
+        }
         $request = Mapper::request($definition, $operation, $vars, $secrets);
         if ($request === null) {
             return ['state' => 'error', 'reason' => 'request_build_failed', 'retry_after' => 0];
@@ -174,6 +182,9 @@ final class Verification
             }
         }
         $txRef = (string) ($map['transaction_ref'] ?? '') !== '' ? (string) (Mapper::scalar($json, (string) $map['transaction_ref']) ?? '') : '';
+        if ($lookup !== [] && ($remoteId !== $storedId || $txRef !== $vars['transaction_id'])) {
+            $mismatch = $remoteId !== $storedId ? 'payment_id_mismatch' : 'transaction_reference_mismatch';
+        }
         if ($local === 'unknown' && $remote !== null) {
             Http::log('CUSTOM_GATEWAY_UNMAPPED_STATUS', 'Provider status is not mapped', ['order_id' => (string) $attempt['id_order'], 'status' => mb_substr($remote, 0, 64)]);
         }
@@ -185,6 +196,40 @@ final class Verification
             'tx_ref' => $txRef,
             'payment_id' => (string) ($remoteId ?? ''),
         ];
+    }
+
+    private static function lookupTransaction(array $attempt, array $definition, array $vars, array $secrets, array $lookup): array
+    {
+        $definition['operations']['status'] = ['enabled' => true, 'method' => 'GET', 'path' => $lookup['path']];
+        $request = Mapper::request($definition, 'status', $vars, $secrets);
+        if ($request === null) {
+            return ['state' => 'error', 'reason' => 'request_build_failed'];
+        }
+        $response = Http::request((string) $attempt['api_origin'], 'GET', $request['path'], $request['headers'], null, 6000, true);
+        $status = (int) $response['status'];
+        if ($status === 401 || $status === 403) {
+            return ['state' => 'auth', 'reason' => 'http_' . $status];
+        }
+        [$found, $rows] = Mapper::find($response['json'] ?? null, $lookup['list_field']);
+        if (!$response['ok'] || $status < 200 || $status >= 300 || !$found || !is_array($rows) || !array_is_list($rows)) {
+            return ['state' => 'retry', 'reason' => 'transaction_lookup_failed', 'retry_after' => (int) $response['retry_after']];
+        }
+        $pending = ['state' => 'ok', 'local' => 'pending', 'remote' => '', 'mismatch' => '', 'tx_ref' => '', 'payment_id' => ''];
+        $candidates = [];
+        foreach ($rows as $row) {
+            if (Mapper::status($definition['status_map'], Mapper::scalar($row, $lookup['status_field'])) !== 'confirmed') {
+                continue;
+            }
+            $id = Mapper::scalar($row, $lookup['id_field']);
+            if ($id === null || !preg_match('/^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,190}$/D', $id)) {
+                return array_replace($pending, ['mismatch' => 'transaction_reference_mismatch']);
+            }
+            $candidates[$id] = $id;
+        }
+        if (count($candidates) > 1) {
+            return array_replace($pending, ['mismatch' => 'multiple_confirmed_transactions']);
+        }
+        return $candidates === [] ? $pending : ['transaction_id' => reset($candidates)];
     }
 
     private static function transient(PDO $pdo, array $attempt, array $observed): array
@@ -351,6 +396,12 @@ final class Verification
     {
         $orderId = (string) $attempt['id_order'];
         $previous = strtolower((string) $report['payment_Status']);
+        if (($previous === 'cancelled' || (int) ($attempt['abandoned_at'] ?? 0) > 0)
+            && !empty((Store::definition($attempt, 'definition_snapshot') ?? [])['requires_delivery_report'])) {
+            Store::updateAttempt($pdo, $orderId, ['state' => 'review'], ['confirmed']);
+            self::toReview($pdo, $setting, $attempt, 'manual_delivery_cancelled_payment');
+            return ['state' => 'review', 'reason' => 'manual_delivery_cancelled_payment'];
+        }
         if ($previous === 'cancelled') {
             $stmt = $pdo->prepare("UPDATE Payment_report SET payment_Status = 'expire' WHERE id_order = ? AND Payment_Method = ? AND payment_Status = 'cancelled'");
             $stmt->execute([$orderId, Store::METHOD]);
@@ -425,6 +476,8 @@ final class Verification
             'amount_mismatch' => 'مبلغ اعلام‌شده با سفارش برابر نیست',
             'amount_missing' => 'درگاه مبلغ پرداخت را برنگرداند',
             'currency_mismatch' => 'ارز اعلام‌شده با سفارش برابر نیست',
+            'transaction_reference_mismatch' => 'شناسهٔ تراکنش در پاسخ جزئیات با نتیجهٔ جست‌وجو مطابقت ندارد',
+            'multiple_confirmed_transactions' => 'درگاه چند تراکنش تأییدشده برای یک پرداخت برگرداند',
             'payment_id_mismatch' => 'شناسهٔ پرداخت درگاه با سفارش برابر نیست',
             'payment_id_missing' => 'درگاه شناسهٔ پرداخت را برنگرداند',
             'reference_mismatch' => 'شناسهٔ سفارش با سفارش فاکسیما برابر نیست',

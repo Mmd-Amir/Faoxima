@@ -12,6 +12,7 @@ final class Definition
     public const AUTH_TYPES = [
         'bearer' => 'Bearer ثابت در هدر Authorization',
         'header' => 'کلید API در هدر دلخواه',
+        'dual_header' => 'دو اعتبارنامه در دو هدر',
         'body' => 'شناسهٔ پذیرنده در بدنهٔ درخواست',
     ];
     public const ENCODINGS = ['json' => 'JSON', 'form' => 'فرم (x-www-form-urlencoded)'];
@@ -90,7 +91,7 @@ final class Definition
     ];
     public const SETTINGS_KEYS = [
         'name', 'gateway_key', 'mode', 'api_origin', 'test_api_origin', 'order_ref_format', 'amount', 'purposes',
-        'auth', 'operations', 'status_map', 'checkout', 'webhook', 'notes',
+        'auth', 'operations', 'status_map', 'checkout', 'webhook', 'notes', 'requires_delivery_report',
     ];
 
     private const SECRET_NAME = '/(?:secret|token|passw|api[_-]?key|apikey|authorization|private|signature|credential|cookie)/i';
@@ -168,19 +169,26 @@ final class Definition
         $auth = is_array($input['auth'] ?? null) ? $input['auth'] : [];
         $authType = self::text($auth['type'] ?? '');
         $headerName = self::text($auth['header_name'] ?? '');
+        $secondHeader = self::text($auth['second_header_name'] ?? '');
         $bodyField = self::text($auth['body_field'] ?? '');
         if (!isset(self::AUTH_TYPES[$authType])) {
             $errors[] = 'روش احراز هویت را انتخاب کنید.';
-        } elseif ($authType === 'header' && (!preg_match('/^[A-Za-z0-9-]{1,64}$/D', $headerName) || in_array(strtolower($headerName), self::FORBIDDEN_HEADERS, true))) {
+        } elseif (in_array($authType, ['header', 'dual_header'], true) && !self::validAuthHeader($headerName)) {
             $errors[] = 'نام هدر کلید API را طبق مستندات درگاه وارد کنید، مانند X-API-Key.';
         } elseif ($authType === 'body' && !self::validField($bodyField)) {
             $errors[] = 'نام فیلد شناسهٔ پذیرنده در بدنه را وارد کنید، مانند merchant_id.';
         }
         $def['auth'] = [
             'type' => $authType,
-            'header_name' => $authType === 'header' ? $headerName : '',
+            'header_name' => in_array($authType, ['header', 'dual_header'], true) ? $headerName : '',
             'body_field' => $authType === 'body' ? $bodyField : '',
         ];
+        if ($authType === 'dual_header') {
+            if (!self::validAuthHeader($secondHeader) || strcasecmp($secondHeader, $headerName) === 0) {
+                $errors[] = 'نام هدر دوم باید معتبر و با هدر اول متفاوت باشد.';
+            }
+            $def['auth']['second_header_name'] = $secondHeader;
+        }
 
         $ops = is_array($input['operations'] ?? null) ? $input['operations'] : [];
         $def['operations'] = [
@@ -228,8 +236,8 @@ final class Definition
             $errors[] = 'یک تا پنج دامنهٔ مجاز برای صفحهٔ پرداخت مشتری وارد کنید.';
         }
         $ttl = self::int($checkout['ttl_minutes'] ?? null);
-        if ($ttl === null || $ttl < 5 || $ttl > 1440) {
-            $errors[] = 'اعتبار لینک پرداخت باید بین ۵ تا ۱۴۴۰ دقیقه باشد.';
+        if ($ttl === null || $ttl < 1 || $ttl > 1440) {
+            $errors[] = 'اعتبار لینک پرداخت باید بین ۱ تا ۱۴۴۰ دقیقه باشد.';
         }
         $def['checkout'] = ['allowed_hosts' => array_values($hosts), 'ttl_minutes' => (int) $ttl];
 
@@ -240,6 +248,9 @@ final class Definition
             $errors[] = 'یادداشت حداکثر ۶۰۰ نویسه است.';
         }
         $def['notes'] = $notes;
+        if (self::flag($input['requires_delivery_report'] ?? false)) {
+            $def['requires_delivery_report'] = true;
+        }
 
         if ($authType === 'body') {
             foreach (['status', 'verify'] as $op) {
@@ -257,6 +268,11 @@ final class Definition
 
         $errors = array_values(array_unique($errors));
         return ['definition' => $errors === [] ? $def : null, 'errors' => $errors, 'draft' => $def];
+    }
+
+    private static function validAuthHeader(string $name): bool
+    {
+        return preg_match('/^[A-Za-z0-9-]{1,64}$/D', $name) === 1 && !in_array(strtolower($name), self::FORBIDDEN_HEADERS, true);
     }
 
     public static function operationLabel(string $operation): string
@@ -282,7 +298,12 @@ final class Definition
             $errors[] = 'متد HTTP عملیات «' . $label . '» باید یکی از ' . implode('، ', self::OPERATION_METHODS[$name]) . ' باشد.';
         }
         $path = self::text($op['path'] ?? '');
+        $lookup = $name === 'status' && is_array($op['lookup'] ?? null) ? $op['lookup'] : [];
+        $lookupPath = self::text($lookup['path'] ?? '');
         $placeholders = $name === 'create' || $name === 'check' ? ($name === 'create' ? ['merchant_ref'] : []) : ['payment_id', 'merchant_ref'];
+        if ($lookupPath !== '') {
+            $placeholders[] = 'transaction_id';
+        }
         if (!self::validPath($path, $placeholders)) {
             $errors[] = 'مسیر نسبی عملیات «' . $label . '» معتبر نیست. با / شروع کنید، دامنه ننویسید و فقط از '
                 . ($placeholders === [] ? 'مسیر ثابت' : implode(' و ', array_map(static fn ($p) => '{' . $p . '}', $placeholders)))
@@ -368,8 +389,8 @@ final class Definition
             $ttl = 0;
             if ($idem !== '') {
                 $ttl = self::text($op['idempotency_ttl_hours'] ?? '') === '' ? 24 : self::int($op['idempotency_ttl_hours']);
-                if ($ttl === null || $ttl < 1 || $ttl > 720) {
-                    $errors[] = 'مدت اعتبار کلید تکرارناپذیری ساخت پرداخت باید عدد صحیح بین ۱ تا ۷۲۰ ساعت باشد.';
+                if ($ttl === null || $ttl < 0 || $ttl > 720) {
+                    $errors[] = 'مدت اعتبار کلید تکرارناپذیری باید بین ۰ تا ۷۲۰ ساعت باشد. مقدار ۰ تلاش مجدد خودکار را غیرفعال می‌کند.';
                     $ttl = 0;
                 }
             }
@@ -380,12 +401,12 @@ final class Definition
         $response = is_array($op['response'] ?? null) ? $op['response'] : [];
         $mapped = [];
         foreach ($responseKeys as $field => $fieldLabel) {
-            $path = self::text($response[$field] ?? '');
-            if ($path !== '' && !self::validField($path)) {
+            $fieldPath = self::text($response[$field] ?? '');
+            if ($fieldPath !== '' && !self::validField($fieldPath)) {
                 $errors[] = 'مسیر پاسخ «' . $fieldLabel . '» در عملیات «' . $label . '» معتبر نیست؛ برای فیلد تودرتو از نقطه استفاده کنید.';
-                $path = '';
+                $fieldPath = '';
             }
-            $mapped[$field] = $path;
+            $mapped[$field] = $fieldPath;
         }
         if ($name === 'create' && ($mapped['payment_id'] === '' || $mapped['checkout_url'] === '')) {
             $errors[] = 'در پاسخ ساخت پرداخت، مسیر شناسهٔ پرداخت و آدرس صفحهٔ پرداخت الزامی است.';
@@ -401,8 +422,20 @@ final class Definition
         if ($name === 'verify' && $mapped['status'] === '') {
             $errors[] = 'در پاسخ تأیید نهایی، مسیر وضعیت الزامی است.';
         }
+        if ($lookupPath !== '') {
+            $listField = self::text($lookup['list_field'] ?? '');
+            $idField = self::text($lookup['id_field'] ?? '');
+            $statusField = self::text($lookup['status_field'] ?? '');
+            if ($method !== 'GET' || !str_contains($path, '{transaction_id}')
+                || !self::validPath($lookupPath, ['payment_id']) || !str_contains($lookupPath, '{payment_id}')
+                || !self::validField($listField) || !self::validField($idField) || !self::validField($statusField)
+                || $mapped['payment_id'] === '' || $mapped['currency'] === '' || $mapped['transaction_ref'] === '') {
+                $errors[] = 'برای استعلام دومرحله‌ای، مسیر GET فهرست با شناسهٔ پرداخت، مسیر GET جزئیات با شناسهٔ تراکنش و نگاشت وضعیت، ارز و هر دو شناسه را وارد کنید.';
+            }
+            $out['lookup'] = ['path' => $lookupPath, 'list_field' => $listField, 'id_field' => $idField, 'status_field' => $statusField];
+        }
         if ($name === 'status' || $name === 'verify') {
-            $identity = strpos($path, '{payment_id}') !== false || strpos($path, '{merchant_ref}') !== false;
+            $identity = $lookupPath !== '' || strpos($path, '{payment_id}') !== false || strpos($path, '{merchant_ref}') !== false;
             foreach ($rows as $row) {
                 if ($row['source'] === 'var' && in_array($row['value'], ['payment_id', 'order_ref'], true)) {
                     $identity = true;
@@ -537,7 +570,7 @@ final class Definition
     public static function canRecoverByReference(array $definition): bool
     {
         $status = $definition['operations']['status'] ?? [];
-        if ((string) ($status['response']['merchant_ref'] ?? '') === '' || strpos((string) ($status['path'] ?? ''), '{payment_id}') !== false) {
+        if (!empty($status['lookup']) || (string) ($status['response']['merchant_ref'] ?? '') === '' || strpos((string) ($status['path'] ?? ''), '{payment_id}') !== false) {
             return false;
         }
         foreach ((array) ($status['body'] ?? []) as $row) {

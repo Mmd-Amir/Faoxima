@@ -9,6 +9,34 @@ namespace Faoxima\Telegram\Keyboard;
  */
 final class PaymentMethods
 {
+    public static function forWalletCharge(?string $keyboard, $pdo, $userId, int $amount): ?string
+    {
+        $layout = json_decode($keyboard ?? '', true);
+        if (!is_array($layout['inline_keyboard'] ?? null)) {
+            return $keyboard;
+        }
+
+        $eligibleCallbacks = [];
+        foreach (\Faoxima\Payments\Gateways\CustomGateway\Checkout::enabledGateways($pdo, $userId) as $gateway) {
+            if (\Faoxima\Payments\Gateways\CustomGateway\Checkout::admissible($gateway, $amount, '') === '') {
+                $eligibleCallbacks['cgw_pay_' . $gateway['gateway_key']] = true;
+            }
+        }
+
+        $rows = [];
+        foreach ($layout['inline_keyboard'] as $row) {
+            $buttons = array_filter($row, static function (array $button) use ($eligibleCallbacks): bool {
+                $callback = (string) ($button['callback_data'] ?? '');
+                return !str_starts_with($callback, 'cgw_pay_') || isset($eligibleCallbacks[$callback]);
+            });
+            if ($buttons !== []) {
+                $rows[] = array_values($buttons);
+            }
+        }
+        $layout['inline_keyboard'] = $rows;
+        return json_encode($layout, JSON_THROW_ON_ERROR);
+    }
+
     public static function handle(
         $_rx_pay_styles,
         $datatextbot,

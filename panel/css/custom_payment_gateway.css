@@ -26,7 +26,8 @@
   .pcn-notify:not(:has(input[name="c[notifications]"]:checked)) .cpg-webhook-body { display: none; }
   .cpg-op--verify:not(:has(input[name="s[operations][verify][enabled]"]:checked)) .cpg-op-body { display: none; }
   .cpg-op--check:not(:has(input[name="s[operations][check][enabled]"]:checked)) .cpg-op-body { display: none; }
-  .cpg-auth:not(:has(select[name="s[auth][type]"] option[value="header"]:checked)) .cpg-auth-header { display: none; }
+  .cpg-auth:not(:has(select[name="s[auth][type]"] option:is([value="header"], [value="dual_header"]):checked)) .cpg-auth-header { display: none; }
+  .cpg-auth:not(:has(select[name="s[auth][type]"] option[value="dual_header"]:checked)) .cpg-auth-second { display: none; }
   .cpg-auth:not(:has(select[name="s[auth][type]"] option[value="body"]:checked)) .cpg-auth-body { display: none; }
 }
 @media (max-width: 640px) {
