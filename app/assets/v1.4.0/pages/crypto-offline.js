@@ -1,9 +1,10 @@
 import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, copyToClipboard, toast, blobToDataUrl } from '../utils.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
-import { hapticImpact, hapticNotify, showConfirm } from '../telegram.js?v=0.0.52';
-import { startGatewayWatch } from './gateway-watch.js?v=5';
+import { hapticImpact, hapticNotify } from '../telegram.js?v=0.0.52';
+import { startGatewayWatch } from './gateway-watch.js?v=6';
 import { getToken } from '../state.js';
+import { cancelInvoice, showOpenInvoice } from '../payment-view.js?v=3';
 
 
 function iconForCurrency(code) {
@@ -191,14 +192,7 @@ export function renderCryptoOffline(view, opts = {}) {
             if (!state.invoice) throw new Error('پاسخ سرور خالی بود');
             if (state.invoice.kind === 'active_invoice') {
                 const active = state.invoice;
-                view.innerHTML = `
-                    <div class="empty">
-                        ${icon('clock', 'class="ico ico-xxl ico-warn"')}
-                        <h3>فاکتور فعال تترامیناتور</h3>
-                        <p class="muted">${escapeHtml(active.message || '')}</p>
-                        <a class="btn btn-primary mt-md" href="#/watch/${encodeURIComponent(String(active.order_id || ''))}">ادامه یا انصراف از پرداخت قبلی</a>
-                    </div>`;
-                return;
+                throw Object.assign(new Error(active.message), { data: { obj: active } });
             }
             renderInvoiceView();
         } catch (err) {
@@ -215,6 +209,17 @@ export function renderCryptoOffline(view, opts = {}) {
                 </div>`;
             setupBack(() => step1Currencies());
             view.querySelector('#retry-invoice').addEventListener('click', () => step3Invoice());
+            if (showOpenInvoice(view, err, { onCancelled: () => {
+                const title = view.querySelector('.empty h3');
+                if (title) title.textContent = 'برای ایجاد فاکتور جدید ادامه دهید';
+                view.querySelector('.empty p')?.remove();
+                const retry = view.querySelector('#retry-invoice');
+                if (retry) retry.textContent = 'دریافت فاکتور جدید';
+            } })) {
+                view.querySelector('.empty h3').textContent = 'پرداخت قبلی';
+                view.querySelector('.empty p')?.remove();
+                view.querySelector('#retry-invoice').textContent = 'تلاش برای پرداخت جدید';
+            }
         }
     }
 
@@ -291,20 +296,19 @@ export function renderCryptoOffline(view, opts = {}) {
                         ${icon('check', 'class="ico ico-leading"')}
                         <span>${isAuto ? 'بررسی وضعیت پرداخت' : 'پرداخت کردم — ارسال هش'}</span>
                     </button>
+                    <button class="btn btn-ghost btn-block mt-sm" type="button" id="crypto-cancel-invoice">لغو فاکتور</button>
                 </div>
             </article>`;
         setupBack(() => {
-            (async () => {
-                const ok = await showConfirm('فاکتور لغو شود؟ این فاکتور به‌صورت خودکار باطل می‌شود و نمی‌توانید با همان مبلغ مجدداً پرداخت کنید.');
-                if (!ok) return;
-                try {
-                    await call('crypto_cancel_invoice', {
-                        method: 'POST',
-                        body: { order_id: inv.order_id },
-                    });
-                } catch (_) {  }
-                step1Currencies();
-            })();
+            if (opts.resumeInvoice) opts.onBack?.();
+            else step1Currencies();
+        });
+        const cancel = view.querySelector('#crypto-cancel-invoice');
+        if (cancel) cancel.addEventListener('click', async () => {
+            if (await cancelInvoice(cancel, inv.order_id, 'deposit', { checkoutId: state.checkoutId })) {
+                if (opts.resumeInvoice) opts.onBack?.();
+                else step1Currencies();
+            }
         });
 
         const $qrImg = view.querySelector('#crypto-qr-img');
@@ -424,6 +428,7 @@ export function renderCryptoOffline(view, opts = {}) {
     function step5bReceiptUpload() {
         const inv = state.invoice;
         view.innerHTML = `
+            ${opts.resumeInvoice ? `<a class="page-back" href="#/watch/${encodeURIComponent(inv.order_id)}/status">بررسی وضعیت پرداخت</a>` : ''}
             <article class="payment-flow crypto-page">
                 ${cryptoHeading('تصویر رسید تراکنش', '۳ از ۳')}
                 <div class="crypto-body">
@@ -665,5 +670,12 @@ export function renderCryptoOffline(view, opts = {}) {
             </div>`;
         return;
     }
-    step1Currencies();
+    if (opts.resumeInvoice) {
+        state.invoice = opts.resumeInvoice;
+        state.currency = { name: state.invoice.currency, code: state.invoice.currency, is_manual: state.invoice.is_manual };
+        if (state.invoice.receipt_required) step5bReceiptUpload();
+        else renderInvoiceView();
+    } else {
+        step1Currencies();
+    }
 }

@@ -1,3 +1,4 @@
+import { showOpenInvoice, cardHandoffUrl } from '../payment-view.js?v=3';
 import { durationCardsHtml, bindDurationCards, customPriceSummaryHtml, updateCustomPriceSummary } from '../custom-duration.js?v=1';
 import { call } from '../api.js?v=0.0.53';
 import {
@@ -6,10 +7,10 @@ import {
 import { hapticImpact, hapticNotify, showConfirm, getInitDataUnsafe } from '../telegram.js?v=0.0.52';
 import { getBuyDraft, setBuyDraft, clearBuyDraft } from '../state.js';
 import { icon } from '../icons.js?v=0.0.52';
-import { showVerifyPending } from '../card-verify.js?v=0.0.10';
+import { showVerifyPending } from '../card-verify.js?v=0.0.11';
 import {
-    fmtNum, renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml, inlinePaymentSummaryHtml,
-} from '../payment-ui.js?v=0.0.86';
+    fmtNum, openLink, renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml, inlinePaymentSummaryHtml,
+} from '../payment-ui.js?v=0.0.87';
 
 
 let _successModulePromise = null;
@@ -841,15 +842,11 @@ export async function buy(view) {
 
 
             if (method.kind === 'url' && method.url) {
-                const tg = window.Telegram && window.Telegram.WebApp;
-                const u = String(method.url || '');
-                const isTme = u.startsWith('https://t.me/') || u.startsWith('http://t.me/');
-                if (tg && isTme && typeof tg.openTelegramLink === 'function') {
-                    tg.openTelegramLink(u);
-                } else if (tg && typeof tg.openLink === 'function') {
-                    tg.openLink(u);
-                } else {
-                    window.open(u, '_blank', 'noopener');
+                try {
+                    const url = await cardHandoffUrl(pay.checkout_id || '');
+                    if (url) openLink(url);
+                } catch (err) {
+                    if (!showOpenInvoice($inline, err) && !showVerifyPending($inline, err)) toast(err.message, 'error');
                 }
                 return;
             }
@@ -858,7 +855,7 @@ export async function buy(view) {
             const cryptoOfflineIds = ['crypto_offline', 'digitaltron'];
             if (method.kind === 'crypto_offline' || cryptoOfflineIds.includes(method.id)) {
                 try {
-                    const mod = await import( './crypto-offline.js?v=6');
+                    const mod = await import( './crypto-offline.js?v=7');
                     if (mod && typeof mod.renderCryptoOffline === 'function') {
                         mod.renderCryptoOffline(view, {
                             amount: amountDue,
@@ -895,7 +892,7 @@ export async function buy(view) {
                     onSuccess:   () => { clearBuyDraft(); },
                 });
             } catch (err) {
-                if (showVerifyPending($inline, err)) return;
+                if (showOpenInvoice($inline, err) || showVerifyPending($inline, err)) return;
                 hapticNotify('error');
                 toast(err.message || 'خطا در آغاز پرداخت', 'error', 4000);
             }

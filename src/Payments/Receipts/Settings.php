@@ -367,7 +367,54 @@ final class Settings
 
     public static function disable($runtimePdo): bool
     {
-        return self::settingSet($runtimePdo, 'sbv_status', 'off');
+        return self::disableGateway($runtimePdo, GatewayScope::FORAPP, 'sbv_status', 'off');
+    }
+
+    public static function disableGateway($runtimePdo, string $gateway, string $key, string $value): bool
+    {
+        $pdo = self::pdo($runtimePdo);
+        if ($pdo === null || !TransferGuard::lock($pdo)) {
+            return false;
+        }
+        try {
+            return DepositMatching::tx($pdo, static function (PDO $pdo) use ($gateway, $key, $value): bool {
+                if (!self::settingSet($pdo, $key, $value)) {
+                    throw new \RuntimeException('status_write_failed');
+                }
+                if (!self::hasSchema($pdo, true)) {
+                    return true;
+                }
+                $scope = GatewayScope::paymentSql($gateway, 'p');
+                $now = time();
+                $hold = $pdo->prepare(
+                    "UPDATE card_sms_payment p LEFT JOIN Payment_report pr ON pr.id_order = p.id_order
+                       SET p.state = 'review', p.resolution_note = ?, p.updated_at = ?
+                     WHERE $scope AND p.state IN ('open', 'matched', 'review')
+                       AND (p.resolution_note IS NULL OR p.resolution_note <> ?)
+                       AND (pr.id IS NULL OR (pr.payment_Status IN ('Unpaid', 'pending', 'waiting', 'manual_review')
+                            AND COALESCE(pr.direct_payment_done, 0) = 0))"
+                );
+                $note = ReceiptOrders::GATEWAY_DISABLED;
+                if (!$hold->execute([$note, $now, $note])) {
+                    throw new \RuntimeException('invoice_hold_failed');
+                }
+                $release = $pdo->prepare(
+                    "UPDATE card_sms_amount a JOIN card_sms_payment p
+                         ON p.id_order = a.id_order AND p.scope = a.scope AND p.payable_rial = a.payable_rial
+                       SET a.reusable_after = GREATEST(?, p.expires_at) + ?
+                     WHERE $scope AND p.state = 'review' AND p.resolution_note = ? AND a.reusable_after IS NULL"
+                );
+                if (!$release->execute([$now, RX_SBV_REUSE_COOLDOWN, $note])) {
+                    throw new \RuntimeException('amount_release_failed');
+                }
+                return true;
+            });
+        } catch (Throwable $e) {
+            self::log('GATEWAY_DISABLE_FAILED', $e->getMessage(), ['gateway' => $gateway]);
+            return false;
+        } finally {
+            TransferGuard::unlock($pdo);
+        }
     }
 
     public static function regenerateKey($runtimePdo): bool

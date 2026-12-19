@@ -35,7 +35,7 @@ final class CryptoReceiptUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         $payment = \Faoxima\Api\Runtime\Db::fetchOne(
             "SELECT * FROM Payment_report
-              WHERE id_order = :o AND id_user = :u AND source = 'miniapp'
+              WHERE id_order = :o AND id_user = :u
               LIMIT 1",
             [':o' => $orderId, ':u' => (string)$this->user['id']]
         );
@@ -86,6 +86,17 @@ final class CryptoReceiptUploadHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
         $userId   = (string)$this->user['id'];
+        $pdo = \Faoxima\Api\Runtime\Db::pdo();
+        $lock = \Faoxima\Payments\Settlement\InvoiceActions::cancellationLock($userId, $orderId);
+        if (!\Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($pdo, $lock)) {
+            \Faoxima\Api\Runtime\Response::fail(409, 'رسید این پرداخت در حال بررسی است.');
+        }
+        register_shutdown_function(static fn () => \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($pdo, $lock));
+        $payment = \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, $userId, $orderId);
+        if ($payment === null || !\Faoxima\Payments\Settlement\InvoiceActions::cryptoNeedsReceipt($payment)) {
+            \Faoxima\Api\Runtime\Response::fail(409, 'این فاکتور در وضعیت قابل ثبت رسید نیست.');
+        }
+        $hash = (string) $payment['crypto_tx_hash'];
         $userName = (string)($this->user['username'] ?? '');
         $name     = trim((string)($this->user['first_name'] ?? '') . ' ' . (string)($this->user['last_name'] ?? ''));
         $userLink = "<a href=\"tg://user?id={$userId}\">" .

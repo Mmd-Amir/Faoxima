@@ -3645,6 +3645,7 @@ try {
     rxSafeAddColumn($connect, "Payment_report", "crypto_network",         "VARCHAR(20) NULL");
     rxSafeAddColumn($connect, "Payment_report", "crypto_amount",          "DECIMAL(30,9) NULL");
     rxSafeAddColumn($connect, "Payment_report", "crypto_wallet_to",       "VARCHAR(255) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "crypto_wallet_memo",     "VARCHAR(255) NULL");
     rxSafeAddColumn($connect, "Payment_report", "crypto_tx_hash",         "VARCHAR(255) NULL");
     rxSafeAddColumn($connect, "Payment_report", "crypto_hash_at",         "BIGINT NULL");
     rxSafeAddColumn($connect, "Payment_report", "crypto_check_count",     "INT NOT NULL DEFAULT 0");
@@ -3656,6 +3657,7 @@ try {
     rxSafeAddColumn($connect, "Payment_report", "source",                 "VARCHAR(20) NULL");
     rxSafeAddColumn($connect, "Payment_report", "card_destination",       "TEXT NULL");
     rxSafeAddColumn($connect, "Payment_report", "tronado_payment_url",    "VARCHAR(500) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "checkout_payment_url", "TEXT NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_id",      "VARCHAR(64) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_url",     "VARCHAR(500) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_web_invoice_url", "VARCHAR(500) NULL");

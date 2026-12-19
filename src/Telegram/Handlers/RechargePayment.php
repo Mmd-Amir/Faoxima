@@ -54,7 +54,7 @@ final class RechargePayment
         switch ($telegramRoute) {
         case 'recharge_payment':
             if (isset($update['message']) && empty($datain)) { return; }
-            if (\Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::isNewInvoiceSelection($datain) && !\Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotGuard($from_id)) {
+            if (\Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::isNewInvoiceSelection($datain) && !\Faoxima\Payments\Gateways\Tetraminator\BotRuntime::tetraminatorBotGuard($from_id, null, (string) $datain, (array) $user)) {
                 if (!empty($callback_query_id)) {
                     telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
                 }
@@ -83,7 +83,29 @@ final class RechargePayment
                     return;
                 }
             $__chargeBonus = is_callable([\Faoxima\Cashback\ChargeBonus::class, 'pendingChargeBonus']) ? \Faoxima\Cashback\ChargeBonus::pendingChargeBonus($user) : 0;
-            if ($datain == "cart_to_offline") {
+            if ($datain === 'cart_pv_link') {
+                $active = \Faoxima\Payments\Receipts\CardInvoiceState::blocking($pdo, (string) $from_id);
+                if ($active !== null) {
+                    \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $from_id, $message_id, $active['report'], $datain, \Faoxima\Telegram\Support\OpenInvoiceNotice::context((array) $user));
+                    return;
+                }
+                $contact = ltrim((string) \Faoxima\Core\Database\Db::getPaySettingValue('CartDirect'), '@');
+                if (\Faoxima\Core\Database\Db::getPaySettingValue('Cartstatus') === 'oncard'
+                    && \Faoxima\Core\Database\Db::getPaySettingValue('Cartstatuspv') === 'oncardpv'
+                    && (int) ($user['cardpayment'] ?? 1) === 1 && preg_match('/^[A-Za-z0-9_]+$/D', $contact)) {
+                    sendmessage($from_id, MessageTemplates::get('payment_open_card_handoff'), json_encode(['inline_keyboard' => [[
+                        ['text' => MessageTemplates::plain('payment_btn_gateway_invoice_continue'), 'url' => 'https://t.me/' . $contact],
+                    ]]], JSON_UNESCAPED_UNICODE), 'HTML');
+                }
+                return;
+            } elseif ($datain === 'paymentnotverify') {
+                $orderId = PendingInvoices::findRecentInvoice($pdo, (string) $from_id, 'paymentnotverify', null, 30);
+                $pending = $orderId !== null ? \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, (string) $from_id, $orderId) : null;
+                if ($pending !== null) {
+                    PendingInvoices::rx_send_pending_gateway_invoice_notice($from_id, $message_id, $pending, 'paymentnotverify');
+                }
+                return;
+            } elseif ($datain == "cart_to_offline") {
                 if (\Faoxima\Telegram\Handlers\Gateways\Card::handle(_cc_insert_err: $_cc_insert_err ?? null, _rx_payrcpt_styles: $_rx_payrcpt_styles ?? null, admin_ids: $admin_ids ?? null, backuser: $backuser ?? null, callback_query_id: $callback_query_id ?? null, connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, pdo: $pdo ?? null, randomString: $randomString, sendresidcart: $sendresidcart, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, textcart: $textcart, user: $user ?? null) !== true) {
                     return;
                 }
@@ -233,20 +255,11 @@ final class RechargePayment
             return false;
         }
 
-        $report = \Faoxima\Core\Database\Db::select('Payment_report', '*', 'id_order', $pendingOrder, 'select', ['cache' => false]);
-        $linkColumn = $method === 'iranpay2' ? 'tronado_payment_url' : 'stars_invoice_url';
-        $link = trim((string) ($report[$linkColumn] ?? ''));
-        $rows = [];
-        $template = $method === 'iranpay2' ? 'payment_gateway_invoice_resume_miniapp' : 'payment_gateway_invoice_resume_bot';
-        if ((string) ($report['id_user'] ?? '') === $userId
-            && in_array(strtolower((string) ($report['payment_Status'] ?? '')), ['unpaid', 'pending', 'waiting'], true)
-            && empty($report['direct_payment_done'])
-            && str_starts_with($link, 'https://')
-            && filter_var($link, FILTER_VALIDATE_URL) !== false) {
-            $rows[] = [rx_payment_button($method, 'pay_link', ['text' => MessageTemplates::plain('payment_btn_gateway_invoice_continue'), 'url' => $link])];
-            $template = 'payment_gateway_invoice_resume_link';
+        $report = \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, $userId, $pendingOrder);
+        if ($report === null) {
+            return false;
         }
-        sendmessage($userId, MessageTemplates::get($template, ['order_id' => $pendingOrder]), json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE), 'HTML');
+        \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $userId, 0, $report, $method, \Faoxima\Telegram\Support\OpenInvoiceNotice::context($user));
         return true;
     }
 }

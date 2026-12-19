@@ -17,7 +17,10 @@ final class BotRuntime
         if ($attempt === null || $report === null) {
             return null;
         }
-        $name = htmlspecialchars((string) $attempt['display_name'], ENT_QUOTES, 'UTF-8');
+        $gateway = Store::gateway($pdo, (int) $attempt['gateway_id']);
+        $presentation = Store::telegramPresentation($gateway ?? []);
+        $displayName = (string) $attempt['display_name'];
+        $name = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
         $amount = number_format((int) $attempt['amount_local']);
         $status = strtolower((string) $report['payment_Status']);
         $state = (string) $attempt['state'];
@@ -32,19 +35,24 @@ final class BotRuntime
             $text = $head . "\n🔎 " . Checkout::REVIEW_MESSAGE;
         } elseif ($state === 'creating' || $state === 'uncertain') {
             $text = $head . "\n⏳ " . Checkout::UNCERTAIN_MESSAGE;
-            $rows[] = [rx_payment_button('customgw', 'check_status', ['text' => '🔄 بررسی وضعیت', 'callback_data' => 'cgw_chk_' . $orderId])];
+            $rows[] = [TelegramPresentation::button($presentation, 'check_status', ['text' => '🔄 بررسی وضعیت', 'callback_data' => 'cgw_chk_' . $orderId])];
         } elseif (Checkout::linkAvailable($attempt, $report)) {
             $minutes = max(1, (int) ceil(((int) $attempt['expires_at'] - time()) / 60));
-            $text = $head . "\n🔗 برای پرداخت روی دکمهٔ زیر بزنید و در صفحهٔ درگاه پرداخت را کامل کنید. اطلاعات کارت را فقط در صفحهٔ درگاه وارد کنید.\n⏰ اعتبار لینک: حدود {$minutes} دقیقه";
+            $text = TelegramPresentation::message($presentation, [
+                '{gateway}' => $displayName,
+                '{order_id}' => $orderId,
+                '{amount}' => $amount,
+                '{minutes}' => (string) $minutes,
+            ], $head . "\n🔗 برای پرداخت روی دکمهٔ زیر بزنید و در صفحهٔ درگاه پرداخت را کامل کنید. اطلاعات کارت را فقط در صفحهٔ درگاه وارد کنید.\n⏰ اعتبار لینک: حدود {$minutes} دقیقه");
             if ((string) $attempt['mode'] === 'test') {
                 $text .= "\n🧪 این درگاه در حالت آزمایشی است.";
             }
-            $rows[] = [rx_payment_button('customgw', 'pay_link', ['text' => '💳 پرداخت', 'url' => (string) $attempt['checkout_url']])];
-            $rows[] = [rx_payment_button('customgw', 'check_status', ['text' => '🔄 بررسی وضعیت پرداخت', 'callback_data' => 'cgw_chk_' . $orderId])];
+            $rows[] = [TelegramPresentation::button($presentation, 'pay_link', ['text' => TelegramPresentation::BUTTONS['pay_link'], 'url' => (string) $attempt['checkout_url']])];
+            $rows[] = [TelegramPresentation::button($presentation, 'check_status', ['text' => TelegramPresentation::BUTTONS['check_status'], 'callback_data' => 'cgw_chk_' . $orderId])];
             $rows[] = [rx_payment_button('customgw', 'cancel_transaction', ['text' => '❌ انصراف از پرداخت', 'callback_data' => 'cgw_can_' . $orderId])];
         } elseif ($state === 'pending' && in_array($status, ['unpaid', 'pending', 'waiting', 'expire'], true) && (int) $attempt['abandoned_at'] === 0) {
             $text = $head . "\n⏳ مهلت لینک پرداخت تمام شده است. اگر پرداخت کرده‌اید، نتیجه از درگاه پیگیری می‌شود و پس از تأیید ثبت خواهد شد.";
-            $rows[] = [rx_payment_button('customgw', 'check_status', ['text' => '🔄 بررسی وضعیت', 'callback_data' => 'cgw_chk_' . $orderId])];
+            $rows[] = [TelegramPresentation::button($presentation, 'check_status', ['text' => '🔄 بررسی وضعیت', 'callback_data' => 'cgw_chk_' . $orderId])];
         } elseif ((int) $attempt['abandoned_at'] > 0) {
             $text = $head . "\n🚫 از این پرداخت انصراف داده‌اید. " . self::latePaymentMessage($attempt);
         } else {

@@ -217,8 +217,11 @@ final class CoefficientsAndWalletDefaults
                 \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $valuenew, "NamePay", "statusatlaspay");
             } elseif ($type == "blufox") {
                 $valuenew = $value == "onblufox" ? "offblufox" : "onblufox";
-                if (!\Faoxima\Payments\Gateways\Blufox\Settings::setEnabled(null, $valuenew === "onblufox") && $valuenew === "onblufox") {
-                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Payments\Receipts\AccountSeparation::MESSAGE, null, 'HTML');
+                if (!\Faoxima\Payments\Gateways\Blufox\Settings::setEnabled(null, $valuenew === "onblufox")) {
+                    $error = $valuenew === "offblufox"
+                        ? 'غیرفعال‌سازی بلو فاکس ذخیره نشد. دوباره تلاش کنید.'
+                        : 'فعال‌سازی بلو فاکس انجام نشد. وضعیت حساب دریافت و ذخیرهٔ تنظیمات را بررسی کنید.';
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . $error, null, 'HTML');
                 }
             }
             $Bot_Status = \Faoxima\Admin\Keyboard\AdminBuildersHelpers::buildPaymentGatewayKeyboard($textbotlang, \Faoxima\Admin\Keyboard\AdminBuildersHelpers::currentPaymentGatewayPage($update));

@@ -49,7 +49,6 @@ final class PaymentMethods
         $PaySettingcard = \Faoxima\Core\Database\Db::getPaySettingValue("Cartstatus");
         $PaySettingnow = \Faoxima\Core\Database\Db::getPaySettingValue("nowpaymentstatus");
         $PaySettingpv = \Faoxima\Core\Database\Db::getPaySettingValue("Cartstatuspv");
-        $usernamecart = \Faoxima\Core\Database\Db::getPaySettingValue("CartDirect");
         $trnadoo = \Faoxima\Core\Database\Db::getPaySettingValue("statustarnado");
         $tonpayStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statustonpay");
         $rialitStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusrialit");
@@ -74,7 +73,7 @@ final class PaymentMethods
            if($PaySettingcard == "oncard" && intval($users['cardpayment']) == 1){
                 if($PaySettingpv == "oncardpv"){
                 $gatewayRows['cart'] = [
-                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['carttocart'] ?: '💳 کارت به کارت', 'url' => "https://t.me/$usernamecart"], 'cart_to_offline', $_rx_pay_styles),
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['carttocart'] ?: '💳 کارت به کارت', 'callback_data' => 'cart_pv_link'], 'cart_to_offline', $_rx_pay_styles),
             ];
                 }else{
                     $gatewayRows['cart'] = [

@@ -39,8 +39,8 @@ final class BotRuntime
         try {
             $existing = PaymentOrders::findOpenForUser($pdo, $userId, $invoiceKey, $amount);
             if ($existing !== null) {
-                self::sendView($fromId, PaymentOrders::view($pdo, $existing), (string) $existing['id_order']);
-                return (string) $existing['id_order'];
+                \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $fromId, 0, $existing, 'blufox', \Faoxima\Telegram\Support\OpenInvoiceNotice::context($user));
+                return null;
             }
             $chargeParts = explode('|', (string) ($user['Processing_value_four'] ?? ''));
             $chargeCode = ($chargeParts[0] ?? '') === 'chg' ? (string) ($chargeParts[2] ?? '') : '';
@@ -57,8 +57,7 @@ final class BotRuntime
                 if ($reason === 'active_exists' && is_array($res['active'] ?? null)) {
                     $activeReport = PaymentOrders::report($pdo, (string) $res['active']['id_order']);
                     if ($activeReport !== null) {
-                        sendmessage($fromId, Messages::html('active_exists'), null, 'HTML');
-                        self::sendView($fromId, PaymentOrders::view($pdo, $activeReport), (string) $activeReport['id_order']);
+                        \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $fromId, 0, $activeReport, 'blufox', \Faoxima\Telegram\Support\OpenInvoiceNotice::context($user));
                         return null;
                     }
                     sendmessage($fromId, \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_pending_message(), null, 'HTML');
@@ -128,11 +127,11 @@ final class BotRuntime
             return;
         }
         if ($m[1] === 'cny') {
-            $res = PaymentOrders::cancel($pdo, $m[2], (string) $fromId);
-            if (!empty($res['ok'])) {
+            $res = \Faoxima\Payments\Settlement\InvoiceActions::cancel($pdo, $GLOBALS['setting'] ?? null, (string) $fromId, $m[2]);
+            if ($res['kind'] === 'cancelled') {
                 self::leaveReceiptStep((string) $fromId, $m[2]);
             }
-            $answer((string) $res['message'], empty($res['ok']));
+            $answer((string) $res['message'], $res['kind'] !== 'cancelled');
             $fresh = PaymentOrders::report($pdo, $m[2]) ?? $report;
             $view = PaymentOrders::view($pdo, $fresh);
             Editmessagetext($fromId, $messageId, PaymentOrders::botText($view), PaymentOrders::botKeyboard($view), 'HTML');

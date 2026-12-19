@@ -262,61 +262,16 @@ trait PanelInspection
                     'msg' => 'User not found'
                 );
             }
-            $guardEnabled = array_key_exists('enabled', $subscriptionData)
-                ? filter_var($subscriptionData['enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
-                : null;
-            $guardRawExpire = isset($subscriptionData['limit_expire']) ? intval($subscriptionData['limit_expire']) : 0;
-            $guardOnHold = $guardRawExpire < 0
-                || (!empty($subscriptionData['on_hold_timeout_days']) && empty($subscriptionData['on_hold_since']));
-            if (!empty($subscriptionData['expired']) || !empty($subscriptionData['expired_at'])) {
-                $statusGuard = "expired";
-            } elseif (!empty($subscriptionData['limited']) || !empty($subscriptionData['limited_at'])) {
-                $statusGuard = "limited";
-            } elseif ($guardEnabled === false) {
-                $statusGuard = "disabled";
-            } elseif ($guardOnHold) {
-                $statusGuard = "on_hold";
-            } elseif (isset($subscriptionData['status']) && is_string($subscriptionData['status']) && $subscriptionData['status'] !== '') {
-                $statusGuard = $subscriptionData['status'];
-            } else {
-                $statusGuard = "active";
-            }
-            $limitExpire = $guardRawExpire > 0 ? $guardRawExpire : 0;
+            $guardState = \Faoxima\Services\Panels\Drivers\Guard::guardSubscriptionState($subscriptionData);
+            $statusGuard = $guardState['status'];
+            $limitExpire = $guardState['expire'];
             $dataLimit = isset($subscriptionData['limit_usage']) ? intval($subscriptionData['limit_usage']) : 0;
             $subscriptionUrl = $subscriptionData['subscription_url'] ?? ($subscriptionData['subscription_link'] ?? ($subscriptionData['subscription'] ?? ''));
             $serviceIds = isset($subscriptionData['service_ids']) && is_array($subscriptionData['service_ids'])
                 ? $subscriptionData['service_ids']
                 : (isset($subscriptionData['services']) && is_array($subscriptionData['services']) ? $subscriptionData['services'] : array());
-            $usage = 0;
-            if (isset($subscriptionData['total_usage'])) {
-                $usage = intval($subscriptionData['total_usage']);
-            } elseif (isset($subscriptionData['usage'])) {
-                $usage = intval($subscriptionData['usage']);
-            } elseif (isset($subscriptionData['used_traffic'])) {
-                $usage = intval($subscriptionData['used_traffic']);
-            }
             $usageResponse = \Faoxima\Services\Panels\Drivers\Guard::guardGetSubscriptionUsages($Get_Data_Panel['name_panel'], $username);
-            if ($usageResponse && $usageResponse['status'] !== false && isset($usageResponse['data'])) {
-                $usageData = $usageResponse['data'];
-                if (isset($usageData['total_usage'])) {
-                    $usage = intval($usageData['total_usage']);
-                } elseif (isset($usageData['hourly_usage']) && is_array($usageData['hourly_usage'])) {
-                    $usage = 0;
-                    foreach ($usageData['hourly_usage'] as $hourlyPoint) {
-                        $usage += intval($hourlyPoint['usage'] ?? 0);
-                    }
-                } else {
-                    $usageList = array();
-                    if (isset($usageData['usages']) && is_array($usageData['usages'])) {
-                        $usageList = $usageData['usages'];
-                    } elseif (is_array($usageData) && isset($usageData[0])) {
-                        $usageList = $usageData;
-                    }
-                    foreach ($usageList as $usageItem) {
-                        $usage += intval($usageItem['total_usage'] ?? $usageItem['usage'] ?? (($usageItem['download'] ?? 0) + ($usageItem['upload'] ?? 0)));
-                    }
-                }
-            }
+            $guardUsage = \Faoxima\Services\Panels\Drivers\Guard::guardSubscriptionUsage($subscriptionData, $usageResponse);
             $onlineAt = $subscriptionData['online_at'] ?? ($subscriptionData['last_online_at'] ?? null);
             $isOnline = null;
             if (array_key_exists('is_online', $subscriptionData)) {
@@ -351,14 +306,21 @@ trait PanelInspection
                 'expire' => $limitExpire,
                 'online_at' => $onlineAt,
                 'is_online' => $isOnline,
-                'used_traffic' => $usage,
+                'used_traffic' => $guardUsage['used'],
                 'links' => $links,
                 'subscription_url' => $subscriptionUrl,
                 'sub_updated_at' => null,
                 'sub_last_user_agent' => null,
                 'uuid' => null,
                 'data_limit_reset' => null,
-                'service_ids' => $serviceIds
+                'service_ids' => $serviceIds,
+                'guard_state' => array(
+                    'status_confirmed' => $guardState['status_confirmed'],
+                    'enabled' => $guardState['enabled'],
+                    'on_hold' => $guardState['on_hold'],
+                    'usage_source' => $guardUsage['source'],
+                    'usage_empty' => $guardUsage['empty'],
+                )
             );
         } elseif ($Get_Data_Panel['type'] == "x-ui_single") {
             $user_data = \Faoxima\Services\Panels\Drivers\XuiSingle::get_clinets($username, $Get_Data_Panel['name_panel']);

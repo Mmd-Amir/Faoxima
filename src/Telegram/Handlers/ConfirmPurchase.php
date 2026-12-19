@@ -420,7 +420,9 @@ final class ConfirmPurchase
                 }
                 \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, (string) $randomString);
                 rxEndProgressMessage($from_id, $rxProgress);
-                self::sendWalletPurchaseStatus((string) $from_id, (string) $randomString, 'service_wallet_purchase_pending', $keyboard);
+                self::sendWalletPurchaseStatus((string) $from_id, (string) $randomString, \Faoxima\Services\Fulfillment\Purchase::walletPendingTemplate(
+                    empty($provision['claim_unavailable']) ? 'applying' : '', $purchaseAmount
+                ), $keyboard);
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
@@ -633,19 +635,21 @@ $textonebuy
             error_log('Wallet purchase read-back needs review: ' . $invoice);
         }
 
-        $find = $pdo->prepare("SELECT i.Status, o.status AS operation_status FROM invoice i
+        $find = $pdo->prepare("SELECT i.Status, o.status AS operation_status, o.price FROM invoice i
             JOIN service_other o ON o.id_user = i.id_user AND o.value = i.id_invoice
             WHERE i.id_user = ? AND i.id_invoice = ? AND o.type = 'wallet_purchase' LIMIT 1");
         $find->execute([$user, $invoice]);
         $order = $find->fetch(PDO::FETCH_ASSOC);
         $message = match ($order['Status'] ?? null) {
-            'processing', 'manual_review', null => 'service_wallet_purchase_pending',
+            'processing', 'manual_review', null => \Faoxima\Services\Fulfillment\Purchase::walletPendingTemplate(
+                (string) ($order['operation_status'] ?? ''), $order['price'] ?? 0
+            ),
             'active', 'send_on_hold' => 'service_wallet_purchase_ready',
             'Unsuccessful' => ($order['operation_status'] ?? '') === 'refunded'
                 ? 'service_wallet_purchase_closed' : 'service_wallet_purchase_recorded',
             default => 'service_wallet_purchase_recorded',
         };
-        if ($message === 'service_wallet_purchase_pending' && is_array($order)) {
+        if (is_array($order) && in_array($order['Status'], ['processing', 'manual_review'], true)) {
             \Faoxima\Admin\Telegram\WalletPurchaseReview::notify($pdo, $invoice);
         }
         self::sendWalletPurchaseStatus($user, $invoice, $message, $keyboard);

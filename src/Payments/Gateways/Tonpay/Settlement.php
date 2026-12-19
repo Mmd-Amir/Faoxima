@@ -589,13 +589,14 @@ final class Settlement
         }
         $remote = strtolower(trim((string) ($check['status'] ?? '')));
         if (in_array($remote, ['canceled', 'cancelled'], true)) {
-            $changed = self::updateColumns($runtimePdo, $orderId, [
-                'payment_Status' => 'cancelled',
-                'tonpay_local_state' => 'canceled',
-                'tonpay_remote_status' => 'canceled',
-                'tonpay_last_checked_at' => time(),
-            ], false);
-            if ($changed > 0) {
+            $update = $runtimePdo->prepare("UPDATE Payment_report SET payment_Status = 'cancelled',
+                tonpay_local_state = 'canceled', tonpay_remote_status = 'canceled', tonpay_last_checked_at = ?
+                WHERE id_order = ? AND id_user = ? AND tonpay_gateway_mode = 'custom'
+                  AND payment_Status IN ('Unpaid','pending','waiting','cancelled')
+                  AND COALESCE(direct_payment_done, 0) = 0 AND COALESCE(tonpay_remote_status, '') <> 'completed'");
+            $update->execute([time(), $orderId, (string) $userId]);
+            if ($update->rowCount() > 0) {
+                \Faoxima\Core\Database\SelectCache::clearSelectCacheRow('Payment_report', 'id_order', $orderId);
                 return ['ok' => true, 'canceled' => true];
             }
             $after = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport($runtimePdo, $orderId);

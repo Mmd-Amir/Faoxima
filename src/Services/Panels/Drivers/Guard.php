@@ -706,6 +706,105 @@ final class Guard
     return self::guardDecodeResponse($response);
 }
 
+    public static function guardSubscriptionState(array $subscription): array
+{
+    $enabled = array_key_exists('enabled', $subscription)
+        ? filter_var($subscription['enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        : null;
+    $rawExpire = isset($subscription['limit_expire']) ? intval($subscription['limit_expire']) : 0;
+    $onHold = $rawExpire < 0
+        || (!empty($subscription['on_hold_timeout_days']) && empty($subscription['on_hold_since']));
+    $reported = is_string($subscription['status'] ?? null) ? strtolower(trim($subscription['status'])) : '';
+    $reportedKnown = in_array($reported, ['active', 'disabled', 'expired', 'limited', 'on_hold'], true);
+
+    $status = '';
+    $confirmed = true;
+    foreach (['expired', 'limited'] as $restriction) {
+        $current = isset($subscription[$restriction])
+            ? (filter_var($subscription[$restriction], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? !empty($subscription[$restriction]))
+            : null;
+        if ($current === null && !empty($subscription[$restriction . '_at'])) {
+            $current = !$reportedKnown || $reported === $restriction;
+            $confirmed = $reportedKnown;
+        }
+        if ($current) {
+            $status = $restriction;
+            break;
+        }
+    }
+    if ($status === '') {
+        if ($enabled === false) {
+            $status = 'disabled';
+        } elseif ($onHold) {
+            $status = 'on_hold';
+        } else {
+            $status = $reported !== '' ? $subscription['status'] : 'active';
+        }
+    }
+
+    return [
+        'status' => $status,
+        'status_confirmed' => $confirmed,
+        'enabled' => $enabled,
+        'on_hold' => $onHold,
+        'expire' => max(0, $rawExpire),
+    ];
+}
+
+    public static function guardSubscriptionUsage(array $subscription, $usageResponse): array
+{
+    $total = null;
+    foreach (['total_usage', 'usage', 'used_traffic'] as $key) {
+        if (is_numeric($subscription[$key] ?? null)) {
+            $total = intval($subscription[$key]);
+            break;
+        }
+    }
+    $result = ['used' => $total ?? 0, 'source' => $total === null ? 'none' : 'subscription', 'empty' => false];
+    $data = is_array($usageResponse) && ($usageResponse['status'] ?? false) !== false ? ($usageResponse['data'] ?? null) : null;
+    if (!is_array($data)) {
+        return $result;
+    }
+    if (is_numeric($data['total_usage'] ?? null)) {
+        return ['used' => intval($data['total_usage']), 'source' => 'total', 'empty' => false];
+    }
+
+    $hourly = is_array($data['hourly_usage'] ?? null);
+    if ($hourly) {
+        $points = $data['hourly_usage'];
+    } elseif (is_array($data['usages'] ?? null)) {
+        $points = $data['usages'];
+    } elseif (isset($data[0]) || trim((string) ($usageResponse['raw']['body'] ?? '')) === '[]') {
+        $points = $data;
+    } else {
+        return $result;
+    }
+
+    $sum = 0;
+    $recognized = 0;
+    foreach ($points as $point) {
+        if (!is_array($point)) {
+            continue;
+        }
+        $value = $hourly ? ($point['usage'] ?? null) : ($point['total_usage'] ?? $point['usage'] ?? null);
+        if ($value === null && !$hourly && (isset($point['download']) || isset($point['upload']))) {
+            $value = intval($point['download'] ?? 0) + intval($point['upload'] ?? 0);
+        }
+        if (is_numeric($value)) {
+            $sum += intval($value);
+            $recognized++;
+        }
+    }
+    if ($sum > 0) {
+        return ['used' => $hourly ? $sum : $result['used'] + $sum, 'source' => 'series', 'empty' => false];
+    }
+    $result['empty'] = $recognized === count($points) && ($hourly || $total === null);
+    if ($total === null && $recognized > 0) {
+        $result['source'] = 'series';
+    }
+    return $result;
+}
+
     public static function guardGetSubscriptionLinks($namePanel, string $username)
 {
     $config = self::getGuardPanelConfig($namePanel);

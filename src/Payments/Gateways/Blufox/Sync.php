@@ -16,6 +16,8 @@ final class Sync
     public const MAX_RESUME_PAGES = 400;
     public const CHECKPOINT_MAX_AGE_SECONDS = 86400;
     private const CHECKPOINT_KEY = 'blufox_sync_checkpoint';
+    private const OUTAGE_KEY = 'blufox_sync_outage';
+    private const OUTAGE_GRACE_SECONDS = 60;
 
     public static function run($runtimePdo, string $image = '../images.jpg'): array
     {
@@ -28,7 +30,7 @@ final class Sync
         if (!Settings::accountReady($account) || !Requirements::ok()) {
             return $out;
         }
-        if (!Settings::enabled($pdo) && !self::hasOpenInvoices($pdo)) {
+        if (!Settings::enabled($pdo)) {
             return $out;
         }
         if (!Deposits::ensureSchema($pdo)) {
@@ -107,10 +109,16 @@ final class Sync
         $previousKey = '';
         $fullPage = 0;
         for ($page = $startPage; $page < $startPage + $maxPages; $page++) {
+            if (!Settings::enabled($pdo)) {
+                return $out;
+            }
             if (method_exists(\Faoxima\Cron\Runtime\CronRuntime::class, 'rx_cron_time_up') && \Faoxima\Cron\Runtime\CronRuntime::rx_cron_time_up()) {
                 break;
             }
             $res = $client->transactions($account['deposit_number'], $page, self::PAGE_SIZE);
+            if (!Settings::enabled($pdo)) {
+                return $out;
+            }
             if (empty($res['ok'])) {
                 self::recordFailure($pdo, (string) $res['error']);
                 $out['status'] = 'read_failed';
@@ -299,21 +307,11 @@ final class Sync
         return max($floor, $linkedFloor, $recoveryFloor);
     }
 
-    public static function hasOpenInvoices(PDO $pdo): bool
-    {
-        if (!\Faoxima\Payments\Receipts\Settings::hasSchema($pdo)) {
-            return false;
-        }
-        try {
-            $stmt = $pdo->query("SELECT 1 FROM card_sms_payment WHERE scope LIKE 'bf%' AND state IN ('open', 'matched') LIMIT 1");
-            return $stmt !== false && $stmt->fetchColumn() !== false;
-        } catch (Throwable $e) {
-            return false;
-        }
-    }
-
     private static function settleOnly(PDO $pdo, string $image, array $out): array
     {
+        if (!Settings::enabled($pdo)) {
+            return $out;
+        }
         $settled = Deposits::settlePending($pdo, null, $image, 100, static function (): bool {
             return method_exists(\Faoxima\Cron\Runtime\CronRuntime::class, 'rx_cron_time_up') && \Faoxima\Cron\Runtime\CronRuntime::rx_cron_time_up();
         });
@@ -342,9 +340,9 @@ final class Sync
     private static function recordFailure(PDO $pdo, string $code): void
     {
         $code = $code === '' ? 'internal_error' : $code;
-        $previous = Settings::get($pdo, 'blufox_last_sync_error', '');
+        $observedAt = microtime(true);
         Settings::set($pdo, 'blufox_last_sync_error', $code);
-        Settings::set($pdo, 'blufox_last_sync_error_at', (string) time());
+        Settings::set($pdo, 'blufox_last_sync_error_at', (string) (int) $observedAt);
         if ($code === 'no_session' || $code === 'login_required') {
             Settings::setAuthState($pdo, 'disconnected');
         } elseif ($code === 'reauth_required') {
@@ -352,17 +350,38 @@ final class Sync
         } elseif ($code === 'otp_required') {
             Settings::setAuthState($pdo, 'otp_required');
         }
-        $lastAlert = (int) Settings::get($pdo, 'blufox_last_alert_at', '0');
-        if ($code !== 'sync_incomplete' && $previous !== $code && time() - $lastAlert >= self::ALERT_COOLDOWN_SECONDS) {
-            Settings::set($pdo, 'blufox_last_alert_at', (string) time());
-            $lastOk = (int) Settings::get($pdo, 'blufox_last_sync_ok_at', '0');
-            self::alert("⚠️ <b>بلو فاکس: خواندن تراکنش‌ها متوقف شد</b>\n\n<blockquote>علت: " . htmlspecialchars(Connection::errorLabel($code), ENT_QUOTES, 'UTF-8') . "</blockquote>\n<blockquote>آخرین همگام‌سازی موفق: " . ($lastOk > 0 ? htmlspecialchars(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock($lastOk, true), ENT_QUOTES, 'UTF-8') : 'هرگز') . "</blockquote>\nفاکتورهای باز در انتظار می‌مانند و پس از رفع مشکل، واریزها بر اساس زمان بانکی بررسی می‌شوند. از دکمه «🦊 بلو فاکس» در بخش مالی و گزارشات وضعیت را بررسی کنید.");
+        if ($code === 'sync_incomplete') {
+            return;
+        }
+
+        $outage = Settings::getJson($pdo, self::OUTAGE_KEY);
+        $startedAt = (float) ($outage['started_at'] ?? 0);
+        if ($startedAt <= 0) {
+            Settings::setJson($pdo, self::OUTAGE_KEY, ['started_at' => $observedAt]);
+            return;
+        }
+        if ($observedAt - $startedAt <= self::OUTAGE_GRACE_SECONDS || isset($outage['alert_state'])) {
+            return;
+        }
+
+        $lastOk = (int) Settings::get($pdo, 'blufox_last_sync_ok_at', '0');
+        $text = "⚠️ <b>بلو فاکس: خواندن تراکنش‌ها متوقف شد</b>\n\n<blockquote>علت: " . htmlspecialchars(Connection::errorLabel($code), ENT_QUOTES, 'UTF-8') . "</blockquote>\n<blockquote>آخرین همگام‌سازی موفق: " . ($lastOk > 0 ? htmlspecialchars(\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock($lastOk, true), ENT_QUOTES, 'UTF-8') : 'هرگز') . "</blockquote>\nفاکتورهای باز در انتظار می‌مانند و پس از رفع مشکل، واریزها بر اساس زمان بانکی بررسی می‌شوند. از دکمه «🦊 بلو فاکس» در بخش مالی و گزارشات وضعیت را بررسی کنید.";
+        $outage['alert_state'] = 'sending';
+        if (!Settings::setJson($pdo, self::OUTAGE_KEY, $outage)) {
+            return;
+        }
+        $delivery = self::alert($text);
+        if ($delivery === 'sent') {
+            $outage['alert_state'] = 'sent';
+            Settings::setJson($pdo, self::OUTAGE_KEY, $outage);
+        } elseif ($delivery === 'failed') {
+            unset($outage['alert_state']);
+            Settings::setJson($pdo, self::OUTAGE_KEY, $outage);
         }
     }
 
     private static function recordSuccess(PDO $pdo, int $coveredUntil, int $cursorMs): void
     {
-        $previous = Settings::get($pdo, 'blufox_last_sync_error', '');
         $now = time();
         Settings::set($pdo, 'blufox_last_sync_ok_at', (string) $now);
         Settings::set($pdo, 'blufox_last_sync_error', '');
@@ -371,8 +390,8 @@ final class Sync
         if ($cursorMs > (int) Settings::get($pdo, 'blufox_sync_cursor_ms', '0')) {
             Settings::set($pdo, 'blufox_sync_cursor_ms', (string) $cursorMs);
         }
-        if ($previous !== '' && $previous !== 'storage_error' && $previous !== 'sync_incomplete') {
-            Settings::set($pdo, 'blufox_last_alert_at', '0');
+        $outage = Settings::getJson($pdo, self::OUTAGE_KEY);
+        if ($outage !== [] && Settings::set($pdo, self::OUTAGE_KEY, '') && ($outage['alert_state'] ?? null) === 'sent') {
             self::alert("✅ <b>بلو فاکس دوباره متصل شد</b>\n\nخواندن تراکنش‌ها از سر گرفته شد و واریزهای دوره قطعی بر اساس زمان بانکی بررسی می‌شوند.");
         }
     }
@@ -399,12 +418,14 @@ final class Sync
         }
     }
 
-    private static function alert(string $text): void
+    private static function alert(string $text): string
     {
         try {
-            \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_report($text);
+            $result = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_report($text, null, ['no_network_retry' => true]);
+            return $result['state'];
         } catch (Throwable $e) {
             Settings::log('ALERT_FAILED', $e->getMessage());
+            return 'uncertain';
         }
     }
 }

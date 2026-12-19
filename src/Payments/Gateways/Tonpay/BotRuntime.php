@@ -276,12 +276,8 @@ final class BotRuntime
         if ($supportUrl !== '') {
             $buttons['support'] = rx_payment_button('tonpay', 'support', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_support'), 'url' => $supportUrl]);
         }
-        $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $state['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
-        if ($followRow) {
-            $buttons['follow_link'] = $followRow[0];
-        }
         $buttons['pending_list'] = rx_payment_button('tonpay', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_pending_list'), 'callback_data' => 'tpc_list']);
-        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tonpay_followup', $buttons, [['view_details'], ['support'], ['follow_link'], ['pending_list']]);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tonpay_followup', $buttons, [['view_details'], ['support'], ['pending_list']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 

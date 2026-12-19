@@ -94,7 +94,8 @@ final class ReviewQueries
         }
         $state = (string) ($csp['state'] ?? '');
         $expired = \Faoxima\Payments\Receipts\ReceiptOrders::paymentIsExpired($csp, $report);
-        if ($state !== 'open' && !($expired && in_array($state, ['review', 'closed'], true))) {
+        $heldForSupport = $state === 'review' && ($csp['resolution_note'] ?? null) === ReceiptOrders::GATEWAY_DISABLED;
+        if ($state !== 'open' && !$heldForSupport && !($expired && in_array($state, ['review', 'closed'], true))) {
             return 'order_state_' . $state;
         }
         if ($state === 'closed' && !$expired) {

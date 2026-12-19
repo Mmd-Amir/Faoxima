@@ -2,6 +2,8 @@
 
 namespace Faoxima\Cron\Jobs;
 
+use Faoxima\Cron\Runtime\TaskState;
+use Faoxima\Orders\Pricing\ExchangePricing;
 use Throwable;
 
 final class FxRateSyncJob
@@ -22,6 +24,10 @@ require_once (dirname(__DIR__, 3) . '/cronbot') . '/_init.php';
             return;
         }
         if (!is_callable([\Faoxima\Orders\Pricing\ExchangeRates::class, 'fxRateSync'])) {
+            return;
+        }
+        if (ExchangePricing::fxEnabledPanelConfigs() === []) {
+            TaskState::rx_cron_task_complete('fx_rate_sync_disabled');
             return;
         }
 

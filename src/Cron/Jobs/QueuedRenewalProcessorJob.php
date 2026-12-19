@@ -39,8 +39,9 @@ require_once (dirname(__DIR__, 3) . '/cronbot') . '/_init.php';
         $ManagePanel = new ManagePanel();
         $setting = \Faoxima\Core\Database\Db::select("setting", "*");
         $reportCron = \Faoxima\Core\Database\Db::select("topicid", "idreport", "report", "reportcron", "select")['idreport'];
+        $serviceReport = \Faoxima\Core\Database\Db::select("topicid", "idreport", "report", "otherservice", "select")['idreport'] ?? '0';
 
-        $renewals = new \Faoxima\Cron\Services\QueuedRenewals($pdo, $ManagePanel, $setting, $reportCron, dirname(__DIR__, 3));
+        $renewals = new \Faoxima\Cron\Services\QueuedRenewals($pdo, $ManagePanel, $setting, $reportCron, $serviceReport, dirname(__DIR__, 3));
         if (!$renewals->loadNotifications()) {
             return;
         }

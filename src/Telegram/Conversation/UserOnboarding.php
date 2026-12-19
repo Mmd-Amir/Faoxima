@@ -230,6 +230,7 @@ final class UserOnboarding
             );
             \Faoxima\Telegram\Feedback\Reactions::startAccepted();
             \Faoxima\Telegram\Support\CardInvoiceNotice::onStart($from_id);
+            \Faoxima\Telegram\Support\OpenInvoiceNotice::onStart($from_id);
             return null;
         }
         if ($rxReferralAccepted) {
@@ -367,6 +368,7 @@ final class UserOnboarding
                         deletemessage($from_id, $message_id);
                         \Faoxima\Telegram\Media\SectionMedia::rx_send_banner_message($from_id, 'start', $datatextbot['text_start'], $keyboard, 'html');
                         \Faoxima\Telegram\Support\CardInvoiceNotice::onStart($from_id);
+                        \Faoxima\Telegram\Support\OpenInvoiceNotice::onStart($from_id);
                         telegram('answerCallbackQuery', [
                             'callback_query_id' => $callback_query_id,
                             'text' => $textbotlang['users']['channel']['confirmed'],

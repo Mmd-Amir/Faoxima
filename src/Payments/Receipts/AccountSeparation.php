@@ -56,10 +56,10 @@ final class AccountSeparation
             if (!\Faoxima\Payments\Gateways\Blufox\Settings::autoConfirm($pdo)) {
                 return false;
             }
-            if (!Settings::enabled($pdo) && !self::hasLiveInvoice($pdo, GatewayScope::FORAPP)) {
+            if (!Settings::enabled($pdo)) {
                 return false;
             }
-            if (!\Faoxima\Payments\Gateways\Blufox\Settings::enabled($pdo) && !self::hasLiveInvoice($pdo, GatewayScope::BLUFOX)) {
+            if (!\Faoxima\Payments\Gateways\Blufox\Settings::enabled($pdo)) {
                 return false;
             }
             return self::shared($pdo, null);
@@ -98,27 +98,6 @@ final class AccountSeparation
             }
         }
         return array_values(array_unique(array_filter(array_map([self::class, 'digits'], $cards))));
-    }
-
-    private static function hasLiveInvoice(PDO $pdo, string $gateway): bool
-    {
-        try {
-            $grace = $gateway === GatewayScope::BLUFOX
-                ? max(RX_SBV_EXPIRE_GRACE, \Faoxima\Payments\Gateways\Blufox\Settings::SETTLE_LAG_SECONDS)
-                : RX_SBV_EXPIRE_GRACE;
-            $stmt = $pdo->prepare(
-                "SELECT 1 FROM card_sms_payment p WHERE " . GatewayScope::paymentSql($gateway, 'p') . "
-                    AND (p.state = 'matched' OR (p.state = 'open' AND p.expires_at >= ?))
-                    LIMIT 1"
-            );
-            $stmt->execute([time() - $grace]);
-            return $stmt->fetchColumn() !== false;
-        } catch (PDOException $e) {
-            if ((string) $e->getCode() === '42S02') {
-                return false;
-            }
-            throw $e;
-        }
     }
 
     private static function digits($value): string

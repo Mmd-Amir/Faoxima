@@ -38,6 +38,15 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         $this->enforceSingleActiveInvoice();
 
         $method =\Faoxima\Api\Runtime\Input::string($this->data, 'method');
+        if ($method === 'carttocart_pv' && !empty($this->data['handoff'])) {
+            $this->guardActiveCardInvoice();
+            $destination = ltrim($this->paySetting('CartDirect'), '@');
+            if ($this->paySetting('Cartstatus') !== 'oncard' || $this->paySetting('Cartstatuspv') !== 'oncardpv'
+                || (int) ($this->user['cardpayment'] ?? 1) !== 1 || !preg_match('/^[A-Za-z0-9_]+$/D', $destination)) {
+                \Faoxima\Api\Runtime\Response::fail(409, 'پرداخت کارت‌به‌کارت در گفت‌وگو در دسترس نیست.');
+            }
+            \Faoxima\Api\Runtime\Response::ok(['kind' => 'url', 'url' => 'https://t.me/' . $destination]);
+        }
         $amount = \Faoxima\Api\Runtime\Input::int($this->data, 'amount', 0);
 
         $serverRenewUsername = \Faoxima\Api\Runtime\Input::nullableString($this->data, 'renew_username');
@@ -134,24 +143,21 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 if ($method !== 'rialit' && $method !== 'tetraminator' && $method !== 'blufox' && strpos($method, 'cgw_') !== 0) {
                     $this->purgeStaleGatewayOrders((int)$this->user['id'], $method);
 
-                    $botMethod = PendingInvoices::rx_gateway_payment_method_map()[$method] ?? null;
-                    $botOrder = $botMethod === null ? null : PendingInvoices::findRecentInvoice(
-                        $pdo, (string) $this->user['id'], $botMethod, false, PendingInvoices::rx_gateway_stale_minutes($botMethod)
-                    );
-                    if ($botOrder !== null) {
-                        \Faoxima\Api\Runtime\Response::fail(409, '⏳ یک فاکتور فعال در ربات تلگرام دارید. پرداخت را از پیام قبلی ادامه دهید.', ['code' => 'gateway_payment_pending', 'order_id' => $botOrder]);
-                    }
-
-                    $pendingFreshGateway = (int) \Faoxima\Api\Runtime\Db::fetchScalar(
-                        "SELECT COUNT(*) FROM Payment_report
-                          WHERE id_user = :u
-                            AND payment_Status IN ('Unpaid','pending','waiting')
-                            AND Payment_Method = :m
-                            AND source = 'miniapp'",
-                        [':u' => $this->user['id'], ':m' => $method]
-                    );
-                    if ($pendingFreshGateway > 0) {
-                        \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_pending_request_exists', '⏳ یک درخواست پرداخت در انتظار بررسی دارید. لطفاً ابتدا آن را تکمیل یا لغو کنید.'));
+                    $userId = (string) $this->user['id'];
+                    $botMethod = PendingInvoices::rx_gateway_payment_method_map()[$method] ?? ($method === 'startelegrams' ? 'Star Telegram' : $method);
+                    $invoiceKey = $method === 'startelegrams'
+                        ? (string) ($this->user['Processing_value_tow'] ?? '') . '|' . (string) ($this->user['Processing_value_one'] ?? '') : null;
+                    $orderId = PendingInvoices::findRecentInvoice($pdo, $userId, $botMethod, false, PendingInvoices::rx_gateway_stale_minutes($botMethod), $invoiceKey, $amount);
+                    $stmt = $pdo->prepare("SELECT * FROM Payment_report
+                        WHERE id_user = ? AND Payment_Method IN (?, ?)
+                          AND (source = 'miniapp' OR (Payment_Method = 'atlaspay' AND atlaspay_gateway_mode = 'custom')
+                               OR (Payment_Method = 'tonpay' AND tonpay_gateway_mode = 'custom'))
+                          AND payment_Status IN ('Unpaid','pending','waiting','processing','reconciling','manual_review')
+                          AND COALESCE(direct_payment_done, 0) = 0 ORDER BY id DESC LIMIT 1");
+                    $stmt->execute([$userId, $method, $botMethod]);
+                    $open = $orderId !== null ? \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, $userId, $orderId) : $stmt->fetch(\PDO::FETCH_ASSOC);
+                    if (is_array($open)) {
+                        $this->failOpenInvoice($open, '', $this->checkoutId);
                     }
                 }
             }
@@ -600,8 +606,11 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         if ($existing === null) {
             $other = \Faoxima\Payments\Gateways\CustomGateway\Store::openForUser($pdo, $userId);
             if ($other !== null) {
-                \Faoxima\Api\Runtime\Response::fail(409, '⏳ یک پرداخت باز دیگر با «' . (string) $other['display_name'] . '» دارید. ابتدا آن را کامل کنید یا از ربات انصراف دهید.', ['code' => 'gateway_payment_pending', 'order_id' => (string) $other['id_order']]);
-                return;
+                $report = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, (string) $other['id_order']);
+                if ($report === null) {
+                    \Faoxima\Api\Runtime\Response::fail(409, 'وضعیت پرداخت قبلی هنوز مشخص نیست.');
+                }
+                $this->failOpenInvoice($report, '', $this->checkoutId);
             }
             $orderId = bin2hex(random_bytes(5));
             $this->insertPaymentReport(\Faoxima\Payments\Gateways\CustomGateway\Store::METHOD, $amount, $orderId);
@@ -616,8 +625,11 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 return;
             }
         } else {
-            $orderId = (string) $existing['id_order'];
-            \Faoxima\Payments\Gateways\CustomGateway\Verification::pollThrottled($pdo, $this->setting, $orderId, $userId);
+            $report = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, (string) $existing['id_order']);
+            if ($report === null) {
+                \Faoxima\Api\Runtime\Response::fail(409, 'وضعیت پرداخت قبلی هنوز مشخص نیست.');
+            }
+            $this->failOpenInvoice($report, '', $this->checkoutId);
         }
         $attempt = \Faoxima\Payments\Gateways\CustomGateway\Store::attempt($pdo, $orderId);
         $report = \Faoxima\Payments\Gateways\CustomGateway\Store::report($pdo, $orderId);
@@ -859,6 +871,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
         $this->insertPaymentReport($method, $amount, $orderId);
+        \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Api\Runtime\Db::pdo(), $orderId, $url);
 
         \Faoxima\Api\Runtime\Response::ok([
             'kind'     => 'url',
@@ -1051,32 +1064,14 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'price_before_discount' => $this->chargePriceBeforeDiscount,
         ]);
         if ($existing !== null) {
-            $orderId = (string) ($existing['id_order'] ?? '');
-            $token = trim((string) ($existing['rialit_token'] ?? ''));
-            if ($orderId !== '' && $token !== '') {
-                $linkAvailable = \Faoxima\Payments\Gateways\Rialit\PaymentOrders::linkAvailable($existing);
-                \Faoxima\Api\Runtime\Response::ok([
-                    'kind' => 'url',
-                    'url' => $linkAvailable ? \Faoxima\Payments\Gateways\Rialit\Client::paymentUrl($token) : '',
-                    'order_id' => $orderId,
-                    'expires_at' => \Faoxima\Payments\Gateways\Rialit\PaymentOrders::linkExpiresAt($existing),
-                    'message' => $linkAvailable
-                        ? \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_rialit_resume', '✅ همان فاکتور ریالیت شما هنوز باز است؛ برای تکمیل پرداخت روی لینک زیر بزنید.')
-                        : \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_rialit_awaiting_result', 'مهلت ورود به پرداخت تمام شده؛ در انتظار نتیجه'),
-                ]);
-                return;
-            }
-        } else {
-            if (!\Faoxima\Payments\Gateways\Rialit\Client::enabled(\Faoxima\Api\Runtime\Db::pdo())) {
-                \Faoxima\Api\Runtime\Response::fail(409, '❌ درگاه ریالیت در حال حاضر غیرفعال است.');
-            }
-            $orderId = bin2hex(random_bytes(5));
-            $this->insertPaymentReport('rialit', $amount, $orderId);
+            $this->failOpenInvoice($existing, '', $this->checkoutId);
         }
+        if (!\Faoxima\Payments\Gateways\Rialit\Client::enabled(\Faoxima\Api\Runtime\Db::pdo())) {
+            \Faoxima\Api\Runtime\Response::fail(409, '❌ درگاه ریالیت در حال حاضر غیرفعال است.');
+        }
+        $orderId = bin2hex(random_bytes(5));
+        $this->insertPaymentReport('rialit', $amount, $orderId);
 
-        if ($orderId === '') {
-            \Faoxima\Api\Runtime\Response::fail(502, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_record_failed', '❌ ثبت درخواست پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
-        }
         if (!\Faoxima\Payments\Gateways\Rialit\PaymentOrders::markCreated(\Faoxima\Api\Runtime\Db::pdo(), $orderId, $amount, (int) $this->user['id'])) {
             \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_record_failed', '❌ ثبت درخواست پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
         }
@@ -1129,12 +1124,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         $message = '🦊 دقیقاً مبلغ نمایش‌داده‌شده را با کارت‌به‌کارت واریز کنید؛ پرداخت پس از ثبت در حساب به‌صورت خودکار تأیید می‌شود.';
         $existing = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::findOpenForUser($pdo, $userId, $invoiceKey, $amount);
         if ($existing !== null) {
-            \Faoxima\Api\Runtime\Response::ok([
-                'kind' => 'blufox',
-                'order_id' => (string) $existing['id_order'],
-                'view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $existing),
-                'message' => $message,
-            ]);
+            $this->failOpenInvoice($existing, '', $this->checkoutId);
         }
         $res = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::create($pdo, $userId, $amount, $invoiceKey, [
             'source' => 'miniapp',
@@ -1149,12 +1139,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             if ($reason === 'active_exists' && is_array($res['active'] ?? null)) {
                 $activeReport = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::report($pdo, (string) $res['active']['id_order']);
                 if ($activeReport !== null && (string) $activeReport['id_user'] === $userId) {
-                    \Faoxima\Api\Runtime\Response::ok([
-                        'kind' => 'blufox',
-                        'order_id' => (string) $activeReport['id_order'],
-                        'view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $activeReport),
-                        'message' => '⏳ شما یک فاکتور بلو فاکس فعال دارید؛ همان فاکتور نمایش داده شد.',
-                    ]);
+                    $this->failOpenInvoice($activeReport, '', $this->checkoutId);
                 }
                 $this->failVerifyPending($res['active']);
             }
@@ -1200,15 +1185,8 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'discount_amount' => $this->chargeDiscountAmount,
             'price_before_discount' => $this->chargePriceBeforeDiscount,
         ]);
-        if ($existing !== null && \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::linkAvailable($existing)) {
-            \Faoxima\Api\Runtime\Response::ok([
-                'kind' => 'url',
-                'url' => \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::paymentUrl($existing),
-                'order_id' => (string) $existing['id_order'],
-                'expires_at' => \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::linkExpiresAt($existing),
-                'message' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_tetraminator_resume', '✅ همان فاکتور تترامیناتور شما هنوز باز است؛ برای تکمیل پرداخت روی لینک زیر بزنید.'),
-            ]);
-            return;
+        if ($existing !== null) {
+            $this->failOpenInvoice($existing, '', $this->checkoutId);
         }
         if (!\Faoxima\Payments\Gateways\Tetraminator\Client::enabled($pdo)) {
             \Faoxima\Api\Runtime\Response::fail(409, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_tetraminator_disabled', '❌ درگاه تترامیناتور در حال حاضر غیرفعال است.'));
@@ -1445,6 +1423,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
         \Faoxima\Core\Database\Db::update('Payment_report', 'dec_not_confirmed', $slug, 'id_order', $orderId);
+        \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Api\Runtime\Db::pdo(), $orderId, $paymentLink);
 
         \Faoxima\Api\Runtime\Response::ok([
             'kind'     => 'url',
@@ -1629,6 +1608,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
 
 
         $this->insertPaymentReport('plisio', $amount, $orderId, (string)$pay['txn_id']);
+        \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Api\Runtime\Db::pdo(), $orderId, (string) $pay['invoice_url']);
 
         \Faoxima\Api\Runtime\Response::ok([
             'kind'     => 'url',
@@ -1689,6 +1669,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
 
         $this->insertPaymentReport('nowpayment', $amount, $orderId, (string)$pay['id']);
+        \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Api\Runtime\Db::pdo(), $orderId, (string) $pay['invoice_url']);
 
         \Faoxima\Api\Runtime\Response::ok([
             'kind'     => 'url',

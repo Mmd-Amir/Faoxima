@@ -67,7 +67,10 @@ final class ManualReview
         if (in_array($status, ['reject', 'expire', 'cancelled'], true)) {
             return ['ok' => false, 'reason' => 'already_final', 'report' => $report];
         }
-        if (in_array($status, ['processing', 'reconciling'], true)) {
+        if ($status === 'reconciling') {
+            return ['ok' => false, 'reason' => 'fulfillment_reconciling', 'report' => $report];
+        }
+        if ($status === 'processing') {
             return ['ok' => false, 'reason' => 'processing', 'report' => $report];
         }
         if ($status === 'manual_review') {
@@ -123,7 +126,8 @@ final class ManualReview
                     'claim' => $claimStatus,
                 ]);
             }
-            return ['ok' => false, 'reason' => 'processing', 'report' => self::receiptGet($runtimePdo, $orderId, false)];
+            $reason = $claimStatus === 'requires_reconciliation' ? 'fulfillment_reconciling' : 'processing';
+            return ['ok' => false, 'reason' => $reason, 'report' => self::receiptGet($runtimePdo, $orderId, false)];
         }
         if ($claimStatus === 'manual_review') {
             return ['ok' => false, 'reason' => 'manual_review', 'report' => self::receiptGet($runtimePdo, $orderId, false)];

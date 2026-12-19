@@ -1459,9 +1459,12 @@ final class ReceiptVerificationAdmin
             return true;
         }
         if ($datain === 'sbv_off') {
-            \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_disable();
+            if (!\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_disable()) {
+                $answer('❌ غیرفعال‌سازی فوراپ ذخیره نشد. دوباره تلاش کنید.', true);
+                return true;
+            }
             $v = self::rx_sbv_settings_view();
-            $v['text'] = "❌ غیرفعال شد. کلید API حفظ شد.\n\n" . $v['text'];
+            $v['text'] = "❌ فوراپ غیرفعال شد. مشتریان می‌توانند رسید پرداخت‌های قبلی را از پشتیبانی پیگیری کنند.\n\n" . $v['text'];
             $show($v);
             return true;
         }

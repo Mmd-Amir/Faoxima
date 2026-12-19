@@ -79,10 +79,6 @@ final class TicketMediaAndReplies
                     $rxMiniAppNote = \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_miniapp_only_note', "\n\n⚠️ ادامه گفتگو فقط از طریق مینی‌اپ امکان‌پذیر است.");
                 } else {
                     $replyRows = [[['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_reply_btn', '💬 پاسخ'), 'callback_data' => 'ticketreply_' . $T]]];
-                    $ticketRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('ticket', $T, 'dyn_tickets_link_btn', '🔗 مشاهده تیکت');
-                    if ($ticketRow) {
-                        $replyRows[] = $ticketRow;
-                    }
                     $replyKb = json_encode(['inline_keyboard' => $replyRows], JSON_UNESCAPED_UNICODE);
                     $rxMiniAppNote = "";
                 }
@@ -114,10 +110,6 @@ final class TicketMediaAndReplies
                     sendmessage($iduser, \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_reopened_miniapp_tpl', "🔓 تیکت شما (کد <code>{tracking}</code>) دوباره باز شد.\n\n⚠️ ادامه گفتگو فقط از طریق مینی‌اپ امکان‌پذیر است."), ['tracking' => $T]), $reopenKb, 'HTML');
                 } else {
                     $reopenRows = [[['text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_reply_btn', '💬 پاسخ'), 'callback_data' => 'ticketreply_' . $T]]];
-                    $ticketRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('ticket', $T, 'dyn_tickets_link_btn', '🔗 مشاهده تیکت');
-                    if ($ticketRow) {
-                        $reopenRows[] = $ticketRow;
-                    }
                     $reopenKb = json_encode(['inline_keyboard' => $reopenRows], JSON_UNESCAPED_UNICODE);
                     sendmessage($iduser, \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_panel_tickets_reopened_tpl', '🔓 تیکت شما (کد <code>{tracking}</code>) دوباره باز شد. می‌توانید پیام ارسال کنید.'), ['tracking' => $T]), $reopenKb, 'HTML');
                 }

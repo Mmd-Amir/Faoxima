@@ -615,6 +615,7 @@ final class Schedules
                         . " AND finalize_state IS NOT NULL"
                         . " AND (finalize_state = 'pending' OR notify_state IN ('pending','failed','sending')) LIMIT 1"
                     ),
+                    static fn() => \Faoxima\Services\Fulfillment\WalletRecovery::hasPurchaseWork($pdo, (int) $now),
                 ]);
             case 'payment_expire':
                 $rxCutoff = date('Y/m/d H:i:s', $now - 1800);
@@ -697,6 +698,7 @@ final class Schedules
                         'fulfillment_recovery'
                     ),
                     static fn() => \Faoxima\Payments\Recovery\RecoveryStore::discover($pdo, (int) $now, 1) !== [],
+                    static fn() => \Faoxima\Services\Fulfillment\WalletRecovery::dueReviews($pdo, (int) $now, 1) !== [],
                 ]);
             case 'xui_inbound_sync':
                 return self::rx_cron_work_probe(

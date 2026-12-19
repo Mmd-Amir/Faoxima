@@ -105,6 +105,9 @@ final class DepositMatching
         if ($providedKey === '' || !hash_equals($storedKey, $providedKey)) {
             return [401, ['ok' => false, 'error' => 'unauthorized']];
         }
+        if (!Settings::enabled($runtimePdo)) {
+            return [409, ['ok' => false, 'error' => ReceiptOrders::GATEWAY_DISABLED]];
+        }
         $now = time();
         \Faoxima\Payments\Receipts\Settings::settingSet($runtimePdo, 'sbv_last_auth_at', (string) $now);
         if (strlen($raw) > RX_SBV_MAX_BODY) {
@@ -288,6 +291,9 @@ final class DepositMatching
                 if ((int) $dep['is_test'] === 1 || (int) $dep['is_deposit'] !== 1) {
                     return $mark('ignored', 'not_eligible', null);
                 }
+                if (!GatewayScope::enabled($pdo, (string) ($dep['scope'] ?? RX_SBV_SCOPE))) {
+                    return $mark('unmatched', ReceiptOrders::GATEWAY_DISABLED, null);
+                }
                 $amount = $dep['amount_rial'] === null ? 0 : (int) $dep['amount_rial'];
                 if ($amount <= 0) {
                     return $mark('unmatched', 'invalid_amount', null);
@@ -412,7 +418,8 @@ final class DepositMatching
                 }
                 $expired = \Faoxima\Payments\Receipts\ReceiptOrders::paymentIsExpired($csp, $pr);
                 $cspState = (string) $csp['state'];
-                if ($cspState !== 'open' && !($expired && in_array($cspState, ['review', 'closed'], true))) {
+                $heldForSupport = $cspState === 'review' && ($csp['resolution_note'] ?? null) === ReceiptOrders::GATEWAY_DISABLED;
+                if ($cspState !== 'open' && !$heldForSupport && !($expired && in_array($cspState, ['review', 'closed'], true))) {
                     return ['ok' => false, 'reason' => 'order_state_' . $cspState];
                 }
                 if ($cspState === 'closed' && !$expired) {

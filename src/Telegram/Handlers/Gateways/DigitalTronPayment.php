@@ -34,8 +34,11 @@ final class DigitalTronPayment
                 $result = \Faoxima\Payments\Crypto\ManualCrypto::crypto_create_invoice($from_id, $amountIrt, $cur, $invoiceMeta);
                 if (empty($result['ok'])) {
                     if (($result['error'] ?? '') === 'invoice-pending') {
-                        $orderCode = htmlspecialchars((string) $result['order_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                        sendmessage($from_id, "⏳ فاکتور فعال دارید. از پیام پرداخت قبلی ادامه دهید.\nکد پیگیری <code>{$orderCode}</code>", $keyboard, 'HTML');
+                        $pdo = \Faoxima\Core\Database\Db::getDatabaseConnection();
+                        $report = \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, (string) $from_id, (string) $result['order_id']);
+                        if ($report !== null) {
+                            \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $from_id, 0, $report, $dpmm[0], \Faoxima\Telegram\Support\OpenInvoiceNotice::context((array) $user));
+                        }
                         return;
                     }
                     $errMap = [
@@ -118,7 +121,7 @@ final class DigitalTronPayment
                     $invoiceKbButtons['copy_memo'] = $btnCopyMemo;
                 }
                 $invoiceKbButtons['paid_submit'] = $btnPaid;
-                $btnInvoiceBack = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_invoice_back'), 'callback_data' => 'crypto_cancel_' . $result['order_id']];
+                $btnInvoiceBack = ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_crypto_invoice_cancel'), 'callback_data' => 'crypto_cancel_' . $result['order_id']];
                 if ($styleBack) $btnInvoiceBack['style'] = $styleBack;
                 $invoiceKbButtons['invoice_back'] = $btnInvoiceBack;
                 $invoiceKbRows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('crypto_invoice', $invoiceKbButtons, [['copy_wallet', 'copy_amount'], ['copy_memo'], ['paid_submit'], ['invoice_back']]);

@@ -63,6 +63,27 @@ final class CryptoVerification
 
     public static function submitHash(string $orderId, string $userId, string $input, string $source): array
     {
+        $pdo = CryptoClaims::pdo();
+        $lock = \Faoxima\Payments\Settlement\InvoiceActions::cancellationLock($userId, $orderId);
+        if ($pdo === null) {
+            return self::out(false, 'error', 'db-error');
+        }
+        try {
+            if (!\Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($pdo, $lock)) {
+                return self::out(false, 'error', 'order-not-pending');
+            }
+        } catch (\Throwable $e) {
+            return self::out(false, 'error', 'db-error');
+        }
+        try {
+            return self::submitOpenInvoiceHash($orderId, $userId, $input, $source);
+        } finally {
+            \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($pdo, $lock);
+        }
+    }
+
+    private static function submitOpenInvoiceHash(string $orderId, string $userId, string $input, string $source): array
+    {
         $order = CryptoClaims::orderRow($orderId);
         if ($order === null || (string) ($order['id_user'] ?? '') !== $userId) {
             return self::out(false, 'error', 'order-not-found');

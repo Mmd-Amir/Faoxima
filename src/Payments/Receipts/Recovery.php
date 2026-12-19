@@ -120,7 +120,20 @@ final class Recovery
         if (!in_array($status, ['Unpaid', 'waiting'], true)) {
             return 'skip';
         }
-        $claim = \Faoxima\Payments\Fulfillment\Claims::claim($runtimePdo, $orderId, ['from' => ['Unpaid', 'waiting'], 'to' => 'processing']);
+        $pdo = Settings::pdo($runtimePdo);
+        if ($pdo === null || !TransferGuard::lock($pdo)) {
+            return 'skip';
+        }
+        try {
+            $current = ReceiptOrders::get($pdo, $orderId);
+            if ($current === null || $current['state'] !== 'matched'
+                || !GatewayScope::enabled($pdo, (string) $current['scope'])) {
+                return 'skip';
+            }
+            $claim = \Faoxima\Payments\Fulfillment\Claims::claim($pdo, $orderId, ['from' => ['Unpaid', 'waiting'], 'to' => 'processing']);
+        } finally {
+            TransferGuard::unlock($pdo);
+        }
         $claimStatus = (string) ($claim['status'] ?? 'error');
         if ($claimStatus === 'already_completed') {
             self::finalize($runtimePdo, $orderId, 'approved', 'auto', 'system', null);

@@ -174,10 +174,15 @@ final class Settings
 
     public static function setEnabled($runtimePdo, bool $on): bool
     {
-        if ($on && !\Faoxima\Payments\Receipts\AccountSeparation::configurationAllowed($runtimePdo, ['blufox_on' => true])) {
+        if (!$on) {
+            return \Faoxima\Payments\Receipts\Settings::disableGateway(
+                self::pdo($runtimePdo), \Faoxima\Payments\Receipts\GatewayScope::BLUFOX, self::STATUS_KEY, self::STATUS_OFF
+            );
+        }
+        if (!\Faoxima\Payments\Receipts\AccountSeparation::configurationAllowed($runtimePdo, ['blufox_on' => true])) {
             return false;
         }
-        return self::set($runtimePdo, self::STATUS_KEY, $on ? self::STATUS_ON : self::STATUS_OFF);
+        return self::set($runtimePdo, self::STATUS_KEY, self::STATUS_ON);
     }
 
     public static function autoConfirm($runtimePdo): bool

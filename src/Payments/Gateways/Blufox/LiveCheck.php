@@ -30,7 +30,7 @@ final class LiveCheck
             return ['outcome' => 'not_found', 'message' => Messages::plain('not_found'), 'view' => null, 'checked' => false];
         }
         $csp = \Faoxima\Payments\Receipts\ReceiptOrders::get($pdo, $orderId);
-        if (!self::eligible($report, $csp)) {
+        if (!Settings::enabled($pdo) || !self::eligible($report, $csp)) {
             return self::result($pdo, $orderId, $report, false, null);
         }
         $account = Settings::account($pdo);
@@ -53,7 +53,7 @@ final class LiveCheck
         try {
             $csp = \Faoxima\Payments\Receipts\ReceiptOrders::get($pdo, $orderId);
             $report = PaymentOrders::report($pdo, $orderId) ?? $report;
-            if (!self::eligible($report, $csp)) {
+            if (!Settings::enabled($pdo) || !self::eligible($report, $csp)) {
                 return self::result($pdo, $orderId, $report, false, null);
             }
             if ($beforeBank !== null) {

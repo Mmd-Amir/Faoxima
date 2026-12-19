@@ -43,12 +43,8 @@ final class BotRuntime
         if ((int) ($report['tetraminator_abandoned_at'] ?? 0) === 0 && in_array($localStatus, ['unpaid', 'pending', 'waiting', 'expire', 'cancelled'], true) && strtolower((string) ($report['tetraminator_status'] ?? '')) !== 'paid') {
             $buttons['cancel_transaction'] = rx_payment_button('tetraminator', 'cancel_transaction', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_cancel_new'), 'callback_data' => 'tm_cancel_' . $orderId]);
         }
-        $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $orderId, 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
-        if ($followRow) {
-            $buttons['follow_link'] = $followRow[0];
-        }
         $buttons['pending_list'] = rx_payment_button('tetraminator', 'pending_list', ['text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_btn_tetraminator_pending_list'), 'callback_data' => 'tpc_list']);
-        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tetraminator_followup', $buttons, [['continue_link'], ['check_status'], ['cancel_transaction'], ['follow_link'], ['pending_list']]);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('tetraminator_followup', $buttons, [['continue_link'], ['check_status'], ['cancel_transaction'], ['pending_list']]);
         return ['text' => $text, 'keyboard' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
     }
 
@@ -84,7 +80,7 @@ final class BotRuntime
         }
     }
 
-    public static function tetraminatorBotGuard($userId, ?int $retryMessageId = null): bool
+    public static function tetraminatorBotGuard($userId, ?int $retryMessageId = null, string $retry = '', array $user = []): bool
     {
         global $pdo, $setting;
         $orderId = '';
@@ -110,10 +106,8 @@ final class BotRuntime
             if ($orderId === '') {
                 $notice = \Faoxima\Telegram\Support\MessageTemplates::get('payment_tetraminator_active_invoice_lookup_failed');
             } else {
-                $notice = \Faoxima\Telegram\Support\MessageTemplates::get(!empty($blocking['ambiguous']) ? 'payment_tetraminator_active_invoice_unverifiable' : 'payment_tetraminator_active_invoice_blocked');
-                $view = self::tetraminatorBotPaymentView($blocking['report']);
-                $notice .= "\n\n" . $view['text'];
-                $keyboard = $view['keyboard'];
+                \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $userId, $retryMessageId, $blocking['report'], $retry, \Faoxima\Telegram\Support\OpenInvoiceNotice::context($user));
+                return false;
             }
         }
 

@@ -307,7 +307,6 @@ final class ServiceKeyboardRequest
                 'desc'  => 'دکمه‌های پیام‌های خودکار کرون‌جاب.',
                 'buttons' => [
                     'cron_extend'       => '💊 تمدید سرویس (اعلان کرون)',
-                    'cron_extend_link'  => '🔗 لینک تمدید (اعلان کرون)',
                     'cron_buy_service'  => '🛒 خرید سرویس (پیام همگانی)',
                     'cron_start_bot'    => '🚀 شروع ربات (پیام همگانی)',
                     'cron_usertest'     => '🧪 اکانت تست (پیام همگانی)',

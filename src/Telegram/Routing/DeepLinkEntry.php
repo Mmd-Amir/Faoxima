@@ -14,7 +14,7 @@ final class DeepLinkEntry
         'tetraminator' => 'tm_view_',
         'blufox' => 'bfx_view_',
     ];
-    private const OPEN_PAYMENT_STATUSES = ['Unpaid', 'pending', 'waiting', 'processing', 'reconciling'];
+    private const OPEN_PAYMENT_STATUSES = ['Unpaid', 'AwaitingHash', 'pending', 'waiting', 'processing', 'reconciling', 'manual_review'];
     private const PHONE_TTL = 1800;
 
     private static string $catalogView = '';
@@ -480,13 +480,13 @@ final class DeepLinkEntry
                     return $missing($backPending);
                 }
                 if (!in_array((string) ($report['payment_Status'] ?? ''), self::OPEN_PAYMENT_STATUSES, true)) {
-                    return ['response' => self::response(self::message($datatextbot, 'dyn_deeplink_payment_resolved', 'ℹ️ این پرداخت قبلاً نهایی شده است و نیاز به پیگیری ندارد.'), $backPending)];
+                    return ['target' => ['datain' => 'payinv:view:' . $ref]];
                 }
                 $method = (string) ($report['Payment_Method'] ?? '');
                 $prefix = self::PAYMENT_VIEWS[$method] ?? null;
                 $custom = !in_array($method, ['tonpay', 'atlaspay'], true) || (string) ($report[$method . '_gateway_mode'] ?? '') === 'custom';
                 if ($prefix === null || !$custom || !preg_match('/^\w+$/', $ref)) {
-                    return ['response' => self::response(self::message($datatextbot, 'dyn_deeplink_payment_no_detail', 'ℹ️ صفحه جزئیات این پرداخت در دسترس نیست؛ از فهرست پرداخت‌های در انتظار پیگیری کنید.'), $backPending)];
+                    return ['target' => ['datain' => 'payinv:view:' . $ref]];
                 }
                 return ['target' => ['datain' => $prefix . $ref]];
             case 'ticket':

@@ -474,7 +474,7 @@ final class Webhook
             callback_query_id: $callback_query_id ?? null,
             connect: $connect ?? null,
             dataget: $dataget,
-            datain: $datain ?? null,
+            datain: $datain,
             from_id: $from_id ?? null,
             message_id: $message_id ?? null,
             paymentreports: $paymentreports ?? null,

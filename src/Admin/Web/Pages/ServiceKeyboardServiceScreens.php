@@ -135,8 +135,7 @@ final class ServiceKeyboardServiceScreens
         $cronRows = [
             $layoutGroup('cron_renewal_notice', 'یادآوری تمدید سرویس', [
                 'extend' => $mkBtn('cron_notifications', 'cron_extend'),
-                'link' => $mkBtn('cron_notifications', 'cron_extend_link', ['cond' => 'وقتی لینک مستقیم تمدید قابل ساخت باشد.']),
-            ], [['extend'], ['link']]),
+            ], [['extend']]),
             ['_label' => 'دکمه‌های پیام‌های تک‌دکمه‌ای (فقط رنگ)'],
             [$mkBtn('cron_notifications', 'cron_buy_service')],
             [$mkBtn('cron_notifications', 'cron_start_bot')],
@@ -197,9 +196,8 @@ final class ServiceKeyboardServiceScreens
             $gatewayRows[] = $layoutGroup($gateway . '_followup', 'اعلان پیگیری پرداخت', [
                 'view_details' => $internalButton('view_details', '🔍 مشاهده جزئیات اعلان پرداخت'),
                 'support' => $internalButton('support', '📞 پشتیبانی پرداخت') + ['cond' => 'وقتی آدرس پشتیبانی تنظیم شده باشد.'],
-                'follow_link' => ['kind' => 'static', 'label' => '🔗 لینک پیگیری پرداخت (رنگ ثابت)'],
                 'pending_list' => $internalButton('pending_list', '⏳ تراکنش‌های در انتظار'),
-            ], [['view_details'], ['support'], ['follow_link'], ['pending_list']]);
+            ], [['view_details'], ['support'], ['pending_list']]);
             $pendingActions = [
                 'list_view' => $internalButton('list_view', '🔍 مشاهده جزئیات'),
                 'list_receipt' => $internalButton('list_receipt', '📤 ارسال یا مشاهده رسید'),
@@ -296,18 +294,15 @@ final class ServiceKeyboardServiceScreens
                 ) + ['sample' => true];
             }
             $gatewayLayoutRows = [];
-            $followLink = ['kind' => 'static', 'label' => '🔗 لینک پیگیری پرداخت', 'cond' => 'وقتی لینک پیگیری قابل ساخت باشد.'];
             if ($gateway === 'blufox') {
                 $pageRoles = array_intersect_key($buttons, array_flip(['copy_card', 'copy_amount', 'check_status', 'send_receipt', 'cancel_transaction']));
-                $pageRoles['follow_link'] = $followLink;
                 $gatewayLayoutRows[] = $layoutGroup('blufox_page', 'صفحه پرداخت', $pageRoles, [
-                    ['copy_card', 'copy_amount'], ['check_status'], ['follow_link'], ['send_receipt'], ['cancel_transaction'],
+                    ['copy_card', 'copy_amount'], ['check_status'], ['send_receipt'], ['cancel_transaction'],
                 ], ['note' => 'کپی کارت، ارسال رسید و لغو بر اساس وضعیت فاکتور نمایش داده می‌شوند.']);
             } elseif ($gateway === 'rialit' || $gateway === 'tetraminator') {
                 $pageRoles = array_intersect_key($buttons, array_flip(['continue_link', 'check_status', 'cancel_transaction', 'pending_list']));
-                $pageRoles['follow_link'] = $followLink;
                 $gatewayLayoutRows[] = $layoutGroup($gateway . '_followup', 'جزئیات و پیگیری فاکتور', $pageRoles, [
-                    ['continue_link'], ['check_status'], ['cancel_transaction'], ['follow_link'], ['pending_list'],
+                    ['continue_link'], ['check_status'], ['cancel_transaction'], ['pending_list'],
                 ], ['note' => 'لینک پرداخت و دکمه لغو بر اساس وضعیت فاکتور نمایش داده می‌شوند.']);
                 $pageRoles = array_intersect_key($buttons, ['retry' => true]);
                 $pageRoles['back_account'] = $mkIndividual(['_rxcolor' => 'payment:pending:back_account'], '🔙 بازگشت به حساب', 'pay_receipt', 'pay_back');

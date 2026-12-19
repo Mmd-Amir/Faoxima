@@ -37,7 +37,7 @@ final class CryptoSubmitHashHandler extends \Faoxima\Api\Handlers\BaseHandler
 
 
         $report = \Faoxima\Api\Runtime\Db::fetchOne(
-            'SELECT * FROM Payment_report WHERE id_order = :o AND id_user = :u AND source = \'miniapp\' LIMIT 1',
+            'SELECT * FROM Payment_report WHERE id_order = :o AND id_user = :u LIMIT 1',
             [':o' => $orderId, ':u' => (string)$this->user['id']]
         );
         if ($report === null) {

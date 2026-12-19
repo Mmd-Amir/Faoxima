@@ -118,6 +118,7 @@ final class Variza
                     return;
                 }
                 \Faoxima\Core\Database\Db::update("Payment_report", "dec_not_confirmed", $slug, "id_order", $randomString);
+                \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Core\Database\Db::getDatabaseConnection(), (string) $randomString, $paymentLink);
                 $paymentkeyboard = json_encode([
                     'inline_keyboard' => [
                         [

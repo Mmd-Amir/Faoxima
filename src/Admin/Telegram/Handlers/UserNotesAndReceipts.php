@@ -165,8 +165,12 @@ final class UserNotesAndReceipts
                 }
                 if (in_array($rxConfirmReason, ['already_paid', 'already_final'], true)) {
                     $rxConfirmAlert = (string) ($textbotlang['Admin']['Payment']['reviewedpayment'] ?? 'این رسید قبلاً بررسی شده است.');
-                } elseif (in_array($rxConfirmReason, ['processing', 'fulfillment_reconciling', 'race_lost'], true)) {
-                    $rxConfirmAlert = '⏳ تأیید این رسید در حال پردازش است؛ لطفاً چند لحظه بعد وضعیت را دوباره بررسی کنید.';
+                } elseif ($rxConfirmReason === 'processing') {
+                    $rxConfirmAlert = '⏳ تأیید این رسید قبلاً شروع شده و هنوز در حال پردازش است. کمی بعد وضعیت رسید را در گزارش پرداخت بررسی کنید.';
+                } elseif ($rxConfirmReason === 'fulfillment_reconciling') {
+                    $rxConfirmAlert = '⚠️ نتیجهٔ تکمیل سفارش هنوز مشخص نیست. پیش از هر تأیید دوباره، وضعیت همین رسید را در گزارش پرداخت بررسی کنید.';
+                } elseif ($rxConfirmReason === 'race_lost') {
+                    $rxConfirmAlert = '🔄 وضعیت رسید هم‌زمان با درخواست تأیید تغییر کرد. وضعیت فعلی را در گزارش پرداخت بررسی کنید.';
                 } elseif ($rxConfirmReason === 'not_waiting') {
                     $rxConfirmAlert = '⚠️ این پرداخت در وضعیت انتظار تأیید رسید نیست؛ وضعیت آن را در گزارش پرداخت بررسی کنید.';
                 } elseif ($rxConfirmReason === 'manual_review') {

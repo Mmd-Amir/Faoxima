@@ -1,9 +1,9 @@
-import { bankDestinationHtml, paymentAmountHtml, paymentResultHtml } from '../payment-view.js?v=2';
+import { bankDestinationHtml, paymentAmountHtml, paymentResultHtml, showOpenInvoice, cardHandoffUrl } from '../payment-view.js?v=3';
 import { call, ApiError } from '../api.js?v=0.0.53';
 import { escapeHtml, fmtPrice, skeletonList, toast, copyToClipboard, wireAmountInput, amountValue, blobToDataUrl, rialCopyValue } from '../utils.js?v=0.0.53';
 import { hapticImpact, hapticNotify, isDesktopPlatform } from '../telegram.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
-import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending, destinationHtml, wireDestination } from '../card-verify.js?v=0.0.10';
+import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending, destinationHtml, wireDestination } from '../card-verify.js?v=0.0.11';
 
 function iconForMethod(m) {
     const id = String(m.id || '').toLowerCase();
@@ -162,7 +162,12 @@ export async function recharge(view) {
 
 
         if (method.kind === 'url' && method.url) {
-            openLink(method.url);
+            try {
+                const url = await cardHandoffUrl();
+                if (url) openLink(url);
+            } catch (err) {
+                if (!showOpenInvoice(view, err) && !showVerifyPending(view, err)) toast(err.message, 'error');
+            }
             return;
         }
 
@@ -274,7 +279,7 @@ function renderCryptoOfflineForm(view, limits, randomWallet) {
             return;
         }
         try {
-            const mod = await import( './crypto-offline.js?v=6');
+            const mod = await import( './crypto-offline.js?v=7');
             if (mod && typeof mod.renderCryptoOffline === 'function') {
                 mod.renderCryptoOffline(view, {
                     amount,
@@ -404,7 +409,7 @@ function renderForm(view, methodId, method, limits, randomWallet) {
             const obj = res?.obj || {};
             handleInitResult(view, methodId, obj);
         } catch (err) {
-            if (showVerifyPending(view, err)) return;
+            if (showOpenInvoice(view, err) || showVerifyPending(view, err)) return;
             hapticNotify('error');
             toast(err.message || 'خطا در آغاز پرداخت', 'error', 4000);
         } finally {
@@ -430,6 +435,7 @@ function handleInitResult(view, methodId, obj) {
     const $form = view.querySelector('#pay-form-host');
     if (!$result) return;
 
+    if (obj.kind === 'active_invoice' && showOpenInvoice(view, obj)) return;
     if (obj.kind === 'active_invoice') {
         if ($form) $form.innerHTML = '';
         $result.innerHTML = `
@@ -948,7 +954,7 @@ function openLink(url, opts) {
 
 async function startTonpayCustomForRecharge(view, obj) {
     try {
-        const mod = await import('./tonpay-custom.js?v=0.0.10');
+        const mod = await import('./tonpay-custom.js?v=0.0.11');
         mod.startTonpayCustom(view, String(obj.order_id || ''), {
             mode: 'recharge',
             initialView: obj.view || null,
@@ -961,7 +967,7 @@ async function startTonpayCustomForRecharge(view, obj) {
 
 async function startAtlaspayCustomForRecharge(view, obj) {
     try {
-        const mod = await import('./atlaspay-custom.js?v=0.0.3');
+        const mod = await import('./atlaspay-custom.js?v=0.0.4');
         mod.startAtlaspayCustom(view, String(obj.order_id || ''), {
             mode: 'recharge',
             initialView: obj.view || null,
@@ -974,7 +980,7 @@ async function startAtlaspayCustomForRecharge(view, obj) {
 
 async function startBlufoxForRecharge(view, obj) {
     try {
-        const mod = await import('./blufox-pay.js?v=0.0.4');
+        const mod = await import('./blufox-pay.js?v=0.0.5');
         mod.startBlufoxPay(view, String(obj.order_id || ''), {
             mode: 'recharge',
             initialView: obj.view || null,
@@ -988,7 +994,7 @@ async function startBlufoxForRecharge(view, obj) {
 async function startGatewayWatchForRecharge(view, methodId, obj) {
     if (obj.url) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=5');
+        const mod = await import( './gateway-watch.js?v=6');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {

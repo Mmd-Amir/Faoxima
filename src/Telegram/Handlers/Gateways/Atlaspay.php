@@ -37,10 +37,6 @@ final class Atlaspay
                 }
                 $rxPendingGw = \Faoxima\Payments\Settlement\PendingInvoices::findPendingGatewayInvoice($from_id, 'atlaspay');
                 if ($rxPendingGw !== null) {
-                    if (\Faoxima\Payments\Gateways\Atlaspay\PaymentOrders::fetchReport($pdo, $rxPendingGw['id_order']) !== null) {
-                        \Faoxima\Payments\Gateways\Atlaspay\BotRuntime::atlaspayCustomBotSend($from_id, $rxPendingGw['id_order']);
-                        return;
-                    }
                     \Faoxima\Payments\Settlement\PendingInvoices::rx_send_pending_gateway_invoice_notice($from_id, $message_id, $rxPendingGw, 'atlaspay');
                     return;
                 }

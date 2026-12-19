@@ -348,7 +348,6 @@ final class Conversations
                     _rx_nav_styles: $_rx_nav_styles ?? null,
                     back: $back,
                     backuser: $backuser,
-                    connect: $connect ?? null,
                     datain: $datain,
                     datakeyboard: $datakeyboard,
                     datatextbot: $datatextbot,

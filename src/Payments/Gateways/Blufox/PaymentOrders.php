@@ -167,9 +167,12 @@ final class PaymentOrders
         $status = (string) ($report['payment_Status'] ?? '');
         $done = (int) ($report['direct_payment_done'] ?? 0) === 1;
         $cspState = $csp !== null ? (string) $csp['state'] : '';
+        $disabled = ($csp['resolution_note'] ?? null) === \Faoxima\Payments\Receipts\ReceiptOrders::GATEWAY_DISABLED;
         $expiresAt = $csp !== null ? (int) $csp['expires_at'] : 0;
         if ($done || $status === 'paid' || in_array($cspState, ['approved', 'credited'], true)) {
             $phase = 'paid';
+        } elseif ($disabled) {
+            $phase = 'canceled';
         } elseif (in_array($status, ['processing', 'reconciling'], true) || $cspState === 'matched') {
             $phase = 'confirming';
         } elseif ($cspState === 'review' || $status === 'manual_review') {
@@ -244,7 +247,9 @@ final class PaymentOrders
                 'submitted' => trim((string) ($report['card_photo_file_id'] ?? '')) !== '' || $marker === 'receipt-submitted',
             ],
             'messages' => [
-                'status' => $phase === 'awaiting_payment' ? Messages::plain('instructions') : Messages::plain($statusKeys[$phase] ?? 'status_expired'),
+                'status' => $disabled && $phase === 'canceled'
+                    ? \Faoxima\Payments\Receipts\ReceiptOrders::GATEWAY_DISABLED_MESSAGE
+                    : ($phase === 'awaiting_payment' ? Messages::plain('instructions') : Messages::plain($statusKeys[$phase] ?? 'status_expired')),
                 'amount_warning' => Messages::plain('amount_warning'),
                 'card_only_warning' => Messages::plain('card_only_warning'),
                 'receipt_hint' => $receiptEnabled ? Messages::plain('receipt_hint', ['receipt_after' => $receiptClock]) : '',
@@ -272,7 +277,7 @@ final class PaymentOrders
         return $styles;
     }
 
-    public static function cancel($runtimePdo, string $orderId, string $userId): array
+    public static function cancel($runtimePdo, string $orderId, string $userId, bool $keepCheckout = false): array
     {
         $pdo = Settings::pdo($runtimePdo);
         $report = self::report($pdo, $orderId);
@@ -282,13 +287,14 @@ final class PaymentOrders
         $res = \Faoxima\Payments\Receipts\Cancellation::cancelAbandonedCardPayment($pdo, $orderId, $userId, 'user_cancel', [
             'status' => 'cancelled',
             'methods' => [Settings::METHOD],
+            'preserve_invoice_key' => $keepCheckout ? (string) $report['id_invoice'] : '',
         ]);
         if (empty($res['ok'])) {
             $reason = (string) ($res['reason'] ?? 'error');
             $message = Messages::plain($reason === 'verify_locked' ? 'cancel_locked' : 'cancel_unavailable');
             return ['ok' => false, 'reason' => $reason, 'message' => $message];
         }
-        if (method_exists(\Faoxima\Orders\Checkout\CheckoutRuntime::class, 'rx_ck_release_for_order')) {
+        if (!$keepCheckout && method_exists(\Faoxima\Orders\Checkout\CheckoutRuntime::class, 'rx_ck_release_for_order')) {
             try {
                 \Faoxima\Orders\Checkout\CheckoutRuntime::rx_ck_release_for_order($orderId, 'cancelled', 'payment_reset');
             } catch (Throwable $e) {
@@ -344,10 +350,6 @@ final class PaymentOrders
         }
         if (!in_array($v['phase'], ['paid', 'expired', 'canceled', 'rejected'], true)) {
             $buttons['check_status'] = rx_payment_button('blufox', 'check_status', ['text' => (string) $v['labels']['check'], 'callback_data' => 'bfx_chk_' . $v['order_id']]);
-            $followRow = \Faoxima\Telegram\Routing\DeepLinks::personalRow('payment', $v['order_id'], 'dyn_payment_follow_link_btn', '🔗 لینک پیگیری پرداخت');
-            if ($followRow) {
-                $buttons['follow_link'] = $followRow[0];
-            }
         }
         if (!empty($v['receipt']['enabled'])) {
             $label = !empty($v['receipt']['available']) ? $v['labels']['receipt'] : $v['labels']['receipt_later'];
@@ -356,7 +358,7 @@ final class PaymentOrders
         if (!empty($v['can_cancel'])) {
             $buttons['cancel_transaction'] = rx_payment_button('blufox', 'cancel_transaction', ['text' => (string) $v['labels']['cancel'], 'callback_data' => 'bfx_cancel_' . $v['order_id']]);
         }
-        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('blufox_page', $buttons, [['copy_card', 'copy_amount'], ['check_status'], ['follow_link'], ['send_receipt'], ['cancel_transaction']]);
+        $rows = \Faoxima\Telegram\Keyboard\ButtonLayouts::arrange('blufox_page', $buttons, [['copy_card', 'copy_amount'], ['check_status'], ['send_receipt'], ['cancel_transaction']]);
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
     }
 

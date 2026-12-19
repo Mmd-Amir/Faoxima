@@ -45,11 +45,16 @@ final class TonpayCustomHandler extends \Faoxima\Api\Handlers\BaseHandler
                 return;
 
             case 'cancel':
-                $result = \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomCancel($orderId, $userId);
-                if (empty($result['ok'])) {
-                    \Faoxima\Api\Runtime\Response::fail(409, (string)($result['message'] ?? 'لغو فاکتور انجام نشد.'));
+                $pdo = \Faoxima\Api\Runtime\Db::pdo();
+                $report = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport($pdo, $orderId);
+                if ($report === null || (string) $report['id_user'] !== $userId) {
+                    \Faoxima\Api\Runtime\Response::notFound('Payment not found');
                 }
-                \Faoxima\Api\Runtime\Response::ok(['kind' => 'cancelled', 'order_id' => $orderId]);
+                $result = \Faoxima\Payments\Settlement\InvoiceActions::cancel($pdo, $this->setting, $userId, $orderId);
+                if ($result['kind'] !== 'cancelled') {
+                    \Faoxima\Api\Runtime\Response::fail(409, $result['message'], $result);
+                }
+                \Faoxima\Api\Runtime\Response::ok($result + ['order_id' => $orderId]);
                 return;
 
             case 'refund':

@@ -360,7 +360,7 @@ final class PaymentOrders
     public static function isNewInvoiceSelection($datain): bool
     {
         $datain = (string) $datain;
-        if (in_array($datain, ['cart_to_offline', 'zarinpal', 'plisio', 'nowpayment', 'iranpay2', 'tonpay', 'rialit', 'tetraminator', 'blupal', 'atlaspay', 'cubepay', 'variza', 'abangateway', 'startelegrams'], true)) {
+        if (in_array($datain, ['cart_to_offline', 'cart_pv_link', 'paymentnotverify', 'blufox', 'zarinpal', 'plisio', 'nowpayment', 'iranpay2', 'tonpay', 'rialit', 'tetraminator', 'blupal', 'atlaspay', 'cubepay', 'variza', 'abangateway', 'startelegrams'], true)) {
             return true;
         }
         return preg_match('/^(?:digitaltron_(?:pay|paymode_(?:ext|ir))_[A-Za-z0-9_]{2,20}|cgw_pay_[a-z][a-z0-9_]{2,31})$/', $datain) === 1;

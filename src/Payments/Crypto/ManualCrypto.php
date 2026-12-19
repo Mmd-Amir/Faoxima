@@ -656,8 +656,8 @@ final class ManualCrypto
                 "INSERT INTO Payment_report
                     (id_user, id_order, time, price, payment_Status, Payment_Method,
                      id_invoice, crypto_currency, crypto_network, crypto_amount, crypto_wallet_to, crypto_iranian_mode, crypto_rate_irt, source,
-                     crypto_verify_mode, crypto_amount_atomic, crypto_created_at, crypto_expires_at)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                     crypto_verify_mode, crypto_amount_atomic, crypto_created_at, crypto_expires_at, crypto_wallet_memo)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
             );
             $amountIrtStr = (string) $amountIrt;
             $coinStr = number_format($finalCoin, $currencies[$currency]['decimals'], '.', '');
@@ -666,11 +666,12 @@ final class ManualCrypto
             $sourceStr = ($source !== null && $source !== '') ? $source : null;
             $createdAtStr = $mode !== null ? (string) $createdAt : null;
             $expiresAtStr = $expiresAt !== null ? (string) $expiresAt : null;
+            $walletMemo = trim((string) ($wallet['wallet_memo'] ?? ''));
             $stmt->bind_param(
-                'ssssssssssssssssss',
+                'sssssssssssssssssss',
                 $userIdStr, $orderId, $now, $amountIrtStr, $statusUnpaid, $methodLabel,
                 $invoiceMeta, $currency, $network, $coinStr, $wallet['wallet_address'], $iranianModeStr, $rateStr, $sourceStr,
-                $mode, $atomic, $createdAtStr, $expiresAtStr
+                $mode, $atomic, $createdAtStr, $expiresAtStr, $walletMemo
             );
             $saved = $stmt->execute() && $stmt->affected_rows === 1;
             $stmt->close();
@@ -892,7 +893,20 @@ final class ManualCrypto
         if (!($pdo instanceof PDO)) {
             return ['ok' => false, 'error' => 'no-db'];
         }
+        $held = false;
+        $lock = '';
         try {
+            $owner = $pdo->prepare('SELECT id_user FROM Payment_report WHERE id_order = ? LIMIT 1');
+            $owner->execute([$orderId]);
+            $userId = $owner->fetchColumn();
+            if ($userId === false) {
+                return ['ok' => false, 'error' => 'order-not-pending'];
+            }
+            $lock = \Faoxima\Payments\Settlement\InvoiceActions::cancellationLock((string) $userId, $orderId);
+            $held = \Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($pdo, $lock);
+            if (!$held) {
+                return ['ok' => false, 'error' => 'order-not-pending'];
+            }
             $dup = $pdo->prepare("SELECT id_order FROM Payment_report WHERE crypto_tx_hash = :h AND id_order <> :o LIMIT 1");
             $dup->execute([':h' => $hash, ':o' => $orderId]);
             if ($dup->fetch()) {
@@ -901,9 +915,10 @@ final class ManualCrypto
             $stmt = $pdo->prepare(
                 "UPDATE Payment_report
                  SET crypto_tx_hash = :h, crypto_hash_at = :t, payment_Status = 'AwaitingHash'
-                 WHERE id_order = :o AND payment_Status IN ('Unpaid','AwaitingHash')"
+                 WHERE id_order = :o AND id_user = :u AND payment_Status IN ('Unpaid','AwaitingHash')
+                   AND COALESCE(card_photo_file_id, '') = ''"
             );
-            $stmt->execute([':h' => $hash, ':t' => time(), ':o' => $orderId]);
+            $stmt->execute([':h' => $hash, ':t' => time(), ':o' => $orderId, ':u' => $userId]);
             if ($stmt->rowCount() < 1) {
                 return ['ok' => false, 'error' => 'order-not-pending'];
             }
@@ -911,6 +926,10 @@ final class ManualCrypto
         } catch (Throwable $e) {
             error_log('[crypto] attach_hash: ' . $e->getMessage());
             return ['ok' => false, 'error' => 'db-update-failed'];
+        } finally {
+            if ($held) {
+                \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($pdo, $lock);
+            }
         }
     }
 

@@ -24,17 +24,19 @@ final class QueuedRenewals
     private $panel;
     private $setting;
     private $reportThread;
+    private $serviceReportThread;
     private NotificationOutbox $outbox;
     private int $worker = 0;
     private int $workers = 1;
     private int $now = 0;
 
-    public function __construct($pdo, $panel, $setting, $reportThread, string $root)
+    public function __construct($pdo, $panel, $setting, $reportThread, $serviceReportThread, string $root)
     {
         $this->pdo = $pdo;
         $this->panel = $panel;
         $this->setting = $setting;
         $this->reportThread = $reportThread;
+        $this->serviceReportThread = $serviceReportThread;
         $this->outbox = new NotificationOutbox(
             $root . '/cronbot' . DIRECTORY_SEPARATOR . '.runtime' . DIRECTORY_SEPARATOR . 'renewal_notify_pending.json',
             static function (array $entry) {
@@ -72,28 +74,22 @@ final class QueuedRenewals
         return htmlspecialchars(is_scalar($value) ? (string) $value : (string) json_encode($value, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
     }
 
-    private function sendReport(string $text): bool
+    private function report(string $queueKey, string $text, $threadId = null): void
     {
         if (empty($this->setting['Channel_Report'])) {
-            return true;
+            return;
         }
-        return $this->outbox->sendOnce('report:' . hash('sha256', (string) $this->setting['Channel_Report'] . '|' . (string) $this->reportThread . '|' . $text), [
+        $threadId ??= $this->reportThread;
+        $chatId = (string) $this->setting['Channel_Report'];
+        $entry = [
             'kind' => 'report',
-            'chat_id' => (string) $this->setting['Channel_Report'],
-            'thread_id' => $this->reportThread,
+            'chat_id' => $chatId,
+            'thread_id' => $threadId,
             'text' => $text,
-        ]);
-    }
-
-    private function report(string $queueKey, string $text): void
-    {
-        if (!$this->sendReport($text)) {
-            $this->outbox->enqueue($queueKey, [
-                'kind' => 'report',
-                'chat_id' => (string) $this->setting['Channel_Report'],
-                'thread_id' => $this->reportThread,
-                'text' => $text,
-            ]);
+        ];
+        $sendKey = 'report:' . hash('sha256', $chatId . '|' . (string) $threadId . '|' . $text);
+        if (!$this->outbox->sendOnce($sendKey, $entry)) {
+            $this->outbox->enqueue($queueKey, $entry);
         }
     }
 
@@ -172,10 +168,10 @@ final class QueuedRenewals
                 $this->sendUser($userKey, $row['id_user'], $row['bottype'] ?? null, $message, \Faoxima\Telegram\Media\EventMedia::RENEWAL);
             }
             $after = is_array($outcome['after'] ?? null) ? $outcome['after'] : [];
-            $applied = "📌 اطلاعیه فعال‌سازی رزرو اشتراک\n\n" . $diagnostic
+            $applied = "✅ تمدید رزروی اشتراک انجام شد\n\n" . $diagnostic
                 . (isset($after['data_limit']) ? "\n<blockquote>حجم کل جدید : " . self::esc(RenewalText::rxRenewalFormatBytes($after['data_limit'])) . "</blockquote>" : '')
                 . (isset($after['expire']) ? "\n<blockquote>انقضای جدید : " . self::esc(RenewalText::rxRenewalFormatExpire($after['expire'])) . "</blockquote>" : '');
-            $this->report($reportKey, $applied);
+            $this->report($reportKey, $applied, $this->serviceReportThread);
         } elseif ($status === 'failed') {
             if ($hasCustomer) {
                 $this->sendUser($userKey, $row['id_user'], $row['bottype'] ?? null, RenewalText::rxRenewalText('reservation_failed_user_tpl', ['username' => $row['username']]));

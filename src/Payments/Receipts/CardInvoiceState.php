@@ -12,6 +12,7 @@ final class CardInvoiceState
     public const UPLOADING = 'uploading';
     public const DETECTED = 'detected';
     public const PROCESSING = 'processing';
+    public const DISABLED = 'disabled';
 
     public static function find($runtimePdo, $userId, ?string $orderId = null): ?array
     {
@@ -55,7 +56,7 @@ final class CardInvoiceState
         $invoices = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $invoice = self::describe($pdo, $row);
-            if ($invoice !== null) {
+            if ($invoice !== null && ($orderId !== null || $invoice['state'] !== self::DISABLED)) {
                 $invoices[] = $invoice;
                 if (count($invoices) >= $limit) {
                     break;
@@ -76,7 +77,9 @@ final class CardInvoiceState
         $cspState = $csp !== null ? (string) $csp['state'] : '';
         $cancellable = false;
 
-        if ($cspState === 'matched') {
+        if (($csp['resolution_note'] ?? null) === ReceiptOrders::GATEWAY_DISABLED) {
+            $state = self::DISABLED;
+        } elseif ($cspState === 'matched') {
             $state = self::DETECTED;
         } elseif ($status === 'processing' || $status === 'reconciling') {
             $state = $csp !== null ? self::DETECTED : self::PROCESSING;
@@ -105,7 +108,7 @@ final class CardInvoiceState
             'state' => $state,
             'resumable' => $state === self::OPEN,
             'cancellable' => $cancellable,
-            'receipt' => $csp === null || Settings::receiptEnabled($pdo),
+            'receipt' => $state !== self::DISABLED && ($csp === null || Settings::receiptEnabled($pdo)),
             'amount' => $csp !== null ? (int) $csp['payable_toman'] : (int) ($report['price'] ?? 0),
             'invoice_key' => (string) ($report['id_invoice'] ?? ''),
             'csp' => $csp,
@@ -169,6 +172,8 @@ final class CardInvoiceState
     public static function message(array $invoice): string
     {
         switch ($invoice['state']) {
+            case self::DISABLED:
+                return ReceiptOrders::GATEWAY_DISABLED_MESSAGE;
             case self::SUBMITTED:
                 return \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_cardinvoice_submitted', 'رسید شما برای ادمین ارسال شد. لطفاً منتظر بررسی بمانید.');
             case self::UPLOADING:

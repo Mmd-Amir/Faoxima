@@ -67,7 +67,14 @@ final class CustomPaymentGatewayRequest
         }
 
         $intent = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && is_string($_POST['intent'] ?? null) ? $_POST['intent'] : '';
-        if ($intent === '') {
+        if ($existing !== null) {
+            $view['telegram'] = CustomGatewayTelegramRequest::handle($pdo, $existing, $intent, 'custom_payment_gateway.php');
+        }
+        if ($intent === CustomGatewayTelegramRequest::INTENT) {
+            if ($existing === null) {
+                $view['errors'][] = 'درگاه را پیش از تنظیم پیام تلگرام ثبت کنید.';
+            }
+        } elseif ($intent === '') {
             self::loadTemplate($pdo, $view);
         } else {
             self::post($pdo, $intent, $existing, $view);

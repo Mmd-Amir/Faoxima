@@ -28,6 +28,15 @@ final class GatewayScope
         return self::gatewayOf($scope) === self::BLUFOX;
     }
 
+    public static function enabled($runtimePdo, ?string $scope): bool
+    {
+        return match (self::gatewayOf($scope)) {
+            self::FORAPP => Settings::enabled($runtimePdo),
+            self::BLUFOX => \Faoxima\Payments\Gateways\Blufox\Settings::enabled($runtimePdo),
+            default => false,
+        };
+    }
+
     public static function paymentSql(string $gateway, string $alias = 'csp'): string
     {
         $alias = (string) preg_replace('/[^A-Za-z0-9_]/', '', $alias);

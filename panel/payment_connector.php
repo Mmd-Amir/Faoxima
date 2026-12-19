@@ -95,6 +95,7 @@ $currencyLabels = ['IRT' => 'IRT — تومان، بدون تبدیل', 'IRR' =>
               </div>
               <div class="custom-api-buttons">
                 <a class="btn btn-outline" href="payment_connector.php?edit=<?= (int) $row['id'] ?>#pcnEditor">ویرایش و وضعیت</a>
+                <a class="btn btn-outline" href="payment_connector.php?edit=<?= (int) $row['id'] ?>#gatewayTelegram">ظاهر پرداخت در تلگرام</a>
               </div>
             </li>
           <?php endforeach ?>
@@ -104,6 +105,10 @@ $currencyLabels = ['IRT' => 'IRT — تومان، بدون تبدیل', 'IRR' =>
         <a class="btn" href="payment_connector.php?new=1#pcnEditor">افزودن کانکتور جدید</a>
       </div>
     </section>
+
+    <?php if ($editing && $current !== null && isset($page['telegram'])): ?>
+      <?php require __DIR__ . '/lib/custom_gateway_telegram_form.php'; ?>
+    <?php endif ?>
 
     <?php if ($page['showForm']): ?>
     <form class="card custom-api-form cpg-editor" id="pcnEditor" method="post" action="payment_connector.php#pcnEditor" autocomplete="off">

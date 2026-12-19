@@ -37,10 +37,6 @@ final class Tonpay
                 }
                 $rxPendingGw = \Faoxima\Payments\Settlement\PendingInvoices::findPendingGatewayInvoice($from_id, 'tonpay');
                 if ($rxPendingGw !== null) {
-                    if (\Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport($pdo, $rxPendingGw['id_order']) !== null) {
-                        \Faoxima\Payments\Gateways\Tonpay\BotRuntime::tonpayCustomBotSend($from_id, $rxPendingGw['id_order']);
-                        return;
-                    }
                     \Faoxima\Payments\Settlement\PendingInvoices::rx_send_pending_gateway_invoice_notice($from_id, $message_id, $rxPendingGw, 'tonpay');
                     return;
                 }

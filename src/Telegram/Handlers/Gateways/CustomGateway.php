@@ -66,25 +66,15 @@ final class CustomGateway
                 'discount_code' => $chargeCode,
             ];
             $existing = Checkout::findReusable($pdo, $userId, (int) $gateway['id'], $invoice, $amount, $context);
-            if ($existing === null) {
-                $other = Store::openForUser($pdo, $userId);
-                if ($other !== null) {
-                    $view = BotRuntime::view($pdo, (string) $other['id_order']);
-                    if ($view !== null) {
-                        $message_id = sendmessage($from_id, "⚠️ یک پرداخت باز دیگر دارید. ابتدا آن را کامل کنید یا از آن انصراف دهید.\n\n" . $view['text'], $view['keyboard'], 'HTML');
-                        \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, (string) $other['id_order']);
-                        return;
-                    }
+            $previous = $existing ?? Store::openForUser($pdo, $userId);
+            if ($previous !== null) {
+                $report = Store::report($pdo, (string) $previous['id_order']);
+                if ($report !== null) {
+                    \Faoxima\Telegram\Support\OpenInvoiceNotice::show($pdo, $from_id, $message_id, $report, 'cgwid_' . $gateway['id'], \Faoxima\Telegram\Support\OpenInvoiceNotice::context((array) $user));
+                } else {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_gateway_invoice_lookup_failed'), $keyboard, 'HTML');
                 }
-            }
-            if ($existing !== null) {
-                \Faoxima\Payments\Gateways\CustomGateway\Verification::pollThrottled($pdo, $GLOBALS['setting'] ?? null, (string) $existing['id_order'], $userId);
-                $view = BotRuntime::view($pdo, (string) $existing['id_order']);
-                if ($view !== null) {
-                    $message_id = sendmessage($from_id, $view['text'], $view['keyboard'], 'HTML');
-                    \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, (string) $existing['id_order']);
-                    return;
-                }
+                return;
             }
             if (!Store::ensureSchema($pdo)) {
                 sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');

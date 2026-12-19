@@ -21,12 +21,12 @@ final class BlufoxHandler extends \Faoxima\Api\Handlers\BaseHandler
         }
         if ($this->mode === 'cancel') {
             $this->requireMethod('POST');
-            $res = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::cancel($pdo, $orderId, (string) $this->user['id']);
-            if (empty($res['ok'])) {
-                \Faoxima\Api\Runtime\Response::fail(409, (string) $res['message'], ['code' => (string) $res['reason']]);
+            $result = \Faoxima\Payments\Settlement\InvoiceActions::cancel($pdo, $this->setting, (string) $this->user['id'], $orderId);
+            if ($result['kind'] !== 'cancelled') {
+                \Faoxima\Api\Runtime\Response::fail(409, $result['message'], $result + ['code' => $result['kind']]);
             }
             $fresh = \Faoxima\Payments\Gateways\Blufox\PaymentOrders::report($pdo, $orderId) ?? $report;
-            \Faoxima\Api\Runtime\Response::ok(['view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $fresh)], (string) $res['message']);
+            \Faoxima\Api\Runtime\Response::ok($result + ['view' => \Faoxima\Payments\Gateways\Blufox\PaymentOrders::view($pdo, $fresh)], $result['message']);
         }
         if ($this->mode === 'check') {
             $this->requireMethod('POST');

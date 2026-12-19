@@ -63,39 +63,27 @@ final class Rialit
                     'price_before_discount' => $rxRialitBeforeDiscount,
                 ];
                 $rxRialitPending = is_callable([\Faoxima\Payments\Gateways\Rialit\PaymentOrders::class, 'findPendingForUser']) ? \Faoxima\Payments\Gateways\Rialit\PaymentOrders::findPendingForUser($pdo, $from_id, $rxRialitInvoice, $rxRialitAmount, $rxRialitContext) : null;
-                if ($rxRialitPending !== null && trim((string) ($rxRialitPending['rialit_token'] ?? '')) !== '') {
-                    $rxRialitOrder = (string) $rxRialitPending['id_order'];
-                    $rxRialitFresh = method_exists(\Faoxima\Payments\Gateways\Rialit\BotRuntime::class, 'rialitPollThrottled') ? \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitPollThrottled($rxRialitOrder, $from_id) : null;
-                    if (is_array($rxRialitFresh)) {
-                        $rxRialitPending = $rxRialitFresh;
-                    }
-                    $rxRialitView = \Faoxima\Payments\Gateways\Rialit\BotRuntime::rialitBotPaymentView($rxRialitPending);
-                    \Faoxima\Telegram\Media\EventMedia::finalizingStatus($rxRialitPending);
-                    $message_id = sendmessage($from_id, $rxRialitView['text'], $rxRialitView['keyboard'], 'HTML');
-                    \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($message_id, $rxRialitOrder);
+                if ($rxRialitPending !== null) {
+                    \Faoxima\Payments\Settlement\PendingInvoices::rx_send_pending_gateway_invoice_notice($from_id, $message_id, $rxRialitPending, 'rialit');
                     return;
                 }
-                if ($rxRialitPending === null && !\Faoxima\Payments\Gateways\Rialit\Client::enabled($pdo)) {
+                if (!\Faoxima\Payments\Gateways\Rialit\Client::enabled($pdo)) {
                     sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_rialit_gateway_disabled'), $keyboard, 'HTML');
                     return;
                 }
                 deletemessage($from_id, $message_id);
                 sendmessage($from_id, $textbotlang['users']['Balance']['linkpayments'], $keyboard, 'HTML');
                 $dateacc = date('Y/m/d H:i:s');
-                if ($rxRialitPending !== null) {
-                    $randomString = (string) $rxRialitPending['id_order'];
-                } else {
-                    $randomString = bin2hex(random_bytes(5));
-                    $stmt = $connect->prepare("INSERT INTO Payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,id_invoice,rialit_created_at,charge_bonus,discount_code,discount_amount,price_before_discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
-                    $payment_Status = "Unpaid";
-                    $Payment_Method = "rialit";
-                    $rxRialitCreatedAt = time();
-                    $rxRialitDiscountAmount = $rxRialitContext['discount_amount'];
-                    $stmt->bind_param("sssssssiisdd", $from_id, $randomString, $dateacc, $rxRialitAmount, $payment_Status, $Payment_Method, $rxRialitInvoice, $rxRialitCreatedAt, $__chargeBonus, $rxRialitChargeCode, $rxRialitDiscountAmount, $rxRialitBeforeDiscount);
-                    $stmt->execute();
-                    if ($rxRialitContext['checkout_id'] !== '') {
-                        \Faoxima\Orders\Checkout\Checkout::attachPayment($pdo, $rxRialitContext['checkout_id'], $randomString, 'rialit');
-                    }
+                $randomString = bin2hex(random_bytes(5));
+                $stmt = $connect->prepare("INSERT INTO Payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,id_invoice,rialit_created_at,charge_bonus,discount_code,discount_amount,price_before_discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+                $payment_Status = "Unpaid";
+                $Payment_Method = "rialit";
+                $rxRialitCreatedAt = time();
+                $rxRialitDiscountAmount = $rxRialitContext['discount_amount'];
+                $stmt->bind_param("sssssssiisdd", $from_id, $randomString, $dateacc, $rxRialitAmount, $payment_Status, $Payment_Method, $rxRialitInvoice, $rxRialitCreatedAt, $__chargeBonus, $rxRialitChargeCode, $rxRialitDiscountAmount, $rxRialitBeforeDiscount);
+                $stmt->execute();
+                if ($rxRialitContext['checkout_id'] !== '') {
+                    \Faoxima\Orders\Checkout\Checkout::attachPayment($pdo, $rxRialitContext['checkout_id'], $randomString, 'rialit');
                 }
                 if (!\Faoxima\Payments\Gateways\Rialit\PaymentOrders::markCreated($pdo, $randomString, $rxRialitAmount, (int) $from_id)) {
                     sendmessage($from_id, $textbotlang['users']['Balance']['errorLinkPayment'], $keyboard, 'HTML');

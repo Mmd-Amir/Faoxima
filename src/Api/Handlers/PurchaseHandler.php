@@ -890,7 +890,7 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
     private function respondWithWalletPurchase(string $orderId, ManagePanel $provider, bool $recover = true): void
     {
         $userId = (string) $this->user['id'];
-        $sql = "SELECT i.Service_location, i.Status, i.username, o.status AS operation_status
+        $sql = "SELECT i.Service_location, i.Status, i.username, o.status AS operation_status, o.price
             FROM invoice i JOIN service_other o ON o.value = i.id_invoice AND o.id_user = i.id_user
             WHERE i.id_invoice = ? AND i.id_user = ? AND o.type = 'wallet_purchase' LIMIT 1";
         $invoice = \Faoxima\Api\Runtime\Db::fetchOne($sql, [$orderId, $userId]);
@@ -920,7 +920,9 @@ final class PurchaseHandler extends \Faoxima\Api\Handlers\BaseHandler
         $template = match ($state) {
             'ready' => 'service_wallet_purchase_ready',
             'refunded' => 'service_wallet_purchase_closed',
-            'pending' => 'service_wallet_purchase_pending',
+            'pending' => \Faoxima\Services\Fulfillment\Purchase::walletPendingTemplate(
+                (string) ($invoice['operation_status'] ?? ''), $invoice['price'] ?? 0
+            ),
             default => 'service_wallet_purchase_recorded',
         };
         $message = strip_tags(\Faoxima\Telegram\Support\MessageTemplates::plain($template, ['invoice' => $orderId]));

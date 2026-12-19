@@ -15,7 +15,7 @@ final class PaymentCallbacks
         $callback_query_id,
         $connect,
         &$dataget,
-        $datain,
+        &$datain,
         $from_id,
         $message_id,
         $paymentreports,
@@ -25,6 +25,26 @@ final class PaymentCallbacks
         $textbotlang,
         $user
     ) {
+        if ($pdo instanceof PDO && preg_match('/^payinv:(ask|yes|back|view|dismiss):([A-Za-z0-9_-]+)(?::([a-z0-9_]+):([a-f0-9]{12}))?$/D', (string) $datain, $match)) {
+            \Faoxima\Telegram\Support\OpenInvoiceNotice::handle($pdo, $setting, $from_id, $message_id, $callback_query_id, (array) $user, $match[1], $match[2], $match[3] ?? '', $match[4] ?? '');
+            return;
+        }
+        if (preg_match('/^payretry:([a-z0-9_]+):([a-f0-9]{12})$/D', (string) $datain, $match)) {
+            if (($user['step'] ?? '') !== 'get_step_payment'
+                || !hash_equals(\Faoxima\Telegram\Support\OpenInvoiceNotice::context((array) $user), $match[2])) {
+                telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_gateway_invoice_lookup_failed'), 'show_alert' => true]);
+                return;
+            }
+            $datain = $match[1];
+            if (preg_match('/^cgwid_([1-9][0-9]*)$/D', $datain, $gatewayMatch)) {
+                $gateway = \Faoxima\Payments\Gateways\CustomGateway\Store::gateway($pdo, (int) $gatewayMatch[1]);
+                if ($gateway === null) {
+                    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_gateway_invoice_lookup_failed'), 'show_alert' => true]);
+                    return;
+                }
+                $datain = 'cgw_pay_' . $gateway['gateway_key'];
+            }
+        }
         if (preg_match('/Confirmpay_user_(\w+)_(\w+)/', $datain, $dataget)) {
             $id_payment = $dataget[1];
             $id_order = $dataget[2];
@@ -142,33 +162,15 @@ final class PaymentCallbacks
                 ));
             }
         }
-        if (preg_match('/^cc(resume|drop)_(\w+)$/', (string) $datain, $_ccm)) {
+        if (preg_match('/^cc(resume|drop|yes|back)_(\w+)(?::([a-f0-9]{12}))?$/D', (string) $datain, $_ccm)) {
             \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
-            \Faoxima\Telegram\Support\CardInvoiceNotice::handleCallback($_ccm[1], $_ccm[2], $from_id, $message_id, $callback_query_id, (array) $user);
+            \Faoxima\Telegram\Support\CardInvoiceNotice::handleCallback($_ccm[1], $_ccm[2], $from_id, $message_id, $callback_query_id, (array) $user, $_ccm[3] ?? '');
             return;
         }
         if (preg_match('/^sbv(resume|cancel)_(\w+)$/', (string) $datain, $_sbvm) && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_active_payment')) {
             \Faoxima\Telegram\Feedback\Reactions::screen(\Faoxima\Telegram\Feedback\ReactionSections::PAYMENT);
             if ($_sbvm[1] === 'cancel') {
-                $_sbv_res = \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_cancel_active($from_id, $_sbvm[2]);
-                if (empty($_sbv_res['ok'])) {
-                    \Faoxima\Telegram\Feedback\Reactions::rejected();
-                }
-                telegram('answerCallbackQuery', [
-                    'callback_query_id' => $callback_query_id,
-                    'text' => $_sbv_res['message'],
-                    'show_alert' => empty($_sbv_res['ok']),
-                    'cache_time' => 0,
-                ]);
-                if (!empty($_sbv_res['ok']) || ($_sbv_res['code'] ?? '') === 'not_active') {
-                    if (in_array((string) ($user['step'] ?? ''), ['card_select_step', 'card_photo_step', 'card_last4_step', 'cart_to_cart_user'], true)
-                        && (string) ($user['Processing_value'] ?? '') === $_sbvm[2]) {
-                        \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
-                    }
-                    \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_mark_cancelled($from_id, $message_id, !empty($_sbv_res['ok'])
-                        ? \Faoxima\Telegram\Support\MessageTemplates::get('payment_forapp_cancelled_notice', ['order_id' => $_sbvm[2]])
-                        : $_sbv_res['message']);
-                }
+                \Faoxima\Telegram\Support\CardInvoiceNotice::handleCallback('drop', $_sbvm[2], $from_id, $message_id, $callback_query_id, (array) $user);
             } elseif (\Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_bot_resume($from_id, $_sbvm[2], $user)) {
                 telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'cache_time' => 0]);
                 deletemessage($from_id, $message_id);

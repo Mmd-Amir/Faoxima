@@ -149,7 +149,42 @@ final class Store
     public static function definition(array $row, string $column = 'definition'): ?array
     {
         $decoded = json_decode((string) ($row[$column] ?? ''), true);
-        return is_array($decoded) ? $decoded : null;
+        if (!is_array($decoded)) {
+            return null;
+        }
+        unset($decoded['telegram_presentation']);
+        return $decoded;
+    }
+
+    public static function telegramPresentation(array $gateway): array
+    {
+        $definition = json_decode((string) ($gateway['definition'] ?? ''), true);
+        $settings = $definition['telegram_presentation'] ?? null;
+        return is_array($settings) ? $settings : [];
+    }
+
+    public static function saveTelegramPresentation(PDO $pdo, int $id, array $settings): void
+    {
+        $pdo->beginTransaction();
+        try {
+            $gateway = self::gateway($pdo, $id, true);
+            $definition = $gateway !== null ? self::definition($gateway) : null;
+            if ($definition === null) {
+                throw new RuntimeException('gateway_missing');
+            }
+            if ($settings !== []) {
+                $definition['telegram_presentation'] = $settings;
+            }
+            $json = json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $stmt = $pdo->prepare('UPDATE custom_payment_gateway SET definition = ? WHERE id = ?');
+            $stmt->execute([$json, $id]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public static function requiresManualDelivery(PDO $pdo, string $orderId): bool
@@ -166,10 +201,6 @@ final class Store
     public static function saveGateway(PDO $pdo, ?int $id, array $definition, array $newSecrets): int
     {
         $now = time();
-        $json = json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if (!is_string($json)) {
-            throw new RuntimeException('definition_encode_failed');
-        }
         $pdo->beginTransaction();
         try {
             $current = $id !== null ? self::gateway($pdo, $id, true) : null;
@@ -178,6 +209,14 @@ final class Store
             }
             if ($current !== null && (string) $current['gateway_key'] !== (string) $definition['gateway_key']) {
                 throw new RuntimeException('gateway_key_changed');
+            }
+            $presentation = $current !== null ? self::telegramPresentation($current) : [];
+            if ($presentation !== []) {
+                $definition['telegram_presentation'] = $presentation;
+            }
+            $json = json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!is_string($json)) {
+                throw new RuntimeException('definition_encode_failed');
             }
             $secrets = $current !== null ? self::secrets($current) : [];
             foreach ($newSecrets as $name => $value) {

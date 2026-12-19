@@ -205,7 +205,29 @@ final class CryptoPaymentConversation
                 \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
                 return;
             }
-            \Faoxima\Core\Database\Db::update("Payment_report", "card_photo_file_id", (string) $photoid, "id_order", $orderId);
+            $receiptPdo = \Faoxima\Core\Database\Db::getDatabaseConnection();
+            $receiptLock = \Faoxima\Payments\Settlement\InvoiceActions::cancellationLock((string) $from_id, $orderId);
+            if (!\Faoxima\Payments\Settlement\PendingInvoices::acquireCreationLock($receiptPdo, $receiptLock)) {
+                sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_open_cancel_review'), $keyboard, 'HTML');
+                return;
+            }
+            try {
+                $receiptRow = \Faoxima\Payments\Settlement\InvoiceActions::find($receiptPdo, (string) $from_id, $orderId);
+                if ($receiptRow === null || !\Faoxima\Payments\Settlement\InvoiceActions::cryptoNeedsReceipt($receiptRow)) {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_open_cancel_review'), $keyboard, 'HTML');
+                    return;
+                }
+                $receiptUpdate = $receiptPdo->prepare("UPDATE Payment_report SET card_photo_file_id = ?
+                    WHERE id = ? AND id_user = ? AND payment_Status = 'AwaitingHash' AND COALESCE(card_photo_file_id, '') = ''");
+                $receiptUpdate->execute([(string) $photoid, $receiptRow['id'], (string) $from_id]);
+                if ($receiptUpdate->rowCount() !== 1) {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\MessageTemplates::get('payment_open_cancel_review'), $keyboard, 'HTML');
+                    return;
+                }
+            } finally {
+                \Faoxima\Payments\Settlement\PendingInvoices::releaseCreationLock($receiptPdo, $receiptLock);
+            }
+            \Faoxima\Core\Database\SelectCache::clearSelectCacheRow('Payment_report', 'id_order', $orderId);
             \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "0", "id", $from_id);
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
 

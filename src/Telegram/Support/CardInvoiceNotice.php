@@ -29,6 +29,8 @@ final class CardInvoiceNotice
         if ($invoice['resumable']) {
             $label = $invoice['receipt'] ? 'payment_card_btn_invoice_continue' : 'payment_forapp_btn_resume_previous';
             $buttons['resume'] = ['text' => MessageTemplates::plain($label), 'callback_data' => 'ccresume_' . $invoice['order_id'], '_rxsk' => 'pay_resume'];
+        } else {
+            $buttons['resume'] = ['text' => MessageTemplates::plain('payment_open_status_btn'), 'callback_data' => 'payinv:view:' . $invoice['order_id'], '_rxsk' => 'pay_resume'];
         }
         if ($invoice['cancellable']) {
             $buttons['cancel'] = ReceiptRuntime::rx_sbv_cancel_button(MessageTemplates::plain('payment_card_btn_invoice_cancel'), $invoice['order_id'], 'pay_cancel_previous', 'ccdrop_');
@@ -63,7 +65,7 @@ final class CardInvoiceNotice
         }
     }
 
-    public static function handleCallback(string $action, string $orderId, $chatId, $messageId, $callbackQueryId, array $user): void
+    public static function handleCallback(string $action, string $orderId, $chatId, $messageId, $callbackQueryId, array $user, string $context = ''): void
     {
         global $pdo;
         if ($action === 'resume') {
@@ -80,18 +82,37 @@ final class CardInvoiceNotice
             return;
         }
 
-        $result = CardInvoiceState::cancel($pdo, $chatId, $orderId);
-        if (!$result['ok']) {
-            \Faoxima\Telegram\Feedback\Reactions::rejected();
-            if ($result['code'] === 'not_active') {
-                $text = MessageTemplates::plain('payment_forapp_cancel_not_active');
-                self::answer($callbackQueryId, $text, true);
-                self::deliver($chatId, $messageId, MessageTemplates::get('payment_forapp_cancel_not_active'), []);
-                return;
+        $invoice = CardInvoiceState::find($pdo, $chatId, $orderId);
+        if ($action === 'back' || ($action === 'drop' && !empty($invoice['cancellable']))) {
+            self::answer($callbackQueryId);
+            if ($action === 'back' && $invoice !== null) {
+                self::show($chatId, $messageId, $invoice);
+            } elseif ($action === 'drop') {
+                self::deliver($chatId, $messageId, MessageTemplates::get('payment_open_confirm_deposit'), [
+                    [['text' => MessageTemplates::plain('payment_btn_cancel_confirm_yes'), 'callback_data' => 'ccyes_' . $orderId . ':' . OpenInvoiceNotice::context($user)]],
+                    [['text' => MessageTemplates::plain('payment_btn_back'), 'callback_data' => 'ccback_' . $orderId]],
+                ]);
+            } else {
+                self::deliver($chatId, $messageId, MessageTemplates::get('payment_open_finalized'), []);
             }
-            self::answer($callbackQueryId, MessageTemplates::plain('payment_forapp_cancel_not_cancellable'), true);
-            if ($result['invoice'] !== null) {
-                self::show($chatId, $messageId, $result['invoice']);
+            return;
+        }
+        if ($action !== 'yes') {
+            self::answer($callbackQueryId, MessageTemplates::plain($invoice === null ? 'payment_open_finalized' : 'payment_open_cancel_review'), true);
+            return;
+        }
+        if ($invoice === null) {
+            self::answer($callbackQueryId, MessageTemplates::plain('payment_open_finalized'), true);
+            return;
+        }
+        $result = \Faoxima\Payments\Settlement\InvoiceActions::cancel($pdo, $GLOBALS['setting'] ?? null, (string) $chatId, $orderId);
+        if ($result['kind'] !== 'cancelled') {
+            \Faoxima\Telegram\Feedback\Reactions::rejected();
+            self::answer($callbackQueryId, $result['message'], true);
+            if (!self::showOrder($chatId, $messageId, $orderId)) {
+                self::deliver($chatId, $messageId, htmlspecialchars($result['message'], ENT_QUOTES, 'UTF-8'), [[
+                    ['text' => MessageTemplates::plain('payment_open_status_btn'), 'callback_data' => 'payinv:view:' . $orderId],
+                ]]);
             }
             return;
         }
@@ -103,8 +124,8 @@ final class CardInvoiceNotice
             \Faoxima\Telegram\Navigation\Steps::step('home', $chatId);
         }
         $rows = [];
-        if ($step === 'get_step_payment') {
-            $rows[] = [['text' => MessageTemplates::plain('payment_card_btn_invoice_new'), 'callback_data' => 'cart_to_offline']];
+        if ($step === 'get_step_payment' && hash_equals(OpenInvoiceNotice::context($user), $context)) {
+            $rows[] = [['text' => MessageTemplates::plain('payment_card_btn_invoice_new'), 'callback_data' => 'payretry:cart_to_offline:' . OpenInvoiceNotice::context($user)]];
         }
         self::deliver($chatId, $messageId, MessageTemplates::get('payment_card_invoice_cancelled', ['order_id' => $orderId]), $rows);
     }

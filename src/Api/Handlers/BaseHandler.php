@@ -69,7 +69,22 @@ abstract class BaseHandler
         }
         $payload = \Faoxima\Payments\Gateways\Tetraminator\PaymentOrders::activeInvoicePayload($blocking);
         $payload['message'] = $message;
+        $payload['invoice'] = \Faoxima\Payments\Settlement\InvoiceActions::summary($pdo, $blocking['report']);
+        $payload['checkout_id'] = \Faoxima\Api\Runtime\Input::string($this->data, 'checkout_id');
+        if (!empty($blocking['ambiguous'])) {
+            $payload['invoice']['cancel_eligible'] = false;
+        }
         \Faoxima\Api\Runtime\Response::ok($payload, $message);
+    }
+
+    protected function failOpenInvoice(array $report, string $message = '', ?string $checkoutId = null): void
+    {
+        \Faoxima\Api\Runtime\Response::fail(409, $message !== '' ? $message : \Faoxima\Telegram\Support\MessageTemplates::plain('payment_open_choice'), [
+            'code' => 'gateway_payment_pending',
+            'order_id' => (string) $report['id_order'],
+            'checkout_id' => $checkoutId ?? \Faoxima\Api\Runtime\Input::string($this->data, 'checkout_id'),
+            'invoice' => \Faoxima\Payments\Settlement\InvoiceActions::summary(\Faoxima\Api\Runtime\Db::pdo(), $report),
+        ]);
     }
 
     protected function diag(string $channel, string $step, array $ctx = []): void

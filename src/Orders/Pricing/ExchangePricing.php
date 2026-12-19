@@ -692,10 +692,10 @@ final class ExchangePricing
             && hash_equals(self::fxContextFingerprint($context), (string) ($data['f'] ?? ''));
     }
 
-    public static function fxEnabledPanelConfigs(): array
+    public static function fxEnabledPanelConfigs(?PDO $pdo = null): array
     {
-        $pdo = self::fxPdo();
-        if (!($pdo instanceof PDO) || !self::fxTableHasColumn('marzban_panel', 'fx_pricing_config')) {
+        $pdo = $pdo ?? self::fxPdo();
+        if (!($pdo instanceof PDO)) {
             return [];
         }
         try {
@@ -921,10 +921,14 @@ final class ExchangePricing
         $config = self::fxPanelConfig($panel);
         $code = (string) $panel['code_panel'];
         $effective = \Faoxima\Orders\Pricing\ExchangeRates::fxRateGetEffective($config['pair'], $config);
+        if ($effective['stale']) {
+            \Faoxima\Orders\Pricing\ExchangeRates::fxRateSync($config['pair']);
+            $effective = \Faoxima\Orders\Pricing\ExchangeRates::fxRateGetEffective($config['pair'], $config);
+        }
         $back = [['text' => '🔙 بازگشت', 'callback_data' => 'fxp_menu_' . $code]];
         if (!$effective['ok']) {
             return [
-                'text' => "❌ در حال حاضر نرخ معتبر USDT/IRT در دسترس نیست؛ فعال‌سازی ممکن نیست.\n\nابتدا اجرای کرون «نرخ دلار» را بررسی کنید یا یک نرخ اضطراری دستی ثبت کنید.",
+                'text' => "❌ نرخ معتبر USDT/IRT دریافت نشد.\n\nدوباره فعال‌سازی را امتحان کنید یا یک نرخ اضطراری دستی ثبت کنید.",
                 'keyboard' => json_encode(['inline_keyboard' => [$back]], JSON_UNESCAPED_UNICODE),
             ];
         }

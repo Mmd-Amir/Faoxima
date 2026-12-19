@@ -5,6 +5,7 @@ namespace Faoxima\Payments\Recovery;
 use Faoxima\Payments\Fulfillment\Claims;
 use Faoxima\Services\Fulfillment\Delivery;
 use Faoxima\Services\Fulfillment\ProviderState;
+use Faoxima\Services\Renewal\Plans;
 use PDO;
 use Throwable;
 
@@ -101,6 +102,11 @@ final class RecoveryProbe
         $class = ProviderState::classify($snapshot, $before, $target);
         if ($class === 'target') {
             return ['state' => 'applied'];
+        }
+        if ($class === 'before' && ($panel['type'] ?? '') === 'guard' && !empty($target['rx_renewal_plan'])
+            && Plans::renewalLimitsReached($snapshot, $target)
+            && !Plans::renewalLimitsReached($snapshot, ['data_limit' => $target['before_data_limit'] ?? 0, 'expire' => $target['before_expire'] ?? 0])) {
+            return ['state' => 'uncertain', 'detail' => 'renewal_applied_unverified'];
         }
         if ($class === 'before') {
             return ['state' => 'not_applied'];

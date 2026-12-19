@@ -8,8 +8,11 @@ final class AdminDashboardMenu
     {
         if ($role === "administrator") {
             return \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_encode([
-                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🚦 آمادگی فروش", 'callback_data' => 'admin_readiness'], 'admin_readiness', $_rx_adm_styles)],
-                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['Admin']['Status']['btn'], 'callback_data' => 'admin_status'], 'admin_status', $_rx_adm_styles)],
+                [['text' => '💖 حمایت مالی (دونیت)', 'url' => 'https://t.me/faoximaDonate']],
+                [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🚦 آمادگی فروش", 'callback_data' => 'admin_readiness'], 'admin_readiness', $_rx_adm_styles),
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['Admin']['Status']['btn'], 'callback_data' => 'admin_status'], 'admin_status', $_rx_adm_styles)
+                ],
                 [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "📁 مدیریت پنل‌ها و سرورها", 'callback_data' => 'admin_panels'], 'admin_panels', $_rx_adm_styles)],
                 [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🏬 تنظیمات فروشگاه", 'callback_data' => 'admin_shop'], 'admin_shop', $_rx_adm_styles),
@@ -23,7 +26,7 @@ final class AdminDashboardMenu
                 [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "📢 کانال و اطلاع‌رسانی", 'callback_data' => 'admin_channelhub'], 'admin_channelhub', $_rx_adm_styles)],
                 [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "⚙️ تنظیمات فنی و ربات", 'callback_data' => 'admin_settings'], 'admin_settings', $_rx_adm_styles)],
                 [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['users']['backbtn'], 'callback_data' => 'admin_back'], 'admin_back', $_rx_adm_styles)]
-            ]);
+            ], true);
         }
         if ($role === "Seller") {
             return \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_encode([

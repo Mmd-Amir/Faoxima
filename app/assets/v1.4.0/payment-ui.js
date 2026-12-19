@@ -1,9 +1,9 @@
-import { bankDestinationHtml, paymentAmountHtml, paymentResultHtml } from './payment-view.js?v=2';
+import { bankDestinationHtml, paymentAmountHtml, paymentResultHtml, showOpenInvoice } from './payment-view.js?v=3';
 import { escapeHtml, copyToClipboard, toast, blobToDataUrl, rialCopyValue } from './utils.js?v=0.0.53';
 import { hapticImpact, hapticNotify, isDesktopPlatform } from './telegram.js?v=0.0.52';
 import { icon } from './icons.js?v=0.0.52';
 import { getToken } from './state.js';
-import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending, destinationHtml, wireDestination } from './card-verify.js?v=0.0.10';
+import { isVerifyPayment, verifyAmountHtml, verifyReceiptNoteHtml, receiptZoneStateClass, cardIdentityStep, wireVerify, showVerifyPending, destinationHtml, wireDestination } from './card-verify.js?v=0.0.11';
 
 export function iconForMethod(m) {
     const id = String(m.id || '').toLowerCase();
@@ -297,7 +297,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=5');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=6');
     return _gatewayWatchModulePromise;
 }
 
@@ -475,7 +475,7 @@ function renderGatewayTimeout(view, opts) {
 let _tonpayCustomModulePromise = null;
 function loadTonpayCustom() {
     if (_tonpayCustomModulePromise) return _tonpayCustomModulePromise;
-    _tonpayCustomModulePromise = import('./pages/tonpay-custom.js?v=0.0.10');
+    _tonpayCustomModulePromise = import('./pages/tonpay-custom.js?v=0.0.11');
     return _tonpayCustomModulePromise;
 }
 
@@ -500,14 +500,14 @@ export function startTonpayCustomFlow(rootView, obj, opts = {}) {
 let _atlaspayCustomModulePromise = null;
 function loadAtlaspayCustom() {
     if (_atlaspayCustomModulePromise) return _atlaspayCustomModulePromise;
-    _atlaspayCustomModulePromise = import('./pages/atlaspay-custom.js?v=0.0.3');
+    _atlaspayCustomModulePromise = import('./pages/atlaspay-custom.js?v=0.0.4');
     return _atlaspayCustomModulePromise;
 }
 
 let _blufoxModulePromise = null;
 function loadBlufoxPay() {
     if (_blufoxModulePromise) return _blufoxModulePromise;
-    _blufoxModulePromise = import('./pages/blufox-pay.js?v=0.0.4');
+    _blufoxModulePromise = import('./pages/blufox-pay.js?v=0.0.5');
     return _blufoxModulePromise;
 }
 
@@ -789,6 +789,7 @@ export function handleInitResult(view, methodId, obj, opts = {}) {
     const $form = view.querySelector('#pay-form-host');
     if (!$result) return;
 
+    if (obj.kind === 'active_invoice' && showOpenInvoice(view, obj)) return;
     if (obj.kind === 'active_invoice') {
         if ($form) $form.innerHTML = '';
         $result.innerHTML = `

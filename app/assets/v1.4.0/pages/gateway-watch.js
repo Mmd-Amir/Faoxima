@@ -1,7 +1,8 @@
+import { cancelInvoice } from '../payment-view.js?v=3';
 import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, toast } from '../utils.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
-import { hapticImpact, hapticNotify, isDesktopPlatform, showConfirm } from '../telegram.js?v=0.0.52';
+import { hapticImpact, hapticNotify, isDesktopPlatform } from '../telegram.js?v=0.0.52';
 
 function openGatewayLink(url, opts) {
     const tg = window.Telegram && window.Telegram.WebApp;
@@ -62,6 +63,8 @@ export function startGatewayWatch(view, opts) {
         title = 'در انتظار تایید پرداخت…',
         subtitle = 'لطفاً صبر کنید. به‌محض تایید، صفحه آپدیت می‌شود.',
         gatewayUrl = '',
+        cancelMode = '',
+        checkoutId = '',
         keepMiniAppOpen = false,
         isCrypto = false,
         cryptoCheck = false,
@@ -80,7 +83,7 @@ export function startGatewayWatch(view, opts) {
     const isTetraminator = String(method || '').toLowerCase() === 'tetraminator';
     const isRialit = String(method || '').toLowerCase() === 'rialit' || isTetraminator;
     const linkMeta = (o) => (isTetraminator ? (o && o.tetraminator) : (o && o.rialit)) || null;
-    const gatewayFaName = isTetraminator ? 'تترامیناتور' : 'ریالیت';
+    let currentCancelMode = cancelMode;
     const isAtlaspay = String(method || '').toLowerCase() === 'atlaspay';
     let currentGatewayUrl = gatewayUrl;
     let atlaspayReceiptUrl = '';
@@ -167,9 +170,9 @@ export function startGatewayWatch(view, opts) {
                         <p class="muted" id="watch-atlaspay-receipt-note" style="font-size:12px;line-height:1.8;white-space:pre-line"></p>
                         <button type="button" class="btn btn-primary btn-block mt-sm" id="watch-send-receipt">📎 ارسال رسید</button>
                     </div>` : ''}
-                    <button type="button" class="btn btn-ghost btn-block mt-sm" id="watch-cancel">
+                    <button type="button" class="btn btn-ghost btn-block mt-sm" id="watch-cancel" style="display:none">
                         ${icon('xCircle', 'class="ico ico-leading"')}
-                        <span>${isRialit ? 'انصراف و پرداخت جدید' : 'انصراف'}</span>
+                        <span>${isRialit ? 'انصراف و پرداخت جدید' : 'لغو فاکتور'}</span>
                     </button>
                 </div>
             </article>`;
@@ -323,6 +326,7 @@ export function startGatewayWatch(view, opts) {
             const res = await call('payment_status', { params: { order_id: orderId } });
             const obj = res?.obj || {};
             const status = String(obj.payment_status || '');
+            updateInvoiceActions(obj);
             updateAtlaspayReceipt(obj);
             if (applyCryptoView(obj) && status !== 'paid') {
                 cleanup();
@@ -414,6 +418,7 @@ export function startGatewayWatch(view, opts) {
             const res = await call('payment_status', { params: { order_id: orderId } });
             const obj = res?.obj || {};
             const status = String(obj.payment_status || '');
+            updateInvoiceActions(obj);
             updateAtlaspayReceipt(obj);
 
             const fulfillmentState = String(obj.fulfillment_state || '');
@@ -532,39 +537,26 @@ export function startGatewayWatch(view, opts) {
     }
 
     const $cancel = view.querySelector('#watch-cancel');
+    function updateInvoiceActions(obj) {
+        currentCancelMode = obj.cancel_mode || '';
+        if ($cancel) $cancel.style.display = currentCancelMode ? '' : 'none';
+        if ($reopen && !isRialit) {
+            currentGatewayUrl = String(obj.gateway_url || '');
+            $reopen.style.display = currentGatewayUrl ? '' : 'none';
+        }
+    }
     if ($cancel) {
-        let cancelling = false;
+        $cancel.style.display = currentCancelMode ? '' : 'none';
         $cancel.addEventListener('click', async () => {
-            if (cancelling) return;
-            cancelling = true;
-            if (isRialit && !await showConfirm(`از این پرداخت انصراف می‌دهید؟ می‌توانید پرداخت جدید بسازید. لینک قبلی در ${gatewayFaName} باطل نمی‌شود؛ اگر بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود.`)) {
-                cancelling = false;
-                return;
-            }
-            hapticImpact('light');
-            const $lbl = $cancel.querySelector('span');
-            const oldLbl = $lbl ? $lbl.textContent : '';
-            if ($lbl) $lbl.textContent = 'در حال لغو…';
-            $cancel.disabled = true;
-
-            try {
-                await call('crypto_cancel_invoice', { method: 'POST', body: { order_id: orderId } });
-            } catch (err) {
-                cancelling = false;
-                $cancel.disabled = false;
-                if ($lbl) $lbl.textContent = oldLbl;
-                toast(err.message || 'خطا در لغو فاکتور', 'error', 4000);
-                return;
-            }
-
+            if (!await cancelInvoice($cancel, orderId, currentCancelMode, { checkoutId })) return;
             cleanup();
             if (typeof onCancel === 'function') {
-                try { onCancel(); return; } catch (_) {  }
+                onCancel();
+            } else {
+                window.location.hash = '#/';
             }
-            try { window.location.hash = '#/'; } catch (_) {}
         });
     }
-
 
     pollOnce();
     if (isRialit && deadlineReached) {

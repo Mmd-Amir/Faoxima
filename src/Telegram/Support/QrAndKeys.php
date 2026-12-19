@@ -6,6 +6,7 @@ use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\Writer\PngWriter;
+use Endroid\QrCode\Writer\Result\ResultInterface;
 use RuntimeException;
 use Throwable;
 
@@ -86,6 +87,11 @@ final class QrAndKeys
             $qrCodeImage = null;
             error_log("Unable to create background image resource from file: {$resolvedPath}");
             return false;
+        }
+
+        if ($qrCodeResult instanceof ResultInterface && QrTemplate::matches($resolvedPath)) {
+            QrTemplate::paint($backgroundImage, $qrCodeResult);
+            return imagepng($backgroundImage, $urlimage);
         }
 
         $qrCodeWidth = imagesx($qrCodeImage);

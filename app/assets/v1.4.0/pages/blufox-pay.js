@@ -1,3 +1,4 @@
+import { cancelInvoice } from '../payment-view.js?v=3';
 import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, toast, copyToClipboard } from '../utils.js?v=0.0.53';
 import { icon } from '../icons.js?v=0.0.52';
@@ -236,21 +237,15 @@ export function startBlufoxPay(view, orderId, opts = {}) {
         const $cancel = $('#bfx-cancel');
         if ($cancel) $cancel.addEventListener('click', async () => {
             if (busy) return;
-            if (!window.confirm((data.messages && data.messages.cancel_confirm) || 'آیا از لغو این فاکتور اطمینان دارید؟')) return;
             busy = true;
-            $cancel.disabled = true;
             try {
-                const res = await call('blufox_cancel', { method: 'POST', body: { order_id: orderId } });
-                const next = res && res.obj && res.obj.view;
-                if (next) applyView(next, true);
+                if (!await cancelInvoice($cancel, orderId, 'deposit')) return;
                 if (typeof onCancel === 'function') {
                     cleanup();
                     onCancel();
+                } else {
+                    await poll();
                 }
-            } catch (err) {
-                toast(err.message || 'لغو فاکتور انجام نشد', 'error', 4000);
-                $cancel.disabled = false;
-                await poll();
             } finally {
                 busy = false;
             }

@@ -139,7 +139,10 @@ final class CryptoInvoiceInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (!is_array($result) || empty($result['ok'])) {
             $err = is_array($result) ? (string)($result['error'] ?? '') : 'unknown';
             if ($err === 'invoice-pending') {
-                \Faoxima\Api\Runtime\Response::fail(409, '⏳ برای این پرداخت فاکتور فعال دارید. از همان فاکتور ادامه دهید.', ['code' => 'invoice_pending', 'order_id' => (string) $result['order_id']]);
+                $report = \Faoxima\Payments\Settlement\InvoiceActions::find(\Faoxima\Api\Runtime\Db::pdo(), (string) $this->user['id'], (string) $result['order_id']);
+                if ($report !== null) {
+                    $this->failOpenInvoice($report, '', $ck['checkout_id'] ?? null);
+                }
             }
             if ($err === 'invoice-busy') {
                 \Faoxima\Api\Runtime\Response::fail(409, '⏳ ثبت فاکتور در حال انجام است. لطفاً کمی بعد دوباره تلاش کنید.', ['code' => 'invoice_busy']);

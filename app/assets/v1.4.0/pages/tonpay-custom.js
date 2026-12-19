@@ -1,3 +1,4 @@
+import { cancelInvoice } from '../payment-view.js?v=3';
 import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, toast, copyToClipboard } from '../utils.js?v=0.0.53';
 import { icon } from '../icons.js?v=0.0.52';
@@ -274,23 +275,17 @@ export function startTonpayCustom(view, orderId, opts = {}) {
         const $cancel = $('#tpc-cancel');
         if ($cancel) $cancel.addEventListener('click', async () => {
             if (busy) return;
-            if (!window.confirm('آیا از لغو این تراکنش اطمینان دارید؟ لغو فاکتور به‌معنی بازگشت وجه واریزشده نیست؛ اگر مبلغ را واریز کرده‌اید و تون‌پی آن را تأیید کند، پرداخت شما همچنان ثبت می‌شود.')) return;
             busy = true;
-            $cancel.disabled = true;
             try {
-                await call('tonpay_custom_cancel', { method: 'POST', body: { order_id: orderId } });
-                cleanup();
+                if (!await cancelInvoice($cancel, orderId, 'provider_deposit')) return;
                 if (typeof onCancel === 'function') {
+                    cleanup();
                     onCancel();
                 } else {
-                    window.location.hash = '#/';
+                    await poll();
                 }
-            } catch (err) {
-                toast(err.message || 'لغو فاکتور انجام نشد', 'error', 4000);
+            } finally {
                 busy = false;
-                await poll();
-                const $againCancel = $('#tpc-cancel');
-                if ($againCancel) $againCancel.disabled = false;
             }
         });
 

@@ -65,7 +65,14 @@ final class PaymentConnectorRequest
         }
 
         $intent = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && is_string($_POST['intent'] ?? null) ? $_POST['intent'] : '';
-        if ($intent !== '') {
+        if ($existing !== null) {
+            $view['telegram'] = CustomGatewayTelegramRequest::handle($pdo, $existing, $intent, self::PAGE);
+        }
+        if ($intent === CustomGatewayTelegramRequest::INTENT) {
+            if ($existing === null) {
+                $view['errors'][] = 'کانکتور را پیش از تنظیم پیام تلگرام ثبت کنید.';
+            }
+        } elseif ($intent !== '') {
             self::post($pdo, $intent, $existing, $view);
         } elseif (isset($_GET['new'])) {
             $view['showForm'] = true;

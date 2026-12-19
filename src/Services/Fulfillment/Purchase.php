@@ -247,23 +247,20 @@ final class Purchase
     {
         try {
             $remote = $provider->createUser($panel['name_panel'], $product['code_product'], $username, $payload, $allowRename);
+            $uncertain = is_array($remote) && ($remote['code'] ?? '') === 'uncertain';
         } catch (Throwable $error) {
-            return ['remote' => ['msg' => $error->getMessage()], 'uncertain' => true];
+            $remote = ['msg' => $error->getMessage()];
+            $uncertain = true;
         }
-        if (is_array($remote) && ($remote['code'] ?? '') === 'uncertain') {
-            return ['remote' => $remote, 'uncertain' => true];
-        }
-        if (!$adoptVerifiedResult) {
-            return ['remote' => $remote, 'uncertain' => false];
-        }
-        if (!empty($remote['username']) || ($panel['type'] ?? '') === 'Manualsale' || !Delivery::panelReconcilable($panel)) {
-            return ['remote' => $remote, 'uncertain' => false];
+        if (!$adoptVerifiedResult || (!$uncertain && !empty($remote['username']))
+            || ($panel['type'] ?? '') === 'Manualsale' || !Delivery::panelReconcilable($panel)) {
+            return ['remote' => $remote, 'uncertain' => $uncertain];
         }
         $snapshot = ProviderState::panelSnapshot($provider, (string) $panel['name_panel'], $username, (string) ($panel['type'] ?? ''));
         if (!empty($snapshot['ok']) && !empty($snapshot['exists']) && is_array($snapshot['raw'] ?? null)) {
             return ['remote' => Adjustments::adoptCreated($snapshot['raw']), 'uncertain' => false, 'read_back' => $snapshot];
         }
-        return ['remote' => $remote, 'uncertain' => empty($snapshot['ok'])];
+        return ['remote' => $remote, 'uncertain' => $uncertain || empty($snapshot['ok']), 'read_back' => $snapshot];
     }
 
     public static function provisionFunded(PDO $pdo, string $userId, string $invoice, $provider, array $panel,
@@ -284,6 +281,7 @@ final class Purchase
         $alreadyExists = false;
         $singleUsername = false;
         $panelType = (string) ($panel['type'] ?? '');
+        $dispatchedAt = 0;
         if ($canRead) {
             $before = ProviderState::panelSnapshot($provider, (string) $panel['name_panel'], $username, (string) $panel['type']);
             if (empty($before['ok'])) {
@@ -293,34 +291,37 @@ final class Purchase
             $alreadyExists = !empty($before['exists']);
             if (!$alreadyExists && isset($payload['data_limit'], $payload['expire'])) {
                 $singleUsername = ($before['verified_missing'] ?? false) === true;
+                $dispatchedAt = time();
                 $plan = json_encode([
                     'username' => $username, 'data_limit' => (int) $payload['data_limit'], 'expire' => (int) $payload['expire'],
-                    'dispatched_at' => time(),
+                    'dispatched_at' => $dispatchedAt,
                     'single_username' => $singleUsername,
                     'panel_binding' => $singleUsername ? self::walletPanelBinding($panel) : null,
                 ], JSON_THROW_ON_ERROR);
                 $save = $pdo->prepare("UPDATE service_other SET output = JSON_MERGE_PATCH(
                     CASE WHEN JSON_VALID(output) THEN output ELSE '{}' END, ?) WHERE id_user = ? AND type = 'wallet_purchase' AND value = ? AND status = 'applying'");
                 if (!$save->execute([$plan, $userId, $invoice]) || $save->rowCount() !== 1) {
-                    return ['remote' => [], 'uncertain' => true];
+                    return self::uncertainWalletResult($pdo, $userId, $invoice, [], self::walletVerification(null, [], $username, $panelType));
                 }
             }
         }
         $execution = self::provisionWalletPurchase($provider, $panel, $product, $username, $payload, $canRead && !$alreadyExists, !$singleUsername);
         $remote = $execution['remote'];
+        $verification = self::walletVerification($execution['read_back'] ?? null, ['dispatched_at' => $dispatchedAt] + $payload, $username, $panelType);
+        if (!$canRead) {
+            $verification['state'] = 'unsupported';
+        } elseif ($alreadyExists) {
+            $verification['state'] = 'preexisting';
+        }
         if (!empty($remote['username'])) {
-            if ($alreadyExists && $remote['username'] === $username) {
-                return ['remote' => [], 'uncertain' => true];
-            }
-            if (isset($execution['read_back'])
-                && !self::walletSnapshotMatches($execution['read_back'], $payload, $username, $panelType)) {
-                return ['remote' => [], 'uncertain' => true];
+            if (($alreadyExists && $remote['username'] === $username) || $verification['state'] === 'mismatch') {
+                return self::uncertainWalletResult($pdo, $userId, $invoice, [], $verification);
             }
             $proof = $pdo->prepare("UPDATE service_other SET output = ? WHERE id_user = ? AND value = ?
                 AND type = 'wallet_purchase' AND status = 'applying'");
             if (!$proof->execute([json_encode(['confirmed_username' => (string) $remote['username'], 'confirmed_at' => time()], JSON_THROW_ON_ERROR),
                 $userId, $invoice]) || $proof->rowCount() !== 1) {
-                return ['remote' => [], 'uncertain' => true];
+                return self::uncertainWalletResult($pdo, $userId, $invoice, [], $verification);
             }
             return $execution;
         }
@@ -328,8 +329,36 @@ final class Purchase
             || (($panel['type'] ?? '') === 'Manualsale' && ($remote['msg'] ?? '') === 'Manualsale stock not found'));
         if ($known) {
             self::permitWalletRefund($pdo, $userId, $invoice, 'applying');
+            return ['remote' => $remote, 'uncertain' => false];
         }
-        return ['remote' => $remote, 'uncertain' => !$known];
+        return self::uncertainWalletResult($pdo, $userId, $invoice, $remote, $verification);
+    }
+
+    private static function uncertainWalletResult(PDO $pdo, string $userId, string $invoice, $remote, array $verification): array
+    {
+        self::recordWalletVerification($pdo, $userId, $invoice, $verification, time());
+        return ['remote' => $remote, 'uncertain' => true];
+    }
+
+    private static function recordWalletVerification(PDO $pdo, string $userId, string $invoice, array $verification, ?int $uncertainAt = null): void
+    {
+        $patch = ['verification' => $verification];
+        if ($uncertainAt !== null) {
+            $patch['uncertain_at'] = $uncertainAt;
+        }
+        try {
+            $pdo->prepare("UPDATE service_other SET output = JSON_MERGE_PATCH(
+                CASE WHEN JSON_VALID(output) THEN output ELSE '{}' END, ?) WHERE id_user = ? AND type = 'wallet_purchase' AND value = ? AND status = 'applying'")
+                ->execute([json_encode($patch, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), $userId, $invoice]);
+        } catch (Throwable $error) {
+            error_log('Wallet purchase verification ' . $invoice . ': ' . $error->getMessage());
+        }
+    }
+
+    public static function walletPendingTemplate(string $operationStatus, $price): string
+    {
+        return $operationStatus === 'applying' && (float) $price > 0
+            ? 'service_wallet_purchase_uncertain' : 'service_wallet_purchase_pending';
     }
 
     public static function recoverWalletInvoice(PDO $pdo, string $userId, string $invoice, $provider, array $panel): bool
@@ -363,11 +392,13 @@ final class Purchase
             return false;
         }
         $snapshot = ProviderState::panelSnapshot($provider, (string) $panel['name_panel'], $row['username'], (string) $panel['type']);
-        if (empty($snapshot['ok']) || empty($snapshot['exists'])
-            || !self::walletSnapshotMatches($snapshot, $plan, $row['username'], (string) $panel['type'])) {
-            if (($plan['single_username'] ?? false) === true && ($plan['panel_binding'] ?? null) === self::walletPanelBinding($panel)) {
-                return self::reconcileMissingWalletService($pdo, $userId, $invoice, $row, $plan, $snapshot);
+        $verification = self::walletVerification($snapshot, $plan, $row['username'], (string) $panel['type']);
+        if ($verification['state'] !== 'matched') {
+            if (($plan['single_username'] ?? false) === true && ($plan['panel_binding'] ?? null) === self::walletPanelBinding($panel)
+                && self::reconcileMissingWalletService($pdo, $userId, $invoice, $row, $plan, $snapshot)) {
+                return true;
             }
+            self::recordWalletVerification($pdo, $userId, $invoice, $verification);
             return false;
         }
         return self::activateRecoveredWalletInvoice($pdo, $userId, $invoice, $panel['name_panel'], $row['username'], $row['username']);
@@ -418,12 +449,33 @@ final class Purchase
             'بازگشت وجه خرید پس از تأیید مدیر', true);
     }
 
-    private static function walletSnapshotMatches(array $snapshot, array $plan, string $username, string $panelType): bool
+    private static function walletVerification(?array $snapshot, array $plan, string $username, string $panelType): array
     {
+        $differences = [];
+        if ($snapshot === null) {
+            $state = 'unchecked';
+        } elseif (empty($snapshot['ok'])) {
+            $state = 'unreadable';
+        } elseif (empty($snapshot['exists'])) {
+            $state = 'missing';
+        } else {
+            $differences = self::walletSnapshotDifferences($snapshot, $plan, $username, $panelType);
+            $state = $differences === [] ? 'matched' : 'mismatch';
+        }
+        return ['state' => $state, 'checked_at' => $snapshot === null ? 0 : time(), 'differences' => $differences];
+    }
+
+    private static function walletSnapshotDifferences(array $snapshot, array $plan, string $username, string $panelType): array
+    {
+        $differences = [];
         $expectedName = $panelType === 'guard'
             ? \Faoxima\Services\Panels\Drivers\Guard::guardNormalizeUsername($username) : $username;
         if (($snapshot['username'] ?? null) !== $expectedName) {
-            return false;
+            $differences[] = ['field' => 'username', 'expected' => $expectedName, 'actual' => (string) ($snapshot['username'] ?? '')];
+        }
+        if (!empty($snapshot['pending']) && (int) ($snapshot['pending_duration'] ?? 0) > 0
+            && (int) ($plan['expire'] ?? 0) > 0 && (int) ($plan['dispatched_at'] ?? 0) > 0) {
+            $snapshot['expire'] = (int) $plan['dispatched_at'] + (int) $snapshot['pending_duration'];
         }
         if ($panelType === 'jovadpanel' && !empty($plan['expire']) && !empty($snapshot['expire'])) {
             // JovadPanel accepts lifetime in whole hours and rounds it up at creation.
@@ -431,7 +483,12 @@ final class Purchase
                 unset($plan['expire']);
             }
         }
-        return ProviderState::stateMatches($snapshot, $plan);
+        foreach (['data_limit', 'expire'] as $field) {
+            if (array_key_exists($field, $plan) && !ProviderState::stateMatches($snapshot, [$field => $plan[$field]])) {
+                $differences[] = ['field' => $field, 'expected' => (int) $plan[$field], 'actual' => (int) ($snapshot[$field] ?? 0)];
+            }
+        }
+        return $differences;
     }
 
     private static function walletPanelBinding(array $panel): string

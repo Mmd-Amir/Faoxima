@@ -83,20 +83,17 @@ trait PanelLifecycle
             }
         } elseif ($Get_Data_Panel['type'] == "x-ui_single") {
             $subId = bin2hex(random_bytes(8));
-            $config = array(
-                'settings' => json_encode(
-                    array(
-                        'clients' => array(
-                            array(
-                                "id" => \Faoxima\Core\Support\Formatting::generateUUID(),
-                                "enable" => true,
-                                "subId" => $subId,
-                            )
-                        ),
-                    )
-                )
+            $clientUpdates = array(
+                'id' => \Faoxima\Core\Support\Formatting::generateUUID(),
+                'enable' => true,
+                'subId' => $subId,
             );
-            $updateinbound = $ManagePanel->Modifyuser($username, $Get_Data_Panel['name_panel'], $config);
+            if (\Faoxima\Services\Panels\Drivers\XuiSingle::xui_panel_uses_token($Get_Data_Panel)) {
+                $updateinbound = \Faoxima\Services\Panels\Drivers\XuiSingle::xui_rotate_client_credentials($Get_Data_Panel, $username, $clientUpdates);
+            } else {
+                $config = array('settings' => json_encode(array('clients' => array($clientUpdates))));
+                $updateinbound = $ManagePanel->Modifyuser($username, $Get_Data_Panel['name_panel'], $config);
+            }
             if (!$updateinbound['status']) {
                 $Output = array(
                     'status' => 'Unsuccessful',

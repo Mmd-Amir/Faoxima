@@ -139,6 +139,7 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
               </div>
               <div class="custom-api-buttons">
                 <a class="btn btn-outline" href="custom_payment_gateway.php?edit=<?= (int) $row['id'] ?>">ویرایش و وضعیت</a>
+                <a class="btn btn-outline" href="custom_payment_gateway.php?edit=<?= (int) $row['id'] ?>#gatewayTelegram">ظاهر پرداخت در تلگرام</a>
                 <a class="btn btn-outline" href="custom_payment_gateway.php?template=<?= (int) $row['id'] ?>">استفاده به‌عنوان قالب</a>
               </div>
             </li>
@@ -151,6 +152,10 @@ $encodingOptions = static function (string $op) use ($settings, $esc): string {
       </div>
       <p class="cpg-hint">قالب نمونه: <?= $esc(Templates::EXAMPLE_LABEL) ?>. فاکسیما فقط قالبی را به‌عنوان قالب آمادهٔ یک درگاه واقعی ارائه می‌کند که با مستندات همان درگاه بررسی شده باشد.</p>
     </section>
+
+    <?php if ($editing && $current !== null && isset($page['telegram'])): ?>
+      <?php require __DIR__ . '/lib/custom_gateway_telegram_form.php'; ?>
+    <?php endif ?>
 
     <section class="card custom-api-form custom-api-import" aria-labelledby="cpgImportTitle">
       <div class="card__head"><h2 class="card__title" id="cpgImportTitle">ورود فایل تنظیمات</h2></div>

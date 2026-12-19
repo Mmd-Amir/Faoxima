@@ -8,6 +8,9 @@ use Throwable;
 
 final class ReceiptOrders
 {
+    public const GATEWAY_DISABLED = 'gateway_disabled';
+    public const GATEWAY_DISABLED_MESSAGE = 'این فاکتور غیرفعال شده است. اگر واریز کرده‌اید، رسید و شماره پرداخت را برای پشتیبانی بفرستید.';
+
     public static function audit($runtimePdo, ?string $orderId, ?int $depositId, ?string $actor, string $action, array $data = [], bool $strict = false): void
     {
         $pdo = \Faoxima\Payments\Receipts\Settings::pdo($runtimePdo);
@@ -180,7 +183,14 @@ final class ReceiptOrders
             return ['ok' => false, 'reason' => 'busy'];
         }
         try {
-            return self::prepareLocked($runtimePdo, $pdo, $orderId, $userId, $principal, $options);
+            if (!TransferGuard::lock($pdo)) {
+                return ['ok' => false, 'reason' => 'busy'];
+            }
+            try {
+                return self::prepareLocked($runtimePdo, $pdo, $orderId, $userId, $principal, $options);
+            } finally {
+                TransferGuard::unlock($pdo);
+            }
         } finally {
             self::userUnlock($runtimePdo, $userId);
         }
@@ -193,6 +203,9 @@ final class ReceiptOrders
             return ['ok' => false, 'reason' => 'active_exists', 'active' => $active];
         }
         $scope = isset($options['scope']) && is_string($options['scope']) && preg_match('/^[A-Za-z0-9_]{1,32}$/', $options['scope']) ? $options['scope'] : RX_SBV_SCOPE;
+        if (!GatewayScope::enabled($pdo, $scope)) {
+            return ['ok' => false, 'reason' => 'disabled'];
+        }
         $feeMin = isset($options['fee_min']) ? (int) $options['fee_min'] : RX_SBV_FEE_MIN;
         $feeMax = isset($options['fee_max']) ? (int) $options['fee_max'] : RX_SBV_FEE_MAX;
         $nowMs = (int) floor(microtime(true) * 1000);
@@ -360,9 +373,10 @@ final class ReceiptOrders
                    FROM card_sms_payment csp
                    LEFT JOIN Payment_report pr ON pr.id_order = csp.id_order
                   WHERE csp.id_user = ? AND csp.state IN ('open', 'matched', 'review')
+                    AND (csp.resolution_note IS NULL OR csp.resolution_note <> ?)
                   ORDER BY csp.id DESC LIMIT 20"
             );
-            $stmt->execute([$userId]);
+            $stmt->execute([$userId, self::GATEWAY_DISABLED]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             \Faoxima\Payments\Receipts\Settings::log('SBV_ACTIVE_LOOKUP_FAILED', $e->getMessage(), ['id_user' => $userId]);
@@ -486,10 +500,13 @@ final class ReceiptOrders
         $receiptAfter = (int) $csp['receipt_after'];
         $expires = (int) $csp['expires_at'];
         $state = (string) $csp['state'];
-        $live = in_array($state, ['open', 'matched'], true);
-        $receiptEnabled = self::receiptEnabledFor($runtimePdo, $csp);
+        $disabled = ($csp['resolution_note'] ?? null) === self::GATEWAY_DISABLED;
+        $live = !$disabled && in_array($state, ['open', 'matched'], true);
+        $receiptEnabled = !$disabled && self::receiptEnabledFor($runtimePdo, $csp);
         $receiptOpen = $receiptEnabled && $state === 'open' && $now >= $receiptAfter && $now < $expires;
-        if ($state === 'matched' || $state === 'review') {
+        if ($disabled) {
+            $verifyStatus = 'closed';
+        } elseif ($state === 'matched' || $state === 'review') {
             $verifyStatus = 'detected';
         } elseif (in_array($state, ['approved', 'credited'], true)) {
             $verifyStatus = 'approved';
@@ -515,6 +532,7 @@ final class ReceiptOrders
             'receipt_available' => $receiptOpen,
             'state' => $state,
             'verify_status' => $verifyStatus,
+            'message' => $disabled ? self::GATEWAY_DISABLED_MESSAGE : null,
             'receipt_after_clock' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock($receiptAfter),
             'expires_at_clock' => \Faoxima\Payments\Receipts\ReceiptRuntime::rx_sbv_clock($expires),
         ];
@@ -593,6 +611,10 @@ final class ReceiptOrders
         };
         if (in_array($state, ['approved', 'credited'], true)) {
             return ['ok' => false, 'verify' => true, 'code' => 'already_paid', 'message' => $message('already_paid')];
+        }
+        if (($csp['resolution_note'] ?? null) === self::GATEWAY_DISABLED
+            || (!$blufox && !GatewayScope::enabled($runtimePdo, (string) $csp['scope']))) {
+            return ['ok' => false, 'verify' => true, 'code' => self::GATEWAY_DISABLED, 'message' => self::GATEWAY_DISABLED_MESSAGE];
         }
         if ($state === 'matched' || $state === 'review') {
             return ['ok' => false, 'verify' => true, 'code' => 'verifying', 'message' => $message('verifying')];

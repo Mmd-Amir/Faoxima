@@ -36,9 +36,9 @@ final class CustomGatewayFollowup
             self::answer($callback_query_id, '');
             return;
         }
-        $result = BotRuntime::cancel($pdo, $setting, $orderId, $userId);
+        $result = \Faoxima\Payments\Settlement\InvoiceActions::cancel($pdo, $setting, $userId, $orderId);
         self::render($pdo, $from_id, $message_id, $orderId);
-        self::answer($callback_query_id, (string) ($result['message'] ?? ''), empty($result['ok']));
+        self::answer($callback_query_id, (string) ($result['message'] ?? ''), $result['kind'] !== 'cancelled');
         return;
     }
 

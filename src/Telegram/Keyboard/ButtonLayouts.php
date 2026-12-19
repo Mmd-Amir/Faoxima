@@ -59,15 +59,15 @@ final class ButtonLayouts
         'tonpay_page' => ['items' => ['copy_card', 'copy_amount', 'change_card', 'refund_card', 'check_status', 'send_receipt', 'cancel_transaction', 'back_main'], 'max' => 3],
         'tonpay_page_remaining' => ['items' => ['copy_card', 'copy_amount', 'refund_card', 'check_status', 'send_receipt', 'cancel_transaction', 'back_main'], 'max' => 3],
         'tonpay_cancel_confirm' => ['items' => ['approve', 'back'], 'max' => 2],
-        'tonpay_followup' => ['items' => ['view_details', 'support', 'follow_link', 'pending_list'], 'max' => 2],
+        'tonpay_followup' => ['items' => ['view_details', 'support', 'pending_list'], 'max' => 2, 'retired' => 'follow_link'],
         'atlaspay_page' => ['items' => ['pay_link', 'copy_card', 'copy_amount', 'check_status', 'send_receipt', 'cancel_transaction', 'back_main'], 'max' => 3],
         'atlaspay_cancel_confirm' => ['items' => ['approve', 'back'], 'max' => 2],
-        'atlaspay_followup' => ['items' => ['view_details', 'support', 'follow_link', 'pending_list'], 'max' => 2],
-        'cron_renewal_notice' => ['items' => ['extend', 'link'], 'max' => 2],
-        'blufox_page' => ['items' => ['copy_card', 'copy_amount', 'check_status', 'follow_link', 'send_receipt', 'cancel_transaction'], 'max' => 3],
+        'atlaspay_followup' => ['items' => ['view_details', 'support', 'pending_list'], 'max' => 2, 'retired' => 'follow_link'],
+        'cron_renewal_notice' => ['items' => ['extend'], 'max' => 2, 'retired' => 'link'],
+        'blufox_page' => ['items' => ['copy_card', 'copy_amount', 'check_status', 'send_receipt', 'cancel_transaction'], 'max' => 3, 'retired' => 'follow_link'],
         'blufox_cancel_confirm' => ['items' => ['cancel_confirm_approve', 'cancel_confirm_back'], 'max' => 2],
-        'rialit_followup' => ['items' => ['continue_link', 'check_status', 'cancel_transaction', 'follow_link', 'pending_list'], 'max' => 3],
-        'tetraminator_followup' => ['items' => ['continue_link', 'check_status', 'cancel_transaction', 'follow_link', 'pending_list'], 'max' => 3],
+        'rialit_followup' => ['items' => ['continue_link', 'check_status', 'cancel_transaction', 'pending_list'], 'max' => 3, 'retired' => 'follow_link'],
+        'tetraminator_followup' => ['items' => ['continue_link', 'check_status', 'cancel_transaction', 'pending_list'], 'max' => 3, 'retired' => 'follow_link'],
         'rialit_cancel_confirm' => ['items' => ['cancel_confirm_approve', 'cancel_confirm_back'], 'max' => 2],
         'tetraminator_cancel_confirm' => ['items' => ['cancel_confirm_approve', 'cancel_confirm_back'], 'max' => 2],
         'rialit_retry' => ['items' => ['retry', 'back_account'], 'max' => 2],
@@ -118,6 +118,11 @@ final class ButtonLayouts
 
     public static function normalize(string $keyboard, $rows): ?array
     {
+        return self::normalizeRows($keyboard, $rows, null);
+    }
+
+    private static function normalizeRows(string $keyboard, $rows, ?string $retired): ?array
+    {
         $definition = self::KEYBOARDS[$keyboard] ?? null;
         if ($definition === null || !is_array($rows) || !array_is_list($rows) || $rows === [] || count($rows) > self::MAX_ROWS) {
             return null;
@@ -133,13 +138,17 @@ final class ButtonLayouts
             }
             $clean = [];
             foreach ($row as $id) {
-                if (!is_string($id) || isset($seen[$id]) || !self::allows($keyboard, $id) || (count($row) > 1 && self::isBlock($keyboard, $id))) {
+                if (!is_string($id) || isset($seen[$id]) || ($id !== $retired && !self::allows($keyboard, $id)) || (count($row) > 1 && self::isBlock($keyboard, $id))) {
                     return null;
                 }
                 $seen[$id] = true;
-                $clean[] = $id;
+                if ($id !== $retired) {
+                    $clean[] = $id;
+                }
             }
-            $normalized[] = $clean;
+            if ($clean !== []) {
+                $normalized[] = $clean;
+            }
         }
         if (!empty($definition['complete'])) {
             foreach ($definition['items'] as $id) {
@@ -148,7 +157,7 @@ final class ButtonLayouts
                 }
             }
         }
-        return $normalized;
+        return $normalized === [] ? null : $normalized;
     }
 
     public static function decode($raw): array
@@ -166,7 +175,7 @@ final class ButtonLayouts
         }
         if (isset($decoded['layouts']) && is_array($decoded['layouts'])) {
             foreach ($decoded['layouts'] as $keyboard => $rows) {
-                $normalized = is_string($keyboard) ? self::normalize($keyboard, $rows) : null;
+                $normalized = is_string($keyboard) ? self::normalizeRows($keyboard, $rows, self::KEYBOARDS[$keyboard]['retired'] ?? null) : null;
                 if ($normalized !== null) {
                     $state['layouts'][$keyboard] = $normalized;
                 }

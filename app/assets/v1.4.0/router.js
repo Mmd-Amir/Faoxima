@@ -1,24 +1,26 @@
-import { home } from './pages/home.js?v=0.0.89';
+import { home } from './pages/home.js?v=0.0.90';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.82';
+import { buy as buyPage } from './pages/buy.js?v=0.0.83';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.82';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.83';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.86';
-import { startVerifyTracker } from './card-verify.js?v=0.0.10';
+import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.87';
+import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=5');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=6');
     return _watchModulePromise;
 }
 
 
-async function watchResumePage(view, encodedOrderId) {
+async function watchResumePage(view, encodedOrderId, statusRoute) {
+    const statusOnly = statusRoute === 'status';
+    const trackingHash = window.location.hash;
     const orderId = decodeURIComponent(encodedOrderId || '');
     const mod = await loadWatchPage();
     if (!mod || typeof mod.startGatewayWatch !== 'function') {
@@ -42,7 +44,7 @@ async function watchResumePage(view, encodedOrderId) {
         const statusResp = await import('./api.js?v=0.0.53').then(m => m.call('payment_status', { params: { order_id: orderId } }));
         const obj = statusResp?.obj || {};
         statusObj = obj;
-        methodStr = String(obj.method || '').toLowerCase();
+        methodStr = String(obj.method_key || obj.method || '').toLowerCase();
         flowStr = String(obj.flow || '').toLowerCase();
         gatewayUrl = String(obj.gateway_url || '');
         paymentStatus = String(obj.payment_status || '');
@@ -66,24 +68,34 @@ async function watchResumePage(view, encodedOrderId) {
             expiresAtSec = nowSec;
         }
     } catch (_) {  }
+    if (methodStr === 'blufox') {
+        const blufox = await import('./pages/blufox-pay.js?v=0.0.5');
+        return blufox.startBlufoxPay(view, orderId, { mode: flowStr });
+    }
+    if (statusObj.crypto_invoice && !statusOnly) {
+        const crypto = await import('./pages/crypto-offline.js?v=7');
+        return crypto.renderCryptoOffline(view, {
+            amount: statusObj.amount,
+            resumeInvoice: statusObj.crypto_invoice,
+            onBack: () => { window.location.hash = '#/'; },
+        });
+    }
     if (statusObj.tonpay_custom) {
-        const customMod = await import('./pages/tonpay-custom.js?v=0.0.10');
+        const customMod = await import('./pages/tonpay-custom.js?v=0.0.11');
         return customMod.startTonpayCustom(view, orderId, {
             mode: flowStr === 'direct_buy' ? 'direct_buy' : 'recharge',
             initialView: statusObj.tonpay_custom,
         });
     }
     if (statusObj.atlaspay_custom) {
-        const atlasMod = await import('./pages/atlaspay-custom.js?v=0.0.3');
+        const atlasMod = await import('./pages/atlaspay-custom.js?v=0.0.4');
         return atlasMod.startAtlaspayCustom(view, orderId, {
             mode: flowStr === 'direct_buy' ? 'direct_buy' : 'recharge',
             initialView: statusObj.atlaspay_custom,
         });
     }
     const isCardMethod = methodStr === 'cart to cart' || methodStr === 'carttocart_pv';
-    const verifyOpen = !!statusObj.verify && paymentStatus === 'Unpaid' && String(statusObj.verify.verify_status || '') === 'waiting';
-    const plainActive = !statusObj.verify && !['paid', 'reject', 'cancelled', 'expire'].includes(paymentStatus);
-    if (isCardMethod && (verifyOpen || plainActive)) {
+    if (isCardMethod && statusObj.card_resumable && !statusOnly) {
         view.innerHTML = `
             <article class="verify-payment-page">
                 <div class="card-body">
@@ -158,9 +170,7 @@ async function watchResumePage(view, encodedOrderId) {
     const isCryptoFlow = methodStr.includes('digital') || methodStr.includes('arze') || methodStr.includes('crypto');
     const isDirectBuy = flowStr === 'direct_buy';
     const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'atlaspay' || methodStr === 'customgw';
-    const resolvedMode = isCryptoFlow
-        ? (isDirectBuy ? 'crypto_offline' : 'recharge')
-        : 'recharge';
+    const resolvedMode = isCryptoFlow && isDirectBuy ? 'crypto_offline' : (flowStr || 'recharge');
     const gatewayLabel = isCryptoFlow ? 'ارز آفلاین' : ((statusObj && statusObj.custom_gateway && statusObj.custom_gateway.gateway) ? String(statusObj.custom_gateway.gateway) : methodLabel(methodStr));
     return mod.startGatewayWatch(view, {
         orderId,
@@ -171,11 +181,22 @@ async function watchResumePage(view, encodedOrderId) {
         isCrypto: isCryptoFlow,
         cryptoCheck: isCryptoFlow && !!(statusObj && statusObj.crypto && statusObj.crypto.mode === 'auto'),
         gatewayUrl,
+        cancelMode: statusObj.cancel_mode,
         keepMiniAppOpen: isExternalBotGateway,
         expiresAtSec,
         timeoutSec: (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
         pollEverySec: 5,
         onSuccess: (st) => {
+            if (isDirectBuy && st.service) {
+                import('./pages/service-success.js').then(({ renderServiceSuccess }) => {
+                    if (window.location.hash === trackingHash) renderServiceSuccess(view, st);
+                });
+                return;
+            }
+            if (flowStr === 'pending_action') {
+                window.location.hash = '#/services';
+                return;
+            }
             const amount = Number(st.amount || 0).toLocaleString('en-US');
             view.innerHTML = `
                 <article class="payment-flow gateway-result payment-outcome" data-outcome="success">
@@ -221,7 +242,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.86`);
+    url.searchParams.set('v', `${ver}-0.0.87`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 
@@ -302,7 +323,7 @@ const routes = [
     { pattern: /^\/tickets\/?$/,                render: ticketsPage,       key: '/account' },
     { pattern: /^\/tickets\/new\/?$/,           render: ticketNewPage,     key: '/account' },
     { pattern: /^\/tickets\/([^/]+)\/?$/,       render: ticketDetailPage,  key: '/account' },
-    { pattern: /^\/watch\/([^/]+)\/?$/,         render: watchResumePage,   key: '/account' },
+    { pattern: /^\/watch\/([^/]+)(?:\/(status))?\/?$/,         render: watchResumePage,   key: '/account' },
     { pattern: /^\/history\/?$/,                render: historyPage,       key: '/account' },
     { pattern: /^\/transfer\/?$/,               render: transferPage,      key: '/account' },
 ];

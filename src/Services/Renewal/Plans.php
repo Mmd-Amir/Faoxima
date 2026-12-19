@@ -330,6 +330,22 @@ final class Plans
         } else {
             $checks['usage'] = $afterUsed + RX_RN_USAGE_SLACK >= $beforeUsed;
         }
+        $guardState = is_array($after['raw']['guard_state'] ?? null) ? $after['raw']['guard_state'] : null;
+        if ($guardState !== null && $beforeUsed > RX_RN_USAGE_SLACK) {
+            $guardUsageSource = (string) ($guardState['usage_source'] ?? 'none');
+            $guardUsageUnconfirmed = false;
+            if (empty($plan['reset_usage'])) {
+                $guardUsageUnconfirmed = !$checks['usage'] && in_array($guardUsageSource, ['none', 'series'], true);
+            } elseif (!empty($guardState['usage_empty'])) {
+                $checks['usage'] = true;
+            } else {
+                $guardUsageUnconfirmed = $guardUsageSource === 'none';
+            }
+            if ($guardUsageUnconfirmed) {
+                unset($checks['usage']);
+                $checks['usage_unconfirmed'] = false;
+            }
+        }
         $afterStatus = strtolower(trim((string) ($after['status'] ?? '')));
         $afterPending = !empty($after['pending']) || $afterStatus === 'on_hold';
         if (!empty($plan['target_pending'])) {
@@ -344,13 +360,21 @@ final class Plans
                 : ($afterExpire > 0 && abs($afterExpire - $targetExpire) <= RX_PF_EXPIRE_TOLERANCE);
         }
         if (!empty($plan['expect_active'])) {
-            $checks['status'] = $afterStatus === 'active' || (!empty($plan['target_pending']) && $afterPending);
+            $statusMatches = $afterStatus === 'active' || (!empty($plan['target_pending']) && $afterPending);
+            $statusUnconfirmed = !$statusMatches && $guardState !== null && empty($guardState['status_confirmed']);
+            $checks[$statusUnconfirmed ? 'status_unconfirmed' : 'status'] = $statusMatches;
         }
         $ok = !in_array(false, $checks, true);
         $failed = array_keys(array_filter($checks, function ($v) {
             return $v === false;
         }));
         return ['ok' => $ok, 'checks' => $checks, 'reason' => $ok ? 'ok' : 'mismatch_' . implode('_', $failed)];
+    }
+
+    public static function renewalLimitsReached(array $snapshot, array $plan): bool
+    {
+        $checks = self::renewalVerify($snapshot, $plan)['checks'];
+        return !empty($checks['traffic']) && !empty($checks['time']);
     }
 
     public static function renewalClassify(array $snapshot, array $plan): string

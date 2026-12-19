@@ -84,6 +84,7 @@ final class NowPayments
                 $payment_Status = "Unpaid";
                 $stmt->bind_param("ssssssss", $from_id, $randomString, $dateacc, $user['Processing_value'], $payment_Status, $Payment_Method, $invoice, $pay['id']);
                 $stmt->execute();
+                \Faoxima\Payments\Settlement\InvoiceActions::rememberLink(\Faoxima\Core\Database\Db::getDatabaseConnection(), (string) $randomString, (string) $pay['invoice_url']);
                 $paymentkeyboard = json_encode([
                     'inline_keyboard' => [
                         [

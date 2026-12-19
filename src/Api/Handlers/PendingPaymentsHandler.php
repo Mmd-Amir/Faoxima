@@ -21,21 +21,17 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         try {
             $rows = \Faoxima\Api\Runtime\Db::fetchAll(
-                "SELECT id, id_order, time, price, payment_Status, Payment_Method,
-                        dec_not_confirmed, crypto_currency, crypto_tx_hash, crypto_verify_mode, tonpay_invoice_id, cubepay_payment_link, blupal_invoice_id, atlaspay_order_id,
-                        rialit_token, rialit_status, rialit_created_at, rialit_payer_amount, rialit_payer_fee,
-                        tetraminator_pay_id, tetraminator_status, tetraminator_created_at, tetraminator_payment_url, tetraminator_abandoned_at
-                   FROM Payment_report
+                "SELECT * FROM Payment_report
                   WHERE id_user = :u
-                    AND (payment_Status IN ('Unpaid','waiting','AwaitingHash','pending','expire')
+                    AND (payment_Status IN ('Unpaid','waiting','AwaitingHash','pending','processing','reconciling','manual_review','ManualPending')
                          OR (Payment_Method = 'tonpay' AND tonpay_gateway_mode = 'custom'
                              AND payment_Status = 'cancelled' AND tonpay_remote_status = 'pending'))
                     AND (Payment_Method <> 'rialit' OR COALESCE(rialit_abandoned_at, 0) = 0)
                     AND (Payment_Method <> 'tetraminator' OR COALESCE(tetraminator_abandoned_at, 0) = 0)
-                     AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','tonpay','rialit','tetraminator','cubepay','blupal','variza','abangateway','atlaspay')
-                    AND (source = 'miniapp' OR (Payment_Method = 'tonpay' AND tonpay_gateway_mode = 'custom') OR (Payment_Method = 'atlaspay' AND atlaspay_gateway_mode = 'custom') OR Payment_Method = 'rialit' OR Payment_Method = 'tetraminator')
+                    AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','Currency Rial 2','tonpay','rialit','tetraminator','cubepay','blupal','variza','abangateway','atlaspay','blufox','zarinpal','Star Telegram','paymentnotverify','manual crypto recheck')
+                    AND COALESCE(direct_payment_done, 0) = 0
                   ORDER BY id DESC
-                  LIMIT 8",
+                  LIMIT 20",
                 [':u' => $userId]
             );
         } catch (Throwable $e) {
@@ -101,6 +97,10 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 case 'star telegram':
                 case 'startelegrams':
                     return !empty($labels['text_star_telegram']) ? $labels['text_star_telegram'] : 'Telegram Stars';
+                case 'blufox':
+                    return 'بلو فاکس';
+                case 'manual crypto recheck':
+                    return 'بررسی دستی پرداخت ارزی';
                 case 'paymentnotverify':
                     return !empty($labels['textpaymentnotverify']) ? $labels['textpaymentnotverify'] : 'تایید پرداخت دستی';
                 default:
@@ -108,22 +108,16 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             }
         };
 
+        $pdo = \Faoxima\Api\Runtime\Db::pdo();
         foreach ($rows as $r) {
             $createdAt = $this->parseLegacyTime((string)($r['time'] ?? ''));
             if ($createdAt === null) continue;
-            $customCancelEligible = null;
-
-            $method = (string)$r['Payment_Method'];
-            $methodLc = strtolower($method);
-            $hashVal = trim((string)($r['crypto_tx_hash'] ?? ''));
+            $summary = \Faoxima\Payments\Settlement\InvoiceActions::summary($pdo, $r);
+            $method = $summary['method'];
+            $methodLc = $method;
             $decVal = trim((string)($r['dec_not_confirmed'] ?? ''));
 
-            if ($methodLc === 'arze digital offline') {
-                $cryptoMode = trim((string)($r['crypto_verify_mode'] ?? ''));
-                $cryptoTracked = $cryptoMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_AUTO
-                    || ($cryptoMode === \Faoxima\Payments\Crypto\CryptoPolicy::MODE_HASH && \Faoxima\Payments\Crypto\CryptoVerification::hasOpenSubmission((string) $r['id_order']));
-                if ($hashVal === '' && !$cryptoTracked) continue;
-            } elseif ($methodLc === 'tonpay') {
+            if ($methodLc === 'tonpay') {
                 if (trim((string)($r['tonpay_invoice_id'] ?? '')) === '') continue;
             } elseif ($methodLc === 'tetraminator') {
                 if (trim((string)($r['tetraminator_pay_id'] ?? '')) === '') continue;
@@ -134,10 +128,10 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             } elseif ($methodLc === 'atlaspay') {
                 if (trim((string)($r['atlaspay_order_id'] ?? '')) === '') continue;
             } elseif (in_array($methodLc, ['plisio', 'nowpayment', 'digitaltron', 'iranpay2', 'variza', 'abangateway'], true)) {
-                if ($decVal === '') continue;
+                if ($decVal === '' && $methodLc !== 'digitaltron') continue;
             }
 
-            if ($createdAt + self::MAX_AGE_SEC < $now && !($methodLc === 'tonpay' && (string) ($r['payment_Status'] ?? '') !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport') && \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']) !== null)) continue;
+            if (strtolower((string) $r['payment_Status']) === 'unpaid' && $createdAt + self::MAX_AGE_SEC < $now && !($methodLc === 'tonpay' && (string) ($r['payment_Status'] ?? '') !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport') && \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']) !== null)) continue;
 
             $status = (string)($r['payment_Status'] ?? '');
             $windowSec = $this->methodWindow($method, false);
@@ -145,13 +139,10 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             if ($methodLc === 'tonpay' && $status !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport')) {
                 $customRow = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']);
                 if ($customRow !== null) {
-                    if (is_callable([\Faoxima\Payments\Gateways\Tonpay\PaymentOrders::class, 'buildState'])) {
-                        $customCancelEligible = !empty(\Faoxima\Payments\Gateways\Tonpay\PaymentOrders::buildState($customRow)['can_cancel']);
-                    }
                     if ((int) ($customRow['tonpay_review_deadline_at'] ?? 0) > 0) {
                         $expiresAt = (int) $customRow['tonpay_review_deadline_at'];
                     }
-                    if ($customCancelEligible) {
+                    if ($summary['cancel_eligible']) {
                         $expiresAt = max($expiresAt, $now + 60);
                     }
                 }
@@ -198,7 +189,8 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     && strtolower(trim((string) ($r['tetraminator_status'] ?? ''))) !== 'paid';
                 $tetraminatorAwaitingResult = !$tetraminatorLinkAvailable;
             }
-            if ($status !== 'expire' && $expiresAt < $now && $methodLc !== 'rialit' && $methodLc !== 'tetraminator') {
+            if (strtolower($status) === 'unpaid' && $expiresAt < $now && !$summary['resumable']
+                && !in_array($methodLc, ['rialit', 'tetraminator', 'blufox'], true)) {
                 continue;
             }
 
@@ -233,8 +225,9 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     'awaiting_result' => $tetraminatorAwaitingResult,
                 ] : null,
                 'cancellable'   => false,
-                'cancel_eligible' => $customCancelEligible,
-                'resumable'     => false,
+                'cancel_eligible' => $summary['cancel_eligible'],
+                'cancel_mode'   => $summary['cancel_mode'],
+                'resumable'     => $summary['resumable'],
             ];
         }
 
@@ -255,6 +248,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             return [];
         }
         $view = \Faoxima\Payments\Gateways\CustomGateway\Checkout::publicView($attempt, $report);
+        $summary = \Faoxima\Payments\Settlement\InvoiceActions::summary($pdo, $report);
         $expiresAt = (int) $attempt['expires_at'];
         return [[
             'order_id'      => (string) $attempt['id_order'],
@@ -271,8 +265,9 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
             'tetraminator'  => null,
             'custom_gateway' => $view,
             'cancellable'   => false,
-            'cancel_eligible' => null,
-            'resumable'     => false,
+            'cancel_eligible' => $summary['cancel_eligible'],
+            'cancel_mode'   => $summary['cancel_mode'],
+            'resumable'     => $summary['resumable'],
         ]];
     }
 

@@ -2,10 +2,10 @@ import { call } from '../api.js?v=0.0.53';
 import { fmtPrice, escapeHtml, skeletonList, toast, serviceStatusBadge } from '../utils.js?v=0.0.52';
 import { setUser } from '../state.js';
 import { icon } from '../icons.js?v=0.0.52';
-import { hapticImpact, showConfirm, getInitDataUnsafe } from '../telegram.js?v=0.0.52';
+import { hapticImpact, getInitDataUnsafe } from '../telegram.js?v=0.0.52';
 import { mountHomeBell } from '../notifications.js?v=0.0.52';
-import { methodLabel } from '../payment-ui.js?v=0.0.86';
-import { cancelVerifyPayment } from '../card-verify.js?v=0.0.10';
+import { methodLabel } from '../payment-ui.js?v=0.0.87';
+import { cancelInvoice } from '../payment-view.js?v=3';
 
 function greetingName() {
     try {
@@ -274,18 +274,6 @@ async function loadPendingBanner(view) {
     } catch (_) { return () => {}; }
     if (!pending.length) return () => {};
 
-    const externalGatewayPending = pending.find(p => p.method === 'iranpay2' || p.method === 'tonpay' || p.method === 'rialit' || p.method === 'tetraminator' || p.method === 'cubepay' || p.method === 'blupal' || p.method === 'variza' || p.method === 'abangateway' || p.method === 'atlaspay' || p.method === 'customgw');
-    if (externalGatewayPending) {
-        const autoJumpKey = 'faoxima_extgw_autojump_' + externalGatewayPending.order_id;
-        let alreadyJumped = false;
-        try { alreadyJumped = sessionStorage.getItem(autoJumpKey) === '1'; } catch (_) {  }
-        if (!alreadyJumped) {
-            try { sessionStorage.setItem(autoJumpKey, '1'); } catch (_) {  }
-            window.location.hash = '#/watch/' + encodeURIComponent(externalGatewayPending.order_id);
-            return () => {};
-        }
-    }
-
     host.innerHTML = pending.map(renderPendingCard).join('');
     wirePendingActions(view, host);
 
@@ -319,25 +307,8 @@ function wirePendingActions(view, root) {
             hapticImpact('light');
             const order = btn.getAttribute('data-cancel');
             if (!order) return;
-            const isCardCancel = btn.getAttribute('data-card') === '1';
-            const ok = await showConfirm(btn.getAttribute('data-method') === 'rialit'
-                ? 'از این پرداخت انصراف می‌دهید؟ می‌توانید پرداخت جدید بسازید. لینک قبلی در ریالیت باطل نمی‌شود؛ اگر بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود.'
-                : (btn.getAttribute('data-method') === 'tetraminator'
-                    ? 'از این پرداخت انصراف می‌دهید؟ می‌توانید پرداخت جدید بسازید. لینک قبلی در تترامیناتور باطل نمی‌شود؛ اگر بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود.'
-                    : (isCardCancel ? 'این فاکتور لغو شود؟ اگر مبلغ را واریز کرده‌اید، لغو نکنید.' : 'این فاکتور لغو شود؟')));
-            if (!ok || btn.disabled) return;
-            try {
-                if (isCardCancel) {
-                    await cancelVerifyPayment(order, true);
-                } else {
-                    await call('crypto_cancel_invoice', { method: 'POST', body: { order_id: order } });
-                }
-                toast('فاکتور لغو شد', 'success', 2500);
-                home(view);
-            } catch (err) {
-                toast(err.message || 'خطا در لغو فاکتور', 'error', 4000);
-                if (isCardCancel) home(view);
-            }
+            const mode = btn.dataset.card === '1' ? 'deposit' : btn.dataset.cancelMode;
+            if (await cancelInvoice(btn, order, mode)) home(view);
         });
     });
 }
@@ -452,8 +423,8 @@ function renderCardInvoiceCard(p) {
             <div class="pending-banner-actions">
                 ${p.resumable || followUp ? `<button type="button" class="btn btn-primary btn-block" data-resume="${escapeHtml(p.order_id)}">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
-                    <span>${followUp ? 'ادامه پیگیری' : (info.receipt ? 'ادامه و ارسال رسید' : 'ادامه پرداخت')}</span>
-                </button>` : ''}
+                    <span>${followUp ? 'بررسی وضعیت پرداخت' : (info.receipt ? 'ادامه و ارسال رسید' : 'ادامه فاکتور قبلی')}</span>
+                </button>` : `<a class="btn btn-primary btn-block" href="#/watch/${encodeURIComponent(p.order_id)}/status">بررسی وضعیت پرداخت</a>`}
                 ${p.cancellable ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-method="${escapeHtml(p.method || '')}" data-card="1">
                     ${icon('close', 'class="ico ico-leading"')}
                     <span>لغو فاکتور</span>
@@ -470,7 +441,7 @@ function renderPendingCard(p) {
     const isTonpay = String(p.method || '').toLowerCase() === 'tonpay';
     const isRialit = ['rialit', 'tetraminator'].includes(String(p.method || '').toLowerCase());
     const linkPending = String(p.method || '').toLowerCase() === 'tetraminator' ? p.tetraminator : p.rialit;
-    const cancelAllowed = p.cancel_eligible !== false;
+    const cancelAllowed = p.cancel_eligible === true;
     const fmtRemain = isTonpay ? fmtRemainHhMmSs : fmtRemainMmSs;
     const rialitAwaitingResult = isRialit && ((linkPending && linkPending.awaiting_result) || (expiresAt > 0 && expiresAt <= Math.floor(Date.now() / 1000)));
     const initialRemain = rialitAwaitingResult
@@ -492,17 +463,18 @@ function renderPendingCard(p) {
             <div class="pending-banner-grid">
                 <div><span class="muted">کد فاکتور</span><span class="mono">${escapeHtml(p.order_id)}</span></div>
                 <div><span class="muted">مبلغ</span><span class="mono accent">${escapeHtml(fmtPrice(p.amount))}</span></div>
-                <div class="pending-payment-time"><span class="muted">زمان باقی‌مانده</span><span class="mono pending-remaining" data-expires-at="${expiresAt}" data-method="${escapeHtml(p.method || '')}">${escapeHtml(initialRemain)}</span></div>
+                ${p.resumable || isRialit ? `<div class="pending-payment-time"><span class="muted">زمان باقی‌مانده</span><span class="mono pending-remaining" data-expires-at="${expiresAt}" data-method="${escapeHtml(p.method || '')}">${escapeHtml(initialRemain)}</span></div>` : ''}
             </div>
             ${rialitNote}
             <div class="pending-banner-actions">
                 <button type="button" class="btn btn-primary btn-block" data-resume="${escapeHtml(p.order_id)}">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
-                    <span>ادامه پیگیری</span>
+                    <span>${p.resumable ? 'ادامه فاکتور قبلی' : 'بررسی وضعیت پرداخت'}</span>
                 </button>
-                ${cancelAllowed ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-method="${escapeHtml(p.method || '')}">
+                ${p.resumable && !cancelAllowed ? `<a class="btn btn-ghost" href="#/watch/${encodeURIComponent(p.order_id)}/status">بررسی وضعیت پرداخت</a>` : ''}
+                ${cancelAllowed ? `<button type="button" class="btn btn-ghost btn-block" data-cancel="${escapeHtml(p.order_id)}" data-cancel-mode="${escapeHtml(p.cancel_mode || '')}">
                     ${icon('close', 'class="ico ico-leading"')}
-                    <span>${isRialit ? 'انصراف و پرداخت جدید' : 'انصراف'}</span>
+                    <span>${isRialit ? 'انصراف و پرداخت جدید' : 'لغو فاکتور'}</span>
                 </button>` : ''}
             </div>
         </div>

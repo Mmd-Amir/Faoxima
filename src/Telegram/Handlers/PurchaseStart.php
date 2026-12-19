@@ -5,7 +5,7 @@ namespace Faoxima\Telegram\Handlers;
 use PDO;
 
 /**
- * Handler stage. Inherited by value: $_rx_nav_styles, $connect, $from_id, $message_id, $pdo, $request_contact, $setting, $statusnote, $telegramRoute, $text, $textbotlang, $update.
+ * Handler stage. Inherited by value: $_rx_nav_styles, $from_id, $message_id, $pdo, $request_contact, $setting, $statusnote, $telegramRoute, $text, $textbotlang, $update.
  * Inherited or exported by reference: $back, $backuser, $datain, $datakeyboard, $datatextbot, $list_marzban_panel_user, $location, $marzban_list_get, $query, $queryParams, $statuscustom, $user.
  * Returns true to continue the request pipeline, anything else stops it.
  */
@@ -15,7 +15,6 @@ final class PurchaseStart
         $_rx_nav_styles,
         &$back,
         &$backuser,
-        $connect,
         &$datain,
         &$datakeyboard,
         &$datatextbot,
@@ -68,8 +67,11 @@ final class PurchaseStart
                 sendmessage($from_id, $datatextbot['dyn_errors_button_disabled'] ?? "❌ این دکمه غیرفعال می باشد", null, 'HTML');
                 return;
             }
-            $locationproduct = mysqli_query($connect, "SELECT * FROM marzban_panel  WHERE status = 'active' ORDER BY (position = 0) ASC, position ASC, id ASC");
-            if (mysqli_num_rows($locationproduct) == 0) {
+            $activePanelStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE status = 'active' ORDER BY (position = 0) ASC, position ASC, id ASC");
+            $activePanelStmt->execute();
+            $activePanels = $activePanelStmt->fetchAll(PDO::FETCH_ASSOC);
+            $activePanelCount = count($activePanels);
+            if ($activePanelCount === 0) {
                 sendmessage($from_id, $textbotlang['Admin']['managepanel']['nullpanel'], null, 'HTML');
                 return;
             }
@@ -86,8 +88,8 @@ final class PurchaseStart
             if (!isset($datatextbot['textselectlocation']) || trim((string)$datatextbot['textselectlocation']) === '') {
                 $datatextbot['textselectlocation'] = '📍 لطفاً لوکیشن (سرور) مورد نظر را انتخاب کنید:';
             }
-            if (mysqli_num_rows($locationproduct) == 1) {
-                $singlePanelRow = mysqli_fetch_assoc($locationproduct);
+            if ($activePanelCount === 1) {
+                $singlePanelRow = $activePanels[0];
                 if (is_callable([\Faoxima\Services\Fulfillment\Inventory::class, 'nmAnyNationalNetEnabled']) && \Faoxima\Services\Fulfillment\Inventory::nmAnyNationalNetEnabled($pdo)) {
                     $_rx_buy_isCb = ($datain == "buy" || $datain == "buybacktow" || $datain == "buyback");
                     \Faoxima\Telegram\Media\SectionMedia::rx_send_buy_first_step($from_id, $message_id, $datain, $datatextbot['textselectlocation'], $list_marzban_panel_user, $_rx_buy_isCb, $rxScreen);
@@ -221,9 +223,7 @@ final class PurchaseStart
                 \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
             }
             $rx_loc_kb = ['inline_keyboard' => []];
-            $rx_loc_q = $pdo->prepare("SELECT * FROM marzban_panel WHERE status = 'active' ORDER BY (position = 0) ASC, position ASC, id ASC");
-            $rx_loc_q->execute();
-            while ($rx_p = $rx_loc_q->fetch(PDO::FETCH_ASSOC)) {
+            foreach ($activePanels as $rx_p) {
                 $rx_hide = json_decode((string)($rx_p['hide_user'] ?? ''), true);
                 if (is_array($rx_hide) && in_array($from_id, $rx_hide)) continue;
                 if (($rx_p['type'] ?? '') == "Manualsale") {

@@ -1,6 +1,6 @@
-import { paymentResultHtml } from './payment-view.js?v=2';
+import { paymentResultHtml, cancelInvoice } from './payment-view.js?v=3';
 import { escapeHtml, copyToClipboard, toast } from './utils.js?v=0.0.53';
-import { hapticImpact, hapticNotify, showConfirm } from './telegram.js?v=0.0.52';
+import { hapticImpact, hapticNotify } from './telegram.js?v=0.0.52';
 import { icon } from './icons.js?v=0.0.52';
 import { call, callForm } from './api.js?v=0.0.53';
 import { getToken } from './state.js';
@@ -49,7 +49,10 @@ export function renderVerifyPendingBanner(p, message) {
 export async function cancelVerifyPayment(orderId, keepOrder = false) {
     const fields = { order_id: String(orderId || '') };
     if (keepOrder) fields.keep_order = '1';
-    await callForm('payment_reset', fields);
+    const response = await callForm('payment_reset', fields);
+    if (response?.obj?.kind === 'already_finalized') {
+        throw new Error(response.obj.message);
+    }
 }
 
 function cardInvoiceFromError(err) {
@@ -65,7 +68,7 @@ function renderCardInvoiceBanner(inv, message) {
         <div class="pending-banner" data-sbv-pending="${escapeHtml(inv.order_id)}">
             <div class="pending-banner-head">
                 ${icon('hourglass', 'class="ico ico-leading"')}
-                <span>${escapeHtml(message || '')}</span>
+                <span>فاکتور باز کارت‌به‌کارت · ${escapeHtml(message || '')}</span>
             </div>
             <div class="pending-banner-grid">
                 <div><span class="muted">کد پیگیری</span><span class="mono">${escapeHtml(inv.order_id)}</span></div>
@@ -76,11 +79,11 @@ function renderCardInvoiceBanner(inv, message) {
                 <button type="button" class="btn btn-primary btn-block" data-sbv-resume="${escapeHtml(inv.order_id)}">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
                     <span>${inv.receipt ? 'ادامه و ارسال رسید' : 'ادامه پرداخت قبلی'}</span>
-                </button>` : ''}
+                </button>` : `<a class="btn btn-primary btn-block" href="#/watch/${encodeURIComponent(inv.order_id)}">بررسی وضعیت پرداخت</a>`}
                 ${inv.cancellable ? `
                 <button type="button" class="btn btn-ghost btn-block" data-sbv-cancel="${escapeHtml(inv.order_id)}" data-keep-order="1">
                     ${icon('close', 'class="ico ico-leading"')}
-                    <span>لغو فاکتور</span>
+                    <span>لغو و دریافت فاکتور جدید</span>
                 </button>` : ''}
             </div>
         </div>`;
@@ -96,18 +99,9 @@ export function wireVerifyPendingBanner(root, opts = {}) {
     root.querySelectorAll('[data-sbv-cancel]').forEach((btn) => {
         btn.addEventListener('click', async () => {
             hapticImpact('light');
-            btn.disabled = true;
-            try {
-                await cancelVerifyPayment(btn.getAttribute('data-sbv-cancel'), btn.hasAttribute('data-keep-order'));
-                hapticNotify('success');
-                toast('پرداخت قبلی لغو شد. اکنون می‌توانید پرداخت جدید ایجاد کنید.', 'success', 4000);
-                const banner = btn.closest('[data-sbv-pending]');
-                if (banner) banner.remove();
-                if (typeof opts.onCancelled === 'function') opts.onCancelled();
-            } catch (err) {
-                hapticNotify('error');
-                toast(err.message || 'لغو پرداخت انجام نشد', 'error', 5000);
-                btn.disabled = false;
+            if (await cancelInvoice(btn, btn.getAttribute('data-sbv-cancel'), 'deposit')) {
+                btn.closest('[data-sbv-pending]')?.remove();
+                opts.onCancelled?.();
             }
         });
     });
@@ -285,6 +279,9 @@ export function evaluateVerifyStatus(obj, flowHint) {
         }
         return { kind: 'success', flow };
     }
+    if (obj.verify?.verify_status === 'closed' && obj.verify.message) {
+        return { kind: 'closed', status: st, flow, message: obj.verify.message };
+    }
     if (st === 'reject' || st === 'cancelled' || st === 'expire' || f === 'closed') return { kind: 'closed', status: st, flow };
     if (f === 'processing' || st === 'processing' || st === 'reconciling' || (obj.verify && obj.verify.verify_status === 'detected')) {
         return { kind: 'processing', flow };
@@ -391,11 +388,12 @@ function createTracker(view, orderId, opts, ui) {
             stop();
             const map = { expire: 'مهلت این پرداخت به پایان رسیده است.', cancelled: 'این پرداخت لغو شده است.', reject: 'این پرداخت رد شده است.' };
             const reason = obj.reason ? ` ${obj.reason}` : '';
+            const text = ev.message || (map[ev.status] || 'این پرداخت دیگر فعال نیست.') + reason;
             if (ui && ui.onClosed) {
-                ui.onClosed(ev.status, (map[ev.status] || 'این پرداخت دیگر فعال نیست.') + reason);
-                return;
+                ui.onClosed(ev.status, text);
+                if (!ev.message) return;
             }
-            show(resultCard('xCircle', 'ico-warn', 'پرداخت فعال نیست', (map[ev.status] || 'این پرداخت دیگر فعال نیست.') + reason, orderId, [{ href: '#/', label: 'خانه' }]));
+            show(resultCard('xCircle', 'ico-warn', 'پرداخت فعال نیست', text, orderId, [{ href: '#/', label: 'خانه' }]));
             return;
         }
         if (kind === 'provisioning' || kind === 'processing') {
@@ -536,6 +534,7 @@ export function wireVerify(view, d, opts = {}) {
         },
         onClosed: (status, text) => {
             clockStopped = true;
+            clearInterval(clock);
             setUpload(false, 'این پرداخت دیگر فعال نیست.');
             if ($status) $status.textContent = text;
             if ($cancel) $cancel.remove();
@@ -573,11 +572,7 @@ export function wireVerify(view, d, opts = {}) {
     if ($cancel) {
         $cancel.addEventListener('click', async () => {
             hapticImpact('light');
-            const ok = await showConfirm('این پرداخت لغو شود؟ اگر مبلغ را واریز کرده‌اید، لغو نکنید.');
-            if (!ok) return;
-            $cancel.disabled = true;
-            try {
-                await cancelVerifyPayment(orderId);
+            if (await cancelInvoice($cancel, orderId, 'deposit')) {
                 tracker.stop();
                 clockStopped = true;
                 clearInterval(clock);
@@ -586,12 +581,8 @@ export function wireVerify(view, d, opts = {}) {
                 if ($form) $form.innerHTML = '';
                 const $h = view.querySelector('#pay-result-host');
                 if ($h) {
-                    $h.innerHTML = resultCard('xCircle', 'ico-warn', 'پرداخت لغو شد', 'این پرداخت لغو شد و دیگر قابل واریز نیست. اکنون می‌توانید پرداخت جدیدی ایجاد کنید.', orderId, [{ href: '#/recharge', label: 'شارژ کیف پول' }, { href: '#/buy', label: 'خرید سرویس' }]);
+                    $h.innerHTML = resultCard('xCircle', 'ico-warn', 'پرداخت لغو شد', 'درخواست پرداخت در فاکسیما بسته شد. اکنون می‌توانید پرداخت جدید ایجاد کنید.', orderId, [{ href: '#/recharge', label: 'شارژ کیف پول' }, { href: '#/buy', label: 'خرید سرویس' }]);
                 }
-            } catch (err) {
-                hapticNotify('error');
-                toast(err.message || 'لغو پرداخت انجام نشد', 'error', 5000);
-                $cancel.disabled = false;
             }
         });
     }

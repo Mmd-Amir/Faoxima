@@ -482,10 +482,13 @@ trait PanelRenewal
             if (!in_array($rxResetStage, ['planned', 'reset_sent', 'reset_done', 'modify_sent'], true)) {
                 return $this->rxRenewalUncertain($opId, $plan, $before, null, 'renewal_operation_stage_not_resumable', $diag);
             }
-            if ($rxResetStage === 'modify_sent' && !empty($plan['reset_usage']) && !$rxAtomicWrite) {
+            $rxGuardPanel = ($panel['type'] ?? '') === 'guard';
+            $rxTargetPresent = $rxGuardPanel && is_array($rxResumeOp) && $rxResetStage === 'modify_sent'
+                && \Faoxima\Services\Renewal\Plans::renewalLimitsReached(\Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($this, (string) $panel['name_panel'], $username, 'guard'), $plan);
+            if ($rxResetStage === 'modify_sent' && !empty($plan['reset_usage']) && !$rxAtomicWrite && !$rxTargetPresent) {
                 return $this->rxRenewalUncertain($opId, $plan, $before, null, 'modify_confirmation_pending', $diag);
             }
-            if (!empty($plan['reset_usage']) && !$rxAtomicWrite) {
+            if (!empty($plan['reset_usage']) && !$rxAtomicWrite && !$rxTargetPresent) {
                 if ($rxResetStage === 'reset_sent') {
                     $probe = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($this, (string) $panel['name_panel'], $username, (string) $panel['type']);
                     if (empty($probe['ok']) || empty($probe['exists'])) {
@@ -542,7 +545,9 @@ trait PanelRenewal
                 && !\Faoxima\Services\Renewal\ReservationStore::opAdvanceStage($pdo, $opId, $rxStoredStage, 'modify_sent')) {
                 return $this->rxRenewalUncertain($opId, $plan, $before, null, 'modify_request_persist_failed', $diag);
             }
-            $write = $this->rxRenewalPanelWrite($panel, $data_user, $invoice, $product, $plan, $username, $opId);
+            $write = $rxTargetPresent
+                ? array('status' => true, 'data' => null)
+                : $this->rxRenewalPanelWrite($panel, $data_user, $invoice, $product, $plan, $username, $opId);
             if (empty($write['status'])) {
                 $writeMsg = is_scalar($write['msg'] ?? null) ? (string) $write['msg'] : json_encode($write['msg'] ?? '');
                 if ($rxAtomicWrite && !empty($write['uncertain'])) {
@@ -559,6 +564,9 @@ trait PanelRenewal
                     $rxLogFail('apply_write', 'panel_write_failed', 'attempted_not_applied', $writeMsg);
                     return array('status' => false, 'code' => 'panel_write_failed', 'no_mutation' => true, 'operation_id' => $opId, 'msg' => $writeMsg);
                 }
+                if ($class === 'before' && $rxGuardPanel && \Faoxima\Services\Renewal\Plans::renewalLimitsReached($probe, $plan)) {
+                    $class = 'target';
+                }
                 if ($class === 'before') {
                     if ($resetDone && !$rxAtomicWrite) {
                         return $this->rxRenewalUncertain($opId, $plan, $before, \Faoxima\Services\Fulfillment\ProviderState::limits($probe), 'modify_confirmation_pending: ' . $writeMsg, $diag);
@@ -572,6 +580,13 @@ trait PanelRenewal
                 }
             }
             $verify = $this->rxRenewalVerifyLoop($panel, $username, $plan);
+            $rxActivation = $rxGuardPanel && empty($verify['ok']) ? $this->rxRenewalGuardActivate($panel, $username, $invoice, $plan) : null;
+            if ($rxActivation !== null) {
+                $verify = $this->rxRenewalVerifyLoop($panel, $username, $plan);
+                if (empty($verify['ok']) && empty($rxActivation['status'])) {
+                    $verify['reason'] .= ' (guard_activation_failed: ' . (is_scalar($rxActivation['msg'] ?? null) ? (string) $rxActivation['msg'] : '') . ')';
+                }
+            }
             if (!empty($verify['ok'])) {
                 \Faoxima\Services\Renewal\ReservationStore::opUpdate($pdo, $opId, array('state' => 'verified', 'stage' => 'done', 'result_state' => $verify['after'], 'last_error' => null));
                 $this->rxRenewalLocalSuccess($panel, $username, $idInvoice);
@@ -620,12 +635,48 @@ trait PanelRenewal
             $after = \Faoxima\Services\Fulfillment\ProviderState::limits($snapshot);
             $after['status'] = (string) ($snapshot['status'] ?? '');
             $after['pending_duration'] = $snapshot['pending_duration'] ?? null;
+            if (is_array($snapshot['raw']['guard_state'] ?? null)) {
+                $after['guard_state'] = $snapshot['raw']['guard_state'];
+            }
             $result = array('ok' => !empty($verify['ok']), 'reason' => (string) $verify['reason'], 'after' => $after, 'checks' => $verify['checks']);
             if (!empty($verify['ok'])) {
                 break;
             }
         }
         return $result;
+    }
+
+
+
+    private function rxRenewalGuardActivate(array $panel, $username, array $invoice, array $plan): ?array
+    {
+        global $pdo;
+        if (empty($plan['enable']) || !empty($plan['target_pending'])) {
+            return null;
+        }
+        $snapshot = \Faoxima\Services\Fulfillment\ProviderState::panelSnapshot($this, (string) $panel['name_panel'], (string) $username, 'guard');
+        $state = $snapshot['raw']['guard_state'] ?? null;
+        if (!is_array($state) || !in_array((string) ($snapshot['status'] ?? ''), array('limited', 'expired'), true)
+            || !\Faoxima\Services\Renewal\Plans::renewalLimitsReached($snapshot, $plan)) {
+            return null;
+        }
+        $enabled = $state['enabled'] ?? null;
+        if (!empty($state['on_hold']) || $enabled === false || ($enabled === null && empty($state['status_confirmed']))) {
+            return null;
+        }
+        $limits = \Faoxima\Services\Fulfillment\ProviderState::limits($snapshot);
+        if (($limits['data_limit'] > 0 && $limits['used_traffic'] >= $limits['data_limit']) || ($limits['expire'] > 0 && $limits['expire'] <= time())) {
+            return null;
+        }
+        if (($invoice['Status'] ?? '') === 'disablebyadmin'
+            || !empty(\Faoxima\Services\Renewal\ProviderRenewal::renewalContext($pdo, $panel, (string) $username)['admin_blocked'])) {
+            return null;
+        }
+        try {
+            return \Faoxima\Services\Panels\Drivers\Guard::guardToggleSubscriptions($panel['name_panel'], array((string) $username), 'enable');
+        } catch (Throwable $e) {
+            return array('status' => false, 'msg' => $e->getMessage());
+        }
     }
 
 

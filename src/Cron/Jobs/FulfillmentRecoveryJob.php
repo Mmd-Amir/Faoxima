@@ -44,13 +44,22 @@ final class FulfillmentRecoveryJob
         $setting = \Faoxima\Core\Database\Db::select("setting", "*");
         $textbotlang = \Faoxima\Telegram\Conversation\ConversationData::languagechange(dirname(__DIR__, 3) . '/text.json');
         $stopped = false;
+        $stop = static function () use (&$stopped): bool {
+            if (CronRuntime::rx_cron_budget_exhausted()) {
+                $stopped = true;
+            }
+            return $stopped;
+        };
         try {
-            RecoveryFlow::sweep($pdo, dirname(__DIR__, 3) . '/images.jpg', static function () use (&$stopped): bool {
-                if (CronRuntime::rx_cron_budget_exhausted()) {
-                    $stopped = true;
-                }
-                return $stopped;
-            });
+            \Faoxima\Services\Fulfillment\WalletRecovery::escalateDue(
+                $pdo, $ManagePanel, $stop,
+                static fn (string $panel) => $panel === '' ? null : \Faoxima\Core\Database\Db::select('marzban_panel', '*', 'name_panel', $panel, 'select')
+            );
+        } catch (Throwable $e) {
+            error_log('[fulfillment_recovery] wallet purchase escalation: ' . $e->getMessage());
+        }
+        try {
+            RecoveryFlow::sweep($pdo, dirname(__DIR__, 3) . '/images.jpg', $stop);
         } catch (Throwable $e) {
             error_log('[fulfillment_recovery] ' . $e->getMessage());
             TaskState::rx_cron_task_defer('fulfillment_recovery_failed', 120);

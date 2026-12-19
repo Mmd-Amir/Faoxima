@@ -515,18 +515,19 @@ final class AdminApi
         if (array_key_exists('receipt_enabled', $body)) {
             Settings::setReceiptEnabled($pdo, !empty($body['receipt_enabled']));
         }
-        if (array_key_exists('enabled', $body) && empty($body['enabled'])) {
-            Settings::setEnabled($pdo, false);
+        if (array_key_exists('enabled', $body) && empty($body['enabled']) && !Settings::setEnabled($pdo, false)) {
+            self::fail(500, 'settings_write_failed', 'غیرفعال‌سازی بلو فاکس ذخیره نشد.');
         }
-        if (array_key_exists('auto_confirm', $body)) {
-            Settings::setAutoConfirm($pdo, !empty($body['auto_confirm']));
+        if (array_key_exists('auto_confirm', $body) && !Settings::setAutoConfirm($pdo, !empty($body['auto_confirm']))) {
+            self::fail(500, 'settings_write_failed', 'وضعیت تأیید خودکار ذخیره نشد.');
         }
-        if (array_key_exists('enabled', $body)) {
-            $enable = !empty($body['enabled']);
-            if ($enable && !Settings::accountReady(Settings::account($pdo))) {
+        if (!empty($body['enabled'])) {
+            if (!Settings::accountReady(Settings::account($pdo))) {
                 self::fail(409, 'account_missing', 'ابتدا حساب و کارت دریافت را انتخاب کنید.');
             }
-            Settings::setEnabled($pdo, $enable);
+            if (!Settings::setEnabled($pdo, true)) {
+                self::fail(500, 'settings_write_failed', 'فعال‌سازی بلو فاکس ذخیره نشد.');
+            }
         }
         if ($cashback !== null && $cashback !== Settings::cashback($pdo) && !Settings::setCashback($pdo, $cashback)) {
             self::fail(500, 'settings_write_failed', 'ذخیره تنظیمات کش‌بک ناموفق بود.');

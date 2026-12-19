@@ -135,6 +135,7 @@ final class Tronado
                 if ($paymentFullUrl === '') {
                     $paymentFullUrl = "https://t.me/tronado_robot/customerpayment?startapp={$paymentToken}";
                 }
+                \Faoxima\Core\Database\Db::update("Payment_report", "tronado_payment_url", $paymentFullUrl, "id_order", $randomString);
                 $paymentkeyboard = json_encode([
                     'inline_keyboard' => [
                         [

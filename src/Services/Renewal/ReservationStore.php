@@ -484,6 +484,10 @@ final class ReservationStore
         $before = \Faoxima\Payments\Fulfillment\Claims::decode($operation['before_state'] ?? null);
         $usedBefore = $before['reset_start_used'] ?? $before['used_traffic'] ?? null;
         $usedAfter = $snapshot['used_traffic'] ?? null;
+        $guardState = $snapshot['raw']['guard_state'] ?? null;
+        if (is_array($guardState) && ($guardState['usage_source'] ?? 'none') === 'none' && empty($guardState['usage_empty'])) {
+            return false;
+        }
         return !empty($snapshot['ok']) && !empty($snapshot['exists']) && is_numeric($usedBefore) && is_numeric($usedAfter)
             && $usedBefore > 0 && $usedAfter >= 0 && $usedAfter < $usedBefore
             && ($usedAfter == 0 || ($usedAfter <= RX_RN_USAGE_SLACK && $usedBefore - $usedAfter >= RX_RN_USAGE_SLACK));

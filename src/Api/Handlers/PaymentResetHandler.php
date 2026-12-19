@@ -52,7 +52,8 @@ final class PaymentResetHandler extends \Faoxima\Api\Handlers\BaseHandler
         if ($currentStatus === 'cancelled') {
             \Faoxima\Api\Runtime\Response::ok([
                 'order_id' => $orderId,
-                'message'  => '✅ درخواست پرداخت قبلی لغو شد. اکنون می‌توانید دوباره پرداخت جدید ثبت کنید.',
+                'kind'     => 'already_finalized',
+                'message'  => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_open_finalized'),
             ]);
         }
         $allowedStatuses = ['pending', 'unpaid'];
@@ -90,6 +91,7 @@ final class PaymentResetHandler extends \Faoxima\Api\Handlers\BaseHandler
 
         \Faoxima\Api\Runtime\Response::ok([
             'order_id' => $orderId,
+            'kind'     => 'cancelled',
             'message'  => '✅ درخواست پرداخت قبلی لغو شد. اکنون می‌توانید دوباره پرداخت جدید ثبت کنید.',
         ]);
     }
@@ -100,6 +102,7 @@ final class PaymentResetHandler extends \Faoxima\Api\Handlers\BaseHandler
         if ($result['ok']) {
             \Faoxima\Api\Runtime\Response::ok([
                 'order_id' => $orderId,
+                'kind'     => 'cancelled',
                 'message'  => '✅ فاکتور لغو شد. اکنون می‌توانید پرداخت جدید ثبت کنید.',
             ]);
         }
