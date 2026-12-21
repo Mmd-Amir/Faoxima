@@ -56,10 +56,6 @@ final class CustomServiceQuote
         if (is_array($hidden) && in_array((string) ($user['id'] ?? ''), array_map('strval', $hidden), true)) {
             return false;
         }
-        $custom = json_decode((string) ($panel['customvolume'] ?? ''), true);
-        if (!is_array($custom) || (string) ($custom[$agent] ?? '0') !== '1') {
-            return false;
-        }
         if (\Faoxima\Services\Panels\PanelLimits::panel_creation_limit_reached($panel)) {
             return false;
         }

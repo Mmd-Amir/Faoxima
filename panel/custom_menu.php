@@ -242,6 +242,7 @@ $cmPreviewKeys = array_column(array_merge(...$cmPreviewRows), 'key');
 
                 <section class="cm-card cm-options-card">
                     <h2>گزینهٔ منوی ورودی</h2>
+                    <p>با فعال‌کردن «خرید سرویس دلخواه» در این منو، مشتری می‌تواند از همهٔ پنل‌های واجد شرایط خرید کند؛ نیازی به روشن‌کردن «سرویس دلخواه» برای گروه‌ها در تنظیمات تک‌تک پنل‌ها نیست.</p>
                     <div class="cm-options" id="cm-option-list">
                         <?php foreach ($cmConfig['options'] as $cmOption):
                             $cmId = (string) $cmOption['id'];
