@@ -87,7 +87,7 @@ final class Plans
 
     public static function renewalPendingSupported($panelType): bool
     {
-        return in_array((string) $panelType, ['marzban', 'pasarguard', 'rebecca', 'x-ui_single'], true);
+        return in_array((string) $panelType, ['marzban', 'zagros', 'pasarguard', 'rebecca', 'x-ui_single'], true);
     }
 
     public static function renewalCompute(int $now, string $policy, bool $resetUsageOption, array $before, $purchasedVolumeGb, $purchasedDays, array $ctx = []): array

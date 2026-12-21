@@ -71,7 +71,7 @@ trait PanelExtras
             if ($invoice != false && $invoice['uuid'] != null) {
                 $data['proxy_settings'] = json_decode($invoice['uuid']);
             }
-        } elseif ($panel['type'] == "marzban") {
+        } elseif (in_array($panel['type'], ["marzban", "zagros"], true)) {
             $configuredInbounds = is_array($inbounds) ? $inbounds : (is_string($inbounds) ? json_decode($inbounds, true) : []);
             $existingInbounds = (!empty($user_info['inbounds']) && is_array($user_info['inbounds'])) ? $user_info['inbounds'] : [];
             $mergedInbounds = is_array($configuredInbounds) ? $configuredInbounds : [];
@@ -269,7 +269,7 @@ trait PanelExtras
             if ($invoice != false && $invoice['uuid'] != null) {
                 $data['proxy_settings'] = json_decode($invoice['uuid']);
             }
-        } elseif ($panel['type'] == "marzban") {
+        } elseif (in_array($panel['type'], ["marzban", "zagros"], true)) {
             $configuredInbounds = is_array($inbounds) ? $inbounds : (is_string($inbounds) ? json_decode($inbounds, true) : []);
             $existingInbounds = (!empty($user_info['inbounds']) && is_array($user_info['inbounds'])) ? $user_info['inbounds'] : [];
             $mergedInbounds = is_array($configuredInbounds) ? $configuredInbounds : [];

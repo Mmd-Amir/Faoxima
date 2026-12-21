@@ -249,11 +249,12 @@ final class ProductWizard
                 return;
             case 'lc':
                 $code = (string) ($args[0] ?? '');
-                if ($code !== 'ip' && $code !== 'hw') {
+                $lcFieldMap = ['ip' => 'ip', 'hw' => 'hwid', 'bd' => 'bwd', 'bu' => 'bwu'];
+                if (!isset($lcFieldMap[$code])) {
                     self::toast('⚠️ درخواست نامعتبر است.', true);
                     return;
                 }
-                self::promptField($from_id, $state, $code === 'ip' ? 'ip' : 'hwid', $user);
+                self::promptField($from_id, $state, $lcFieldMap[$code], $user);
                 return;
             case 'sy':
                 self::present($from_id, $state, ProductWizardView::symbolic($state));
@@ -408,6 +409,14 @@ final class ProductWizard
                     return 'عددی بین ۰ تا ' . ProductCatalog::LIMIT_MAX . ' ارسال کنید.';
                 }
                 $state['draft'][$field] = $number;
+                return null;
+            case 'bwd':
+            case 'bwu':
+                $number = ProductCatalog::parseInteger($value, 0, ProductCatalog::BW_MAX);
+                if ($number === null) {
+                    return 'عددی بین ۰ تا ' . ProductCatalog::BW_MAX . ' ارسال کنید.';
+                }
+                $state['draft'][$field === 'bwd' ? 'bw_down' : 'bw_up'] = $number;
                 return null;
             case 'sym':
                 $number = ProductCatalog::parseInteger($value, 1, ProductCatalog::LIMIT_MAX);
@@ -580,22 +589,37 @@ final class ProductWizard
 
     private static function showLimit($from_id, array &$state, string $code): void
     {
-        if ($code !== 'ip' && $code !== 'hw') {
+        if ($code !== 'ip' && $code !== 'hw' && $code !== 'bw') {
             self::toast('⚠️ درخواست نامعتبر است.', true);
             return;
         }
         $support = ProductCatalog::limitSupport(ProductCatalog::listPanels(self::pdo()), $state['draft']['panels']);
+        if ($code === 'bw') {
+            self::present($from_id, $state, ProductWizardView::bandwidth($state, $support));
+            return;
+        }
         self::present($from_id, $state, ProductWizardView::limit($state, $code, $support));
     }
 
     private static function setLimit($from_id, array &$state, string $code, string $value, array &$user): void
     {
-        $number = ProductCatalog::parseInteger($value, 0, ProductCatalog::LIMIT_MAX);
-        if (($code !== 'ip' && $code !== 'hw') || $number === null) {
+        $map = ['ip' => 'ip', 'hw' => 'hwid', 'bd' => 'bw_down', 'bu' => 'bw_up'];
+        if (!isset($map[$code])) {
             self::toast('⚠️ درخواست نامعتبر است.', true);
             return;
         }
-        $state['draft'][$code === 'ip' ? 'ip' : 'hwid'] = $number;
+        $max = ($code === 'bd' || $code === 'bu') ? ProductCatalog::BW_MAX : ProductCatalog::LIMIT_MAX;
+        $number = ProductCatalog::parseInteger($value, 0, $max);
+        if ($number === null) {
+            self::toast('⚠️ درخواست نامعتبر است.', true);
+            return;
+        }
+        $state['draft'][$map[$code]] = $number;
+        if ($code === 'bd' || $code === 'bu') {
+            $support = ProductCatalog::limitSupport(ProductCatalog::listPanels(self::pdo()), $state['draft']['panels']);
+            self::present($from_id, $state, ProductWizardView::bandwidth($state, $support));
+            return;
+        }
         self::showReview($from_id, $state, $user);
     }
 

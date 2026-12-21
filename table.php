@@ -1314,6 +1314,8 @@ try {
         hide_panel TEXT  NOT NULL,
         ip_limit varchar(20) NOT NULL DEFAULT '0',
         hwid_limit varchar(20) NOT NULL DEFAULT '0',
+        bw_download_mbps varchar(20) NOT NULL DEFAULT '0',
+        bw_upload_mbps varchar(20) NOT NULL DEFAULT '0',
         symbolic_limit_enabled varchar(20) NOT NULL DEFAULT '0',
         symbolic_limit_users varchar(20) NOT NULL DEFAULT '0',
         discount_percent TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -1336,6 +1338,8 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("product", "position", "0", "INT(11)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "ip_limit", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "hwid_limit", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "bw_download_mbps", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "bw_upload_mbps", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_enabled", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_users", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "discount_percent", null, "TINYINT UNSIGNED NOT NULL DEFAULT 0");

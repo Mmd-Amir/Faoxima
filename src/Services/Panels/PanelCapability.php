@@ -381,6 +381,7 @@ final class PanelCapability
         $handlers = [
             'pasarguard' => [\Faoxima\Services\Panels\Drivers\PasarGuard::class, 'pasarguardCapabilityReport'],
             'marzban' => [\Faoxima\Services\Panels\Drivers\Marzban::class, 'marzbanCapabilityReport'],
+            'zagros' => [\Faoxima\Services\Panels\Drivers\Zagros::class, 'zagrosCapabilityReport'],
             'rebecca' => [\Faoxima\Services\Panels\Drivers\Rebecca::class, 'rebeccaCapabilityReport'],
             'jovadpanel' => [\Faoxima\Services\Panels\Drivers\JovadPanel::class, 'jovadpanelCapabilityReport'],
             'connector' => [\Faoxima\Services\Panels\Drivers\Connector::class, 'capabilityReport'],

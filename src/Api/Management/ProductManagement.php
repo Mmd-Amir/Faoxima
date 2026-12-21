@@ -337,6 +337,34 @@ final class ProductManagement
             $stmt->bindParam(':id_product', $data['id']);
             $stmt->execute();
             $datainbound = json_encode($DataUserOut['inbounds']);
+        } elseif ($panel['type'] == "zagros") {
+            $DataUserOut = \Faoxima\Services\Panels\Drivers\Zagros::getuser($data['input'], $panel['name_panel']);
+            if (!empty($DataUserOut['error']))
+                EndpointSupport::sendJsonResponse(false, $DataUserOut['error'], [], 200);
+            if (!empty($DataUserOut['status']) && $DataUserOut['status'] != 200)
+                EndpointSupport::sendJsonResponse(false, $DataUserOut['msg'], [], 200);
+            $DataUserOut = json_decode($DataUserOut['body'], true);
+            if ((isset($DataUserOut['msg']) && $DataUserOut['msg'] == "User not found") or !isset($DataUserOut['proxies'])) {
+                EndpointSupport::sendJsonResponse(false, "User Not Found", [], 200);
+            }
+            foreach ($DataUserOut['proxies'] as $key => &$value) {
+                if ($key == "shadowsocks") {
+                    unset($DataUserOut['proxies'][$key]['password']);
+                } elseif ($key == "trojan") {
+                    unset($DataUserOut['proxies'][$key]['password']);
+                } else {
+                    unset($DataUserOut['proxies'][$key]['id']);
+                }
+                if (count($DataUserOut['proxies'][$key]) == 0) {
+                    $DataUserOut['proxies'][$key] = new stdClass();
+                }
+            }
+            $proxy_output = json_encode($DataUserOut['proxies']);
+            $stmt = $pdo->prepare("UPDATE product SET proxies = :proxies WHERE id = :id_product");
+            $stmt->bindParam(':proxies', $proxy_output);
+            $stmt->bindParam(':id_product', $data['id']);
+            $stmt->execute();
+            $datainbound = json_encode($DataUserOut['inbounds']);
         } elseif ($panel['type'] == "x-ui_single") {
             $user_data = \Faoxima\Services\Panels\Drivers\XuiSingle::get_clinets($data['input'], $panel['name_panel']);
             if (!empty($user_data['error']))

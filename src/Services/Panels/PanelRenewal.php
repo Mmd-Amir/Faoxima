@@ -831,7 +831,7 @@ trait PanelRenewal
             if (!empty($invoice['uuid'])) {
                 $data['proxy_settings'] = json_decode($invoice['uuid']);
             }
-        } elseif ($panel['type'] == "marzban") {
+        } elseif (in_array($panel['type'], ["marzban", "zagros"], true)) {
             $configuredInbounds = is_array($inbounds) ? $inbounds : (is_string($inbounds) ? json_decode($inbounds, true) : []);
             $existingInbounds = (!empty($data_user['inbounds']) && is_array($data_user['inbounds'])) ? $data_user['inbounds'] : [];
             $mergedInbounds = is_array($configuredInbounds) ? $configuredInbounds : [];
@@ -888,7 +888,7 @@ trait PanelRenewal
         } else {
             return array('status' => false, 'msg' => 'unsupported panel type for renewal');
         }
-        if (in_array($panel['type'], array('marzban', 'pasarguard', 'rebecca'), true)) {
+        if (in_array($panel['type'], array('marzban', 'zagros', 'pasarguard', 'rebecca'), true)) {
             if ($pending) {
                 $data['status'] = 'on_hold';
                 $data['on_hold_expire_duration'] = $pendingDuration;

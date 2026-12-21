@@ -223,7 +223,7 @@ final class ProviderCredentials
         case 8:
             if (!isset($update['message']) && empty($text)) { return; }
             $userdata = json_decode($user['Processing_value'], true);
-            $supportedPanelTypes = ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'];
+            $supportedPanelTypes = ['marzban', 'zagros', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'];
             $panelDraftValid = is_array($userdata)
                 && in_array((string) ($userdata['type'] ?? ''), $supportedPanelTypes, true)
                 && trim((string) ($userdata['namepanel'] ?? '')) !== ''
@@ -439,6 +439,8 @@ final class ProviderCredentials
             } elseif ($userdata['type'] == "jovadpanel") {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ پنل JovadPanel با موفقیت ثبت شد.
 دسترسی مشتریان به کانفیگ و لینک اشتراک از منوی «⚙️ وضعیت قابلیت ها پنل» تنظیم می‌شود و WireGuard/OpenVPN به‌صورت فایل ارسال می‌شود.", null, 'HTML');
+            } elseif ($userdata['type'] == "zagros") {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ پنل زاگرس با موفقیت ثبت شد. پروتکل و اینباند را از منوی مدیریت پنل تنظیم کنید تا ربات کانفیگ دهد.", null, 'HTML');
             } elseif ($userdata['type'] == "pasarguard") {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ نکته :
 برای فعالسازی پنل باید به منوی مدیریت پنل  رفته و گزینه های

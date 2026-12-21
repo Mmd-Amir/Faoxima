@@ -132,6 +132,41 @@ final class ReceiptMaintenance
                 $stmt->bindParam(':agent', $user['Processing_value_tow']);
                 $stmt->execute();
                 $datainbound = json_encode($DataUserOut['inbounds']);
+            } elseif ($marzban_list_get['type'] == "zagros") {
+                $DataUserOut = \Faoxima\Services\Panels\Drivers\Zagros::getuser($text, $marzban_list_get['name_panel']);
+                if (!empty($DataUserOut['error'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $DataUserOut['error'], null, 'HTML');
+                    return;
+                }
+                if (!empty($DataUserOut['status']) && $DataUserOut['status'] != 200) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌  خطایی رخ داده است کد خطا :  {$DataUserOut['status']}", null, 'HTML');
+                    return;
+                }
+                $DataUserOut = json_decode($DataUserOut['body'], true);
+                if ((isset($DataUserOut['msg']) && $DataUserOut['msg'] == "User not found") or !isset($DataUserOut['proxies'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['stateus']['UserNotFound'], null, 'html');
+                    return;
+                }
+                foreach ($DataUserOut['proxies'] as $key => &$value) {
+                    if ($key == "shadowsocks") {
+                        unset($DataUserOut['proxies'][$key]['password']);
+                    } elseif ($key == "trojan") {
+                        unset($DataUserOut['proxies'][$key]['password']);
+                    } else {
+                        unset($DataUserOut['proxies'][$key]['id']);
+                    }
+                    if (count($DataUserOut['proxies'][$key]) == 0) {
+                        $DataUserOut['proxies'][$key] = new stdClass();
+                    }
+                }
+                $stmt = $pdo->prepare("UPDATE product SET proxies = :proxies WHERE id = :name_product AND (FIND_IN_SET(:Location, Location) > 0 OR Location = '/all') AND agent = :agent");
+                $proxies_json = json_encode($DataUserOut['proxies']);
+                $stmt->bindParam(':proxies', $proxies_json);
+                $stmt->bindParam(':name_product', $user['Processing_value']);
+                $stmt->bindParam(':Location', $marzban_list_get['name_panel']);
+                $stmt->bindParam(':agent', $user['Processing_value_tow']);
+                $stmt->execute();
+                $datainbound = json_encode($DataUserOut['inbounds']);
             } elseif ($marzban_list_get['type'] == "jovadpanel") {
                 $jovadRequestedChannels = preg_split('/[,\s]+/', strtolower(trim((string) $text)), -1, PREG_SPLIT_NO_EMPTY);
                 if (empty($jovadRequestedChannels) || array_diff($jovadRequestedChannels, ['xray', 'wireguard', 'openvpn', 'dns'])) {

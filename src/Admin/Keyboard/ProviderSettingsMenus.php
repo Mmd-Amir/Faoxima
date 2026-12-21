@@ -112,6 +112,9 @@ final class ProviderSettingsMenus
             'inline_keyboard' => [
                 [
                     ['text' => "Marzban", 'callback_data' => 'typepanel#marzban'],
+                    ['text' => "Zagros", 'callback_data' => 'typepanel#zagros']
+                ],
+                [
                     ['text' => "Rebecca", 'callback_data' => 'typepanel#rebecca'],
                     ['text' => "PasarGuard" , 'callback_data' => "typepanel#pasargard"]
                 ],
@@ -163,6 +166,9 @@ final class ProviderSettingsMenus
             'inline_keyboard' => [
                 [
                     ['text' => "Marzban", 'callback_data' => 'typepanel#marzban'],
+                    ['text' => "Zagros", 'callback_data' => 'typepanel#zagros']
+                ],
+                [
                     ['text' => "Rebecca", 'callback_data' => 'typepanel#rebecca'],
                     ['text' => "PasarGuard", 'callback_data' => "typepanel#pasargard"]
                 ],

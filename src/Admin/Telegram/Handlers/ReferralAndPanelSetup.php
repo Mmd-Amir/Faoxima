@@ -64,7 +64,7 @@ final class ReferralAndPanelSetup
                 return;
             }
             $userdata = json_decode($user['Processing_value'], true);
-            if (!is_array($userdata) || !in_array((string) ($userdata['type'] ?? ''), ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'], true)) {
+            if (!is_array($userdata) || !in_array((string) ($userdata['type'] ?? ''), ['marzban', 'zagros', 'rebecca', 'pasarguard', 'remnawave', 'guard', 'x-ui_single', 'jovadpanel', 'connector', 'Manualsale'], true)) {
                 \Faoxima\Services\Panels\PanelSetup::rxAddPanelShowCategory($from_id, is_array($userdata) ? ($userdata['type'] ?? '') : '', "❌ اطلاعات افزودن پنل منقضی شده است. لطفاً نوع پنل را دوباره انتخاب کنید.");
                 return;
             }

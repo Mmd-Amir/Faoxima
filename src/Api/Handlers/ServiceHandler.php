@@ -236,7 +236,7 @@ final class ServiceHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (strtolower($filePrefix) === 'none' || $type !== 'WGDashboard') {
             $filePrefix = '';
         }
-        if (in_array($type, ['marzban', 'x-ui_single', 'eylanpanel', 'pasarguard'], true)) {
+        if (in_array($type, ['marzban', 'zagros', 'x-ui_single', 'eylanpanel', 'pasarguard'], true)) {
             if (($panel['sublink'] ?? '') === 'onsublink' && !empty($remote['subscription_url'])) {
                 $config[] = [
                     'type'  => 'link',
@@ -903,7 +903,7 @@ final class ServiceHandler extends \Faoxima\Api\Handlers\BaseHandler
         if (!$hasInlineConfig) {
             $shopAllowsConfig = ($statusShowConfig !== 'offconfig');
             $hasFetchableSub  = $hasInlineSub
-                || in_array($panelType, ['marzban', 'x-ui_single', 'remnawave', 'rebecca'], true);
+                || in_array($panelType, ['marzban', 'zagros', 'x-ui_single', 'remnawave', 'rebecca'], true);
 
             if (!($shopAllowsConfig && $hasFetchableSub)) {
                 $disabled[] = 'config';

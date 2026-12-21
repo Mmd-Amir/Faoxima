@@ -6,6 +6,7 @@ final class ProductWizardView
 {
     public const PAGE_SIZE = 8;
     public const LIMIT_PRESETS = [1, 2, 3, 5];
+    public const BW_PRESETS = [1, 5, 10, 100];
     public const SYMBOLIC_PRESETS = [1, 2, 3, 5, 10];
 
     public static function e($value): string
@@ -73,6 +74,7 @@ final class ProductWizardView
         $lines[] = '🗂 دسته‌بندی: <b>' . self::categoriesText($draft['categories'], $categoryRows) . '</b>' . $mark('categories');
         $lines[] = '🔢 محدودیت IP: <b>' . self::limitText((int) $draft['ip']) . '</b>' . $mark('ip');
         $lines[] = '📱 محدودیت HWID: <b>' . self::limitText((int) $draft['hwid']) . '</b>' . $mark('hwid');
+        $lines[] = '📶 پهنای باند: <b>' . self::bandwidthText($draft) . '</b>' . $mark('bw_down') . $mark('bw_up');
         $lines[] = '👁 Limiet (نمایشی): <b>' . self::symbolicText($draft) . '</b>' . ($mark('sym_on') !== '' || $mark('sym_users') !== '' ? ' ✏️' : '');
         $lines[] = '📝 یادداشت: <b>' . self::noteText($draft['note']) . '</b>' . $mark('note');
 
@@ -83,6 +85,9 @@ final class ProductWizardView
         }
         if ((int) $draft['hwid'] > 0 && $support['hwid']['skip']) {
             $notes[] = '• محدودیت HWID روی این پنل‌ها اعمال نمی‌شود: ' . self::namesText($support['hwid']['skip']);
+        }
+        if (((int) ($draft['bw_down'] ?? 0) > 0 || (int) ($draft['bw_up'] ?? 0) > 0) && !empty($support['bw']['skip'])) {
+            $notes[] = '• محدودیت پهنای باند روی این پنل‌ها اعمال نمی‌شود: ' . self::namesText($support['bw']['skip']);
         }
         if ($notes) {
             $lines[] = '';
@@ -113,6 +118,7 @@ final class ProductWizardView
             [self::btn($state, '🌐 پنل‌ها', 'pl:1'), self::btn($state, '👥 گروه', 'gp')],
             [self::btn($state, '🗂 دسته‌بندی', 'cl:1'), self::btn($state, '📝 یادداشت', 'nt')],
             [self::btn($state, '🔢 محدودیت IP', 'lp:ip'), self::btn($state, '📱 محدودیت HWID', 'lp:hw')],
+            [self::btn($state, '📶 محدودیت پهنای باند', 'lp:bw')],
             [self::btn($state, '👁 Limiet (نمایشی)', 'sy')],
         ];
         if (!$errors && (!$edit || $changed)) {
@@ -137,6 +143,8 @@ final class ProductWizardView
             'newcat' => "🆕 <b>دسته‌بندی جدید</b>\n\nنام دسته‌بندی را ارسال کنید. اگر از قبل وجود داشته باشد همان انتخاب می‌شود، در غیر این صورت هنگام ذخیره محصول ساخته می‌شود.",
             'ip' => "🔢 <b>محدودیت IP — عدد دلخواه</b>\n\nعددی بین ۰ تا " . \Faoxima\Orders\Catalog\ProductCatalog::LIMIT_MAX . " ارسال کنید (۰ = نامحدود).",
             'hwid' => "📱 <b>محدودیت HWID — عدد دلخواه</b>\n\nعددی بین ۰ تا " . \Faoxima\Orders\Catalog\ProductCatalog::LIMIT_MAX . " ارسال کنید (۰ = نامحدود).",
+            'bwd' => "⬇ <b>محدودیت پهنای باند دانلود (Mbps)</b>\n\nعددی بین ۰ تا " . \Faoxima\Orders\Catalog\ProductCatalog::BW_MAX . " ارسال کنید (۰ = نامحدود).",
+            'bwu' => "⬆ <b>محدودیت پهنای باند آپلود (Mbps)</b>\n\nعددی بین ۰ تا " . \Faoxima\Orders\Catalog\ProductCatalog::BW_MAX . " ارسال کنید (۰ = نامحدود).",
             'sym' => "👁 <b>Limiet — تعداد دلخواه</b>\n\nعددی بین ۱ تا " . \Faoxima\Orders\Catalog\ProductCatalog::LIMIT_MAX . " ارسال کنید.",
         ];
         $current = [
@@ -282,6 +290,61 @@ final class ProductWizardView
         return ['text' => $text, 'rows' => $rows];
     }
 
+    public static function bandwidthText(array $draft): string
+    {
+        $down = (int) ($draft['bw_down'] ?? 0);
+        $up = (int) ($draft['bw_up'] ?? 0);
+        $fmt = static function (int $value): string {
+            return $value > 0 ? $value . ' Mbps' : 'نامحدود';
+        };
+        return '⬇ ' . $fmt($down) . ' — ⬆ ' . $fmt($up);
+    }
+
+    public static function bandwidth(array $state, array $support): array
+    {
+        $draft = $state['draft'];
+        $down = (int) ($draft['bw_down'] ?? 0);
+        $up = (int) ($draft['bw_up'] ?? 0);
+        $rows = [];
+        $downRow = [self::btn($state, ($down === 0 ? '✅ ' : '') . '⬇ نامحدود', 'ls:bd:0')];
+        foreach (self::BW_PRESETS as $value) {
+            $downRow[] = self::btn($state, ($down === $value ? '✅ ' : '') . '⬇ ' . $value, 'ls:bd:' . $value);
+        }
+        $rows[] = $downRow;
+        $upRow = [self::btn($state, ($up === 0 ? '✅ ' : '') . '⬆ نامحدود', 'ls:bu:0')];
+        foreach (self::BW_PRESETS as $value) {
+            $upRow[] = self::btn($state, ($up === $value ? '✅ ' : '') . '⬆ ' . $value, 'ls:bu:' . $value);
+        }
+        $rows[] = $upRow;
+        $rows[] = [
+            self::btn($state, '✏️ دانلود دلخواه', 'lc:bd'),
+            self::btn($state, '✏️ آپلود دلخواه', 'lc:bu'),
+        ];
+        $rows[] = [self::btn($state, '⬅️ بازگشت به بررسی', 'rv')];
+
+        $lines = [
+            '📶 <b>محدودیت پهنای باند (سرعت اتصال)</b>',
+            '',
+            'مقدار فعلی: <b>' . self::bandwidthText($draft) . '</b>',
+            'مقدار ۰ یعنی نامحدود. بازه مجاز: ۰ تا ' . \Faoxima\Orders\Catalog\ProductCatalog::BW_MAX . ' مگابیت بر ثانیه (Mbps). تغییر فقط روی خریدهای بعدی اعمال می‌شود.',
+            '',
+            'پنل‌های پشتیبان: Zagros.',
+        ];
+        $bucket = $support['bw'];
+        if ($support['all']) {
+            $lines[] = 'با انتخاب «تمام پنل‌ها» این محدودیت فقط روی پنل‌های پشتیبان اعمال می‌شود.';
+        }
+        if ($bucket['apply']) {
+            $lines[] = '✅ اعمال می‌شود روی: ' . self::namesText($bucket['apply']);
+        } else {
+            $lines[] = '⛔️ هیچ‌یک از پنل‌های انتخاب‌شده این محدودیت را اعمال نمی‌کنند.';
+        }
+        if ($bucket['skip']) {
+            $lines[] = '➖ اعمال نمی‌شود روی: ' . self::namesText($bucket['skip']);
+        }
+        return ['text' => implode("\n", $lines), 'rows' => $rows];
+    }
+
     public static function limit(array $state, string $code, array $support): array
     {
         $isIp = $code === 'ip';
@@ -303,8 +366,8 @@ final class ProductWizardView
         $lines[] = 'مقدار ۰ یعنی نامحدود. بازه مجاز: ۰ تا ' . \Faoxima\Orders\Catalog\ProductCatalog::LIMIT_MAX . '. تغییر فقط روی خریدهای بعدی اعمال می‌شود.';
         $lines[] = '';
         $lines[] = $isIp
-            ? 'پنل‌های پشتیبان: 3x-ui (حالت توکنی) و Rebecca.'
-            : 'پنل‌های پشتیبان: PasarGuard، Remnawave و 3x-ui (حالت توکنی).';
+            ? 'پنل‌های پشتیبان: 3x-ui (حالت توکنی)، Rebecca و Zagros.'
+            : 'پنل‌های پشتیبان: PasarGuard، Remnawave، 3x-ui (حالت توکنی) و Zagros.';
         $bucket = $support[$key];
         if ($support['all']) {
             $lines[] = 'با انتخاب «تمام پنل‌ها» این محدودیت فقط روی پنل‌های پشتیبان اعمال می‌شود.';

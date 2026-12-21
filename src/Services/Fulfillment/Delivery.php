@@ -48,7 +48,7 @@ final class Delivery
         if (method_exists(\Faoxima\Services\Fulfillment\StockPresentation::class, 'nmPanelNationalEnabled') && \Faoxima\Services\Fulfillment\Inventory::nmPanelNationalEnabled($panel)) {
             return false;
         }
-        return in_array((string) ($panel['type'] ?? ''), ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'], true);
+        return in_array((string) ($panel['type'] ?? ''), ['marzban', 'zagros', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'], true);
     }
 
     public static function userMissingMessage(string $message): bool

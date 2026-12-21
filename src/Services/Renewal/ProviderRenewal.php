@@ -149,7 +149,7 @@ final class ProviderRenewal
 
     public static function renewalSameLinkSupported($panelType): bool
     {
-        return in_array((string) $panelType, ['marzban', 'pasarguard'], true);
+        return in_array((string) $panelType, ['marzban', 'zagros', 'pasarguard'], true);
     }
 
     public static function renewalSyncInvoiceName($idInvoice, $productName): bool

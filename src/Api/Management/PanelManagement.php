@@ -261,8 +261,10 @@ final class PanelManagement
             EndpointSupport::sendJsonResponse(false, "panel not found", [], 200);
         }
         $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", 'name_panel', $panel['Location'], "select");
-        if ($panel['type'] == "marzban") {
-            $DataUserOut = \Faoxima\Services\Panels\Drivers\Marzban::getuser($data['input'], $panel['name_panel']);
+        if ($panel['type'] == "marzban" || $panel['type'] == "zagros") {
+            $DataUserOut = $panel['type'] == "zagros"
+                ? \Faoxima\Services\Panels\Drivers\Zagros::getuser($data['input'], $panel['name_panel'])
+                : \Faoxima\Services\Panels\Drivers\Marzban::getuser($data['input'], $panel['name_panel']);
             if (!empty($DataUserOut['error']))
                 EndpointSupport::sendJsonResponse(false, $DataUserOut['error'], [], 200);
             if (!empty($DataUserOut['status']) && $DataUserOut['status'] != 200)

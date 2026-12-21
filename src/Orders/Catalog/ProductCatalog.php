@@ -12,12 +12,14 @@ final class ProductCatalog
     public const NOTE_MAX = 2000;
     public const CATEGORY_MAX = 100;
     public const LIMIT_MAX = 50;
+    public const BW_MAX = 100000;
+    public const BW_PRESETS = [1, 5, 10, 100];
     public const NUMBER_MAX_LENGTH = 12;
     public const CSV_MAX = 500;
     public const NO_CATEGORY_LABEL = 'بدون دسته‌بندی';
     public const OWNED_COLUMNS = [
         'name_product', 'price_product', 'Volume_constraint', 'Service_time', 'Location', 'agent',
-        'note', 'category', 'ip_limit', 'hwid_limit', 'symbolic_limit_enabled', 'symbolic_limit_users',
+        'note', 'category', 'ip_limit', 'hwid_limit', 'bw_download_mbps', 'bw_upload_mbps', 'symbolic_limit_enabled', 'symbolic_limit_users',
     ];
 
     public static function defaults(): array
@@ -32,6 +34,8 @@ final class ProductCatalog
             'categories' => [],
             'ip' => 0,
             'hwid' => 0,
+            'bw_down' => 0,
+            'bw_up' => 0,
             'sym_on' => false,
             'sym_users' => 0,
             'note' => '',
@@ -76,6 +80,8 @@ final class ProductCatalog
             'categories' => self::splitCsv($row['category'] ?? ''),
             'ip' => self::limitFromStored($row['ip_limit'] ?? '0'),
             'hwid' => self::limitFromStored($row['hwid_limit'] ?? '0'),
+            'bw_down' => self::limitFromStored($row['bw_download_mbps'] ?? '0'),
+            'bw_up' => self::limitFromStored($row['bw_upload_mbps'] ?? '0'),
             'sym_on' => (string) ($row['symbolic_limit_enabled'] ?? '0') === '1' && $symUsers > 0,
             'sym_users' => $symUsers,
             'note' => (string) ($row['note'] ?? ''),
@@ -207,6 +213,7 @@ final class ProductCatalog
             'all' => $all,
             'ip' => ['apply' => [], 'skip' => []],
             'hwid' => ['apply' => [], 'skip' => []],
+            'bw' => ['apply' => [], 'skip' => []],
         ];
         foreach ($panelRows as $row) {
             $name = (string) ($row['name_panel'] ?? '');
@@ -215,10 +222,12 @@ final class ProductCatalog
             }
             $type = (string) ($row['type'] ?? '');
             $xuiToken = $type === 'x-ui_single' && !empty($row['xui_token']);
-            $ipApplies = $type === 'rebecca' || $xuiToken;
-            $hwidApplies = $type === 'pasarguard' || $type === 'remnawave' || $xuiToken;
+            $ipApplies = $type === 'rebecca' || $xuiToken || $type === 'zagros';
+            $hwidApplies = $type === 'pasarguard' || $type === 'remnawave' || $xuiToken || $type === 'zagros';
+            $bwApplies = $type === 'zagros';
             $support['ip'][$ipApplies ? 'apply' : 'skip'][] = $name;
             $support['hwid'][$hwidApplies ? 'apply' : 'skip'][] = $name;
+            $support['bw'][$bwApplies ? 'apply' : 'skip'][] = $name;
         }
         return $support;
     }
@@ -289,7 +298,7 @@ final class ProductCatalog
             $changed = true;
             $renamedFrom = null;
             if ($existing === null) {
-                $insert = $pdo->prepare('INSERT INTO product (name_product, code_product, price_product, Volume_constraint, Service_time, Location, agent, data_limit_reset, note, category, hide_panel, one_buy_status, ip_limit, hwid_limit, symbolic_limit_enabled, symbolic_limit_users) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $insert = $pdo->prepare('INSERT INTO product (name_product, code_product, price_product, Volume_constraint, Service_time, Location, agent, data_limit_reset, note, category, hide_panel, one_buy_status, ip_limit, hwid_limit, bw_download_mbps, bw_upload_mbps, symbolic_limit_enabled, symbolic_limit_users) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
                 $insert->execute([
                     $values['name_product'],
                     self::uniqueCode($pdo),
@@ -305,6 +314,8 @@ final class ProductCatalog
                     '0',
                     $values['ip_limit'],
                     $values['hwid_limit'],
+                    $values['bw_download_mbps'],
+                    $values['bw_upload_mbps'],
                     $values['symbolic_limit_enabled'],
                     $values['symbolic_limit_users'],
                 ]);
@@ -524,16 +535,21 @@ final class ProductCatalog
         }
         $values['category'] = $categoryCsv;
 
-        $limits = [['ip', 'ip_limit', 'محدودیت IP'], ['hwid', 'hwid_limit', 'محدودیت HWID']];
-        foreach ($limits as [$key, $column, $label]) {
+        $limits = [
+            ['ip', 'ip_limit', 'محدودیت IP', self::LIMIT_MAX],
+            ['hwid', 'hwid_limit', 'محدودیت HWID', self::LIMIT_MAX],
+            ['bw_down', 'bw_download_mbps', 'محدودیت پهنای باند دانلود', self::BW_MAX],
+            ['bw_up', 'bw_upload_mbps', 'محدودیت پهنای باند آپلود', self::BW_MAX],
+        ];
+        foreach ($limits as [$key, $column, $label, $max]) {
             $raw = $draft[$key] ?? 0;
-            $parsed = self::parseInteger($raw, 0, self::LIMIT_MAX);
+            $parsed = self::parseInteger($raw, 0, $max);
             if ($parsed !== null) {
                 $values[$column] = (string) $parsed;
             } elseif ($existing !== null && (string) self::limitFromStored($existing[$column] ?? '0') === (string) self::limitFromStored($raw)) {
                 $values[$column] = (string) self::limitFromStored($raw);
             } else {
-                $add($key, 'invalid', $label . ' باید عددی بین ۰ تا ' . self::LIMIT_MAX . ' باشد.');
+                $add($key, 'invalid', $label . ' باید عددی بین ۰ تا ' . $max . ' باشد.');
             }
         }
 

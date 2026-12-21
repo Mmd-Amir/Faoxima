@@ -38,6 +38,30 @@ trait PanelLifecycle
                     'subscription_url' => $Data_User['subscription_url']
                 );
             }
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            $revoke_sub = \Faoxima\Services\Panels\Drivers\Zagros::revoke_sub($username, $name_panel);
+            if (!empty($revoke_sub['error'])) {
+                $Output = array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $revoke_sub['error']
+                );
+            } elseif (isset($revoke_sub['detail']) && $revoke_sub['detail']) {
+                $Output = array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $revoke_sub['detail']
+                );
+            } else {
+                $config = new ManagePanel();
+                $Data_User = $config->DataUser($name_panel, $username);
+                if (!preg_match('/^(https?:\\/\\/)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?((\\/[^\\s\\/]+)+)?$/', $Data_User['subscription_url'])) {
+                    $Data_User['subscription_url'] = $Get_Data_Panel['url_panel'] . "/" . ltrim($Data_User['subscription_url'], "/");
+                }
+                $Output = array(
+                    'status' => 'successful',
+                    'configs' => $Data_User['links'],
+                    'subscription_url' => $Data_User['subscription_url']
+                );
+            }
         } elseif ($Get_Data_Panel['type'] == "pasarguard") {
             $revoke_sub = \Faoxima\Services\Panels\Drivers\PasarGuard::pasarguardRevokeSub($username, $name_panel);
             $revokeHttp = (int) ($revoke_sub['status'] ?? 0);
@@ -169,6 +193,28 @@ trait PanelLifecycle
         $Get_Data_Panel = $this->loadPanel($name_panel, "name_panel");
         if ($Get_Data_Panel['type'] == "marzban") {
             $UsernameData = \Faoxima\Services\Panels\Drivers\Marzban::removeuser($Get_Data_Panel['name_panel'], $username);
+            if (!empty($UsernameData['error'])) {
+                return array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $UsernameData['error']
+                );
+            }
+            $httpStatus = isset($UsernameData['status']) ? (int)$UsernameData['status'] : 0;
+            if (in_array($httpStatus, [200, 201, 202, 204, 404], true)) {
+                $Output = array(
+                    'status' => 'successful',
+                    'username' => $username,
+                );
+            } else {
+                $bodyDecoded = (!empty($UsernameData['body']) && is_string($UsernameData['body'])) ? json_decode($UsernameData['body'], true) : null;
+                $msg = is_array($bodyDecoded) ? ($bodyDecoded['detail'] ?? ($bodyDecoded['message'] ?? $httpStatus)) : ($httpStatus ?: 'remove failed');
+                $Output = array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $msg
+                );
+            }
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            $UsernameData = \Faoxima\Services\Panels\Drivers\Zagros::removeuser($Get_Data_Panel['name_panel'], $username);
             if (!empty($UsernameData['error'])) {
                 return array(
                     'status' => 'Unsuccessful',
@@ -344,6 +390,30 @@ trait PanelLifecycle
                 }
             }
             $modify = \Faoxima\Services\Panels\Drivers\Marzban::Modifyuser($name_panel, $username, $config);
+            if (!empty($modify['error'])) {
+                return array(
+                    'status' => false,
+                    'msg' => $modify['error']
+                );
+            } elseif (!empty($modify['status']) && $modify['status'] != 200) {
+                return array(
+                    'status' => false,
+                    'msg' => 'error code : ' . $modify['status']
+                );
+            }
+            $modifycheck = json_decode($modify['body'], true);
+            if (!empty($modifycheck['detail'])) {
+                return array(
+                    'status' => false,
+                    'msg' => $modifycheck['detail']
+                );
+            }
+            return array(
+                'status' => true,
+                'data' => $modify
+            );
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            $modify = \Faoxima\Services\Panels\Drivers\Zagros::Modifyuser($name_panel, $username, $config);
             if (!empty($modify['error'])) {
                 return array(
                     'status' => false,
@@ -615,6 +685,18 @@ trait PanelLifecycle
                 'status' => 'successful',
                 'msg' => null
             );
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            if ($DataUserOut['status'] == "active") {
+                $status = "disabled";
+            } else {
+                $status = "active";
+            }
+            $configs = array("status" => $status);
+            $ManagePanel->Modifyuser($username, $name_panel, $configs);
+            $Output = array(
+                'status' => 'successful',
+                'msg' => null
+            );
         } elseif ($Get_Data_Panel['type'] == "pasarguard") {
             if ($DataUserOut['status'] == "active") {
                 $status = "disabled";
@@ -723,6 +805,42 @@ trait PanelLifecycle
         }
         if ($panel['type'] == "marzban") {
             $reset = \Faoxima\Services\Panels\Drivers\Marzban::ResetUserDataUsage($username, $panel['name_panel']);
+            if (self::rxResetResponseUncertain($reset)) {
+                return array(
+                    'status' => false,
+                    'uncertain' => true,
+                    'msg' => 'error  : ' . (is_scalar($reset['error'] ?? null) ? (string) $reset['error'] : 'no response after reset request')
+                );
+            }
+            if (!empty($reset['status']) && $reset['status'] != 200) {
+                return array(
+                    'status' => false,
+                    'rejected' => in_array((int) $reset['status'], [400, 401, 403, 404, 405, 422], true),
+                    'msg' => 'error code : ' . $reset['status']
+                );
+            } elseif (!empty($reset['error'])) {
+                return array(
+                    'status' => false,
+                    'msg' => 'error  : ' . $reset['error']
+                );
+            }
+            $reset = json_decode((string) ($reset['body'] ?? ''), true);
+            if (!is_array($reset) || $reset === []) {
+                return ['status' => false, 'uncertain' => true, 'msg' => 'invalid panel response'];
+            }
+            if (!empty($reset['detail'])) {
+                return array(
+                    'status' => false,
+                    'rejected' => true,
+                    'msg' => $reset['detail']
+                );
+            }
+            return array(
+                'status' => true,
+                'msg' => 'successful'
+            );
+        } elseif ($panel['type'] == "zagros") {
+            $reset = \Faoxima\Services\Panels\Drivers\Zagros::ResetUserDataUsage($username, $panel['name_panel']);
             if (self::rxResetResponseUncertain($reset)) {
                 return array(
                     'status' => false,

@@ -43,7 +43,7 @@ trait PanelInspection
         if (($panel['national_net_status'] ?? '') === 'on_national_net') {
             return false;
         }
-        return in_array((string) ($panel['type'] ?? ''), ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca'], true);
+        return in_array((string) ($panel['type'] ?? ''), ['marzban', 'zagros', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca'], true);
     }
 
 
@@ -147,6 +147,55 @@ trait PanelInspection
                 }
                 if ((string)($Get_Data_Panel['version_panel'] ?? '0') === '1') {
                     $UsernameData['proxies'] = isset($UsernameData['proxy_settings']) ? $UsernameData['proxy_settings'] : null;
+                }
+                $Output = array(
+                    'status' => $UsernameData['status'],
+                    'username' => $UsernameData['username'],
+                    'data_limit' => $UsernameData['data_limit'],
+                    'expire' => $UsernameData['expire'],
+                    'online_at' => $UsernameData['online_at'],
+                    'used_traffic' => $UsernameData['used_traffic'],
+                    'links' => $UsernameData['links'],
+                    'subscription_url' => $UsernameData['subscription_url'],
+                    'sub_updated_at' => $UsernameData['sub_updated_at'],
+                    'sub_last_user_agent' => $UsernameData['sub_last_user_agent'],
+                    'uuid' => $UsernameData['proxies'],
+                    'data_limit_reset' => $UsernameData['data_limit_reset_strategy'],
+                    'group_ids' => $UsernameData['group_ids'] ?? null,
+                    'inbounds' => $UsernameData['inbounds'] ?? null,
+                    'on_hold_expire_duration' => $UsernameData['on_hold_expire_duration'] ?? null
+                );
+            }
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            $UsernameData = \Faoxima\Services\Panels\Drivers\Zagros::getuser($username, $Get_Data_Panel['name_panel']);
+            if ((int) ($UsernameData['status'] ?? 0) === 404 && empty($UsernameData['error'])) {
+                return self::missingUserResponse($UsernameData);
+            }
+            if (!empty($UsernameData['error'])) {
+                $Output = array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $UsernameData['error']
+                );
+            } elseif (!empty($UsernameData['status']) && $UsernameData['status'] == 500) {
+                $Output = array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $UsernameData['status']
+                );
+            } else {
+                $UsernameData = json_decode($UsernameData['body'], true);
+                if (!empty($UsernameData['detail'])) {
+                    return array(
+                        'status' => 'Unsuccessful',
+                        'msg' => $UsernameData['detail']
+                    );
+                }
+                if (!preg_match('/^(https?:\\/\\/)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?((\\/[^\\s\\/]+)+)?$/', $UsernameData['subscription_url'])) {
+                    $UsernameData['subscription_url'] = $Get_Data_Panel['url_panel'] . "/" . ltrim($UsernameData['subscription_url'], "/");
+                }
+                $UsernameData['sub_updated_at'] = isset($UsernameData['sub_updated_at']) ? $UsernameData['sub_updated_at'] : null;
+                $UsernameData['sub_last_user_agent'] = isset($UsernameData['sub_last_user_agent']) ? $UsernameData['sub_last_user_agent'] : null;
+                if ($inoice != false) {
+                    $UsernameData['subscription_url'] = "https://$domainhosts/sub/" . $inoice['id_invoice'];
                 }
                 $Output = array(
                     'status' => $UsernameData['status'],

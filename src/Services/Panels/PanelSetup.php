@@ -118,7 +118,7 @@ final class PanelSetup
         if ($type === 'guard' || $type === 'jovadpanel') {
             return $keyboardtypepanelsubscription;
         }
-        if (in_array($type, ['marzban', 'rebecca', 'pasarguard', 'remnawave', 'x-ui_single'], true)) {
+        if (in_array($type, ['marzban', 'zagros', 'rebecca', 'pasarguard', 'remnawave', 'x-ui_single'], true)) {
             return $keyboardtypepanelpublic;
         }
         return $keyboardpanelcategory;
@@ -127,7 +127,7 @@ final class PanelSetup
     public static function rxAddPanelCategory($type = '')
     {
         if (in_array((string) $type, ['guard', 'jovadpanel', 'subscription'], true)) return 'subscription';
-        if (in_array((string) $type, ['marzban', 'rebecca', 'pasarguard', 'pasargard', 'remnawave', 'x-ui_single', 'public'], true)) return 'public';
+        if (in_array((string) $type, ['marzban', 'zagros', 'rebecca', 'pasarguard', 'pasargard', 'remnawave', 'x-ui_single', 'public'], true)) return 'public';
         return 'root';
     }
 
@@ -293,6 +293,8 @@ final class PanelSetup
     {
         global $from_id, $optionMarzban, $optionGuard, $optionX_ui_single, $optionwg, $optioneylanpanel, $option_remnawave, $optionManualsale, $optionRebecca, $optionPasarGuard, $optionJovad, $optionConnector;
         if ($typepanel == "marzban") {
+            sendmessage($from_id, $message, $optionMarzban, 'HTML');
+        } elseif ($typepanel == "zagros") {
             sendmessage($from_id, $message, $optionMarzban, 'HTML');
         } elseif ($typepanel == "pasarguard") {
             sendmessage($from_id, $message, $optionPasarGuard, 'HTML');

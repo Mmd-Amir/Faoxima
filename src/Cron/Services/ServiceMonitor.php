@@ -138,7 +138,7 @@ final class ServiceMonitor
         if ($removalResult === null) {
             $this->rescheduleInvoiceCheck($invoice['id_invoice'], self::FAILED_CHECK_DELAY);
         }
-        if ($removalResult === false && !\Faoxima\Cron\Runtime\CronRuntime::rx_cron_time_up() && $data['panel']['inboundstatus'] == "oninbounddisable" && $data['panel']['type'] == "marzban") $this->active_inbound_expire($data['invoice'],  $data['userData'], $data['panel']);
+        if ($removalResult === false && !\Faoxima\Cron\Runtime\CronRuntime::rx_cron_time_up() && $data['panel']['inboundstatus'] == "oninbounddisable" && in_array($data['panel']['type'], ["marzban", "zagros"], true)) $this->active_inbound_expire($data['invoice'],  $data['userData'], $data['panel']);
     }
 
     private function rescheduleInvoiceCheck($invoiceId, int $delay): void
@@ -287,7 +287,7 @@ final class ServiceMonitor
     {
         if (!in_array($userData['status'], ['limited', 'expired'])) return false;
         $panel = is_array($panelInfo) ? $panelInfo : \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $invoice['Service_location'], "select");
-        if (!in_array($panel['type'], ["marzban", "rebecca", "pasarguard"], true)) return false;
+        if (!in_array($panel['type'], ["marzban", "zagros", "rebecca", "pasarguard"], true)) return false;
         if ($userData['data_limit_reset'] != "no_reset") return false;
         if ($userData['status'] == "Unsuccessful") return false;
         if (in_array($userData['status'], ['Unknown', 'active', 'on_hold', 'disabled', 'expired'])) return false;

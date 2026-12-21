@@ -65,7 +65,7 @@ final class SalesReadiness
 
     public static function rx_sr_known_types()
     {
-        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'Manualsale', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
+        return ['marzban', 'zagros', 'pasarguard', 'x-ui_single', 'guard', 'Manualsale', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
     }
 
     public static function rx_sr_manual_stock(PDO $pdo, array $panel)
@@ -277,7 +277,7 @@ final class SalesReadiness
         $notes = [];
         $override = self::rx_sr_products_override($offers, $offers['custom']);
         $inbounds = self::rx_sr_json_array($panel['inbounds'] ?? '');
-        if ($type === 'marzban' || $type === 'pasarguard') {
+        if (in_array($type, ['marzban', 'pasarguard', 'zagros'], true)) {
             $isGroups = $type === 'pasarguard' || (string) ($panel['version_panel'] ?? '0') === '1';
             if ($isGroups) {
                 if (empty($inbounds) && !$override) {
