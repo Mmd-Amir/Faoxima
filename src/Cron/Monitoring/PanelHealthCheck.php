@@ -6,6 +6,7 @@ use Faoxima\Core\Http\CurlRequest;
 use Faoxima\Services\Panels\Drivers\Guard;
 use Faoxima\Services\Panels\Drivers\JovadPanel;
 use Faoxima\Services\Panels\Drivers\Marzban;
+use Faoxima\Services\Panels\Drivers\Zagros;
 use Faoxima\Services\Panels\Drivers\PasarGuard;
 use Faoxima\Services\Panels\Drivers\Rebecca;
 use Faoxima\Services\Panels\Drivers\XuiSingle;
@@ -30,13 +31,14 @@ final class PanelHealthCheck
 
     public static function remoteTypes(): array
     {
-        return ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
+        return ['marzban', 'zagros', 'pasarguard', 'x-ui_single', 'guard', 'WGDashboard', 'remnawave', 'rebecca', 'jovadpanel', 'connector'];
     }
 
     public static function typeLabel(string $type): string
     {
         $labels = [
             'marzban' => 'مرزبان (Marzban)',
+            'zagros' => 'زاگرس (Zagros)',
             'pasarguard' => 'پاسارگارد (PasarGuard)',
             'x-ui_single' => 'ثنایی (3x-ui)',
             'guard' => 'گارد (Guard)',
@@ -91,6 +93,9 @@ final class PanelHealthCheck
         PanelHttp::faoxima_panel_monitor_begin(max(1, $deadlineSeconds));
         try {
             switch ($type) {
+                case 'zagros':
+                    $result = self::probeZagros($panel, $verifyCredentials);
+                    break;
                 case 'marzban':
                     $result = self::probeMarzban($panel, $verifyCredentials);
                     break;
@@ -211,6 +216,7 @@ final class PanelHealthCheck
         };
         switch ($type) {
             case 'marzban':
+            case 'zagros':
                 if ($blank($panel['username_panel'] ?? '') || $blank($panel['password_panel'] ?? '')) {
                     return 'نام کاربری یا رمز عبور پنل ثبت نشده است.';
                 }
@@ -424,6 +430,46 @@ final class PanelHealthCheck
         $admin = self::decode($response['body'] ?? null);
         if ($admin === null || !isset($admin['username'])) {
             return self::fail(self::UNEXPECTED, 'پاسخ /api/admin ساختار مورد انتظار مرزبان را ندارد.', (int) $response['status']);
+        }
+        return self::ok((int) $response['status'], 'ورود و GET /api/admin موفق بود.', $verify);
+    }
+
+    private static function probeZagros(array $panel, bool $verify): array
+    {
+        $code = (string) $panel['code_panel'];
+        $token = $verify ? Zagros::token_panel($code, false) : Zagros::token_panel($code);
+        $tokenError = Zagros::zagrosTokenError($token);
+        if ($tokenError !== null) {
+            $errorCode = (string) ($tokenError['error_code'] ?? '');
+            if ($errorCode === 'auth_busy') {
+                return self::skipped('دریافت نشست پنل موقتاً مشغول بود.');
+            }
+            if ($errorCode === 'auth_rejected') {
+                return self::fail(self::AUTH, 'نام کاربری یا رمز عبور پنل رد شد.');
+            }
+            if ($errorCode === 'auth_failed') {
+                return self::fail(self::UNEXPECTED, 'پاسخ ورود شامل توکن دسترسی معتبر نبود.');
+            }
+            $message = (string) ($tokenError['error'] ?? '');
+            if (stripos($message, 'not found') !== false && stripos($message, 'configuration') !== false) {
+                return self::fail(self::INVALID_CONFIG, 'پیکربندی پنل در پایگاه داده پیدا نشد.');
+            }
+            return self::transportFailure($message, null, $panel);
+        }
+        $url = rtrim(trim((string) $panel['url_panel']), '/') . '/api/admin';
+        $response = Zagros::zagrosSendAuthorized($code, (string) $token['access_token'], function ($accessToken) use ($url) {
+            $request = new CurlRequest($url);
+            $request->setHeaders(['accept: application/json']);
+            $request->setBearerToken($accessToken);
+            return $request->get();
+        });
+        $failure = self::failFromResponse(is_array($response) ? $response : [], $panel);
+        if ($failure !== null) {
+            return $failure;
+        }
+        $admin = self::decode($response['body'] ?? null);
+        if ($admin === null || !isset($admin['username'])) {
+            return self::fail(self::UNEXPECTED, 'پاسخ /api/admin ساختار مورد انتظار را ندارد.', (int) $response['status']);
         }
         return self::ok((int) $response['status'], 'ورود و GET /api/admin موفق بود.', $verify);
     }

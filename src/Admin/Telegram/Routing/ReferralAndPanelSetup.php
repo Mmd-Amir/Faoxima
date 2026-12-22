@@ -41,7 +41,7 @@ final class ReferralAndPanelSetup
             $adminAction = 2;
         } elseif (preg_match('/^panelcat#(root|public|subscription)$/', (string) $datain, $rxPanelCat)) {
             $adminAction = 3;
-        } elseif (preg_match('/^typepanel#(marzban|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|connector|Manualsale)$/', (string) $datain, $dataget)) {
+        } elseif (preg_match('/^typepanel#(marzban|zagros|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|connector|Manualsale)$/', (string) $datain, $dataget)) {
             $adminAction = 4;
         } elseif ($user['step'] == "add_name_panel") {
             $adminAction = 5;

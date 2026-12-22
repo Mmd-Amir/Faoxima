@@ -156,7 +156,10 @@ final class ProviderFeaturesAndOwnerAccess
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['managepanel']['Inbound']['invalidprotocol'], null, 'HTML');
                 return;
             }
-            $getinbounds = \Faoxima\Services\Panels\Drivers\Marzban::getinbounds($user['Processing_value']);
+            $rxTypeRow = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+            $getinbounds = (($rxTypeRow['type'] ?? '') === 'zagros')
+                ? \Faoxima\Services\Panels\Drivers\Zagros::getinbounds($user['Processing_value'])
+                : \Faoxima\Services\Panels\Drivers\Marzban::getinbounds($user['Processing_value']);
             if (is_array($getinbounds) && !empty($getinbounds['error'])) {
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ " . \Faoxima\Services\Panels\PanelMessages::rx_panel_error_text($getinbounds['error']), null, 'HTML');
                 return;

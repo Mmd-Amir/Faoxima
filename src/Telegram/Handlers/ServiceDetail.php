@@ -753,6 +753,16 @@ $nameconfig";
                         }
                     }
                 }
+            } elseif (($marzban['type'] ?? '') == "zagros") {
+                $zagrosIpLimitConfigured = intval($nameloc['ip_limit'] ?? 0);
+                $zagrosHwidLimitConfigured = intval($nameloc['hwid_limit'] ?? 0);
+                if ($zagrosIpLimitConfigured > 0) {
+                    $zagrosIpLimitText = \Faoxima\Telegram\Support\MessageTemplates::get('service_info_user_count', ['count' => $zagrosIpLimitConfigured]);
+                    $textinfo .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_info_line_user_limit', [], ['limit' => $zagrosIpLimitText]);
+                }
+                if ($zagrosHwidLimitConfigured > 0) {
+                    $textinfo .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_preview_line_device_limit', ['count' => $zagrosHwidLimitConfigured]);
+                }
             } elseif (($marzban['type'] ?? '') == "pasarguard") {
                 $pasarguardHwidLimitConfigured = intval($DataUserOut['hwid_limit'] ?? 0);
                 if ($pasarguardHwidLimitConfigured > 0 && method_exists(\Faoxima\Services\Panels\Drivers\PasarGuard::class, 'pasarguardGetUserHwids')) {

@@ -26,6 +26,17 @@ final class ConfigurationKeyboard
             'fxcfile' => 'File',
             'amneziawg' => 'AmneziaWG',
             'awg' => 'AmneziaWG',
+            'ssh' => 'SSH',
+            'pptp' => 'PPTP',
+            'l2tp' => 'L2TP',
+            'l2tp+ipsec' => 'L2TP/IPsec',
+            'sstp' => 'SSTP',
+            'ikev2' => 'IKEv2',
+            'anyconnect' => 'AnyConnect',
+            'tuic' => 'TUIC',
+            'hysteria' => 'Hysteria',
+            'mtproto' => 'MTProto',
+            'softether' => 'SoftEther',
         ];
 
         if(strpos($config, "\n") !== false && !preg_match('/^[a-zA-Z][a-zA-Z0-9+.\-]*:\/\//', $config)){
@@ -62,6 +73,12 @@ final class ConfigurationKeyboard
         $split_config = explode("://",$config,2);
         if(count($split_config) === 2){
             $scheme = strtolower($split_config[0]);
+            if ($scheme === 'zagros') {
+                $zgParts = explode(':', explode('#', $split_config[1], 2)[0]);
+                $zgProto = strtolower((string) ($zgParts[1] ?? ''));
+                $zgLabels = ['ovpn' => 'OpenVPN', 'wireguard' => 'WireGuard', 'ssh' => 'SSH', 'pptp' => 'PPTP', 'softether' => 'SoftEther', 'sstp' => 'SSTP', 'l2tp' => 'L2TP', 'l2tp_raw' => 'L2TP', 'mtproto' => 'MTProto', 'shadowsocks' => 'Shadowsocks', 'vless' => 'VLESS', 'vmess' => 'VMess', 'trojan' => 'Trojan', 'hysteria2' => 'Hysteria2', 'hysteria' => 'Hysteria', 'tuic' => 'TUIC'];
+                return $zgLabels[$zgProto] ?? ($zgProto !== '' ? ucfirst($zgProto) : null);
+            }
             if(in_array($scheme, ['wireguard', 'wg', 'vpn', 'awg', 'amneziawg'], true) && method_exists(\Faoxima\Services\Panels\Drivers\XuiSingle::class, 'xui_wg_conf_from_link')){
                 $wgInfo = \Faoxima\Services\Panels\Drivers\XuiSingle::xui_wg_conf_from_link($config);
                 if(is_array($wgInfo)){

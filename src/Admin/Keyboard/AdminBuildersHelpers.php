@@ -355,7 +355,7 @@ final class AdminBuildersHelpers
             ['text' => "📎 فایل خودکار", 'callback_data' => "none"],
         ];
     }
-    if (in_array($panel['type'], ['marzban', "x-ui_single", "rebecca", "guard", "pasarguard"])) {
+    if (in_array($panel['type'], ['marzban', "zagros", "x-ui_single", "rebecca", "guard", "pasarguard"])) {
         $Bot_Status['inline_keyboard'][] = [
             ['text' => $statusconnecton, 'callback_data' => "editpanel-connecton-{$panel['conecton']}-{$panel['code_panel']}"],
             ['text' => "📊 اولین اتصال", 'callback_data' => "none"],
@@ -375,7 +375,7 @@ final class AdminBuildersHelpers
             ['text' => "💎 ساب اختصاصی", 'callback_data' => "none"],
         ];
     }
-    if (in_array($panel['type'], ["marzban"])) {
+    if (in_array($panel['type'], ["marzban", "zagros"])) {
         $Bot_Status['inline_keyboard'][] = [
             ['text' => $inbocunddisable, 'callback_data' => "editpanel-inbocunddisable-{$panel['inboundstatus']}-{$panel['code_panel']}"],
             ['text' => "📍 اکانت غیرفعال", 'callback_data' => "none"],

@@ -132,6 +132,18 @@ final class ReceiptMaintenance
                 $stmt->bindParam(':agent', $user['Processing_value_tow']);
                 $stmt->execute();
                 $datainbound = json_encode($DataUserOut['inbounds']);
+            } elseif ($marzban_list_get['type'] == "zagros") {
+                $access = \Faoxima\Services\Panels\Drivers\Zagros::sampleAccess($text, $marzban_list_get['name_panel']);
+                if (isset($access['error'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, htmlspecialchars($access['error'], ENT_QUOTES, 'UTF-8'), null, 'HTML');
+                    return;
+                }
+                $stmt = $pdo->prepare("UPDATE product SET proxies = ?, inbounds = ?, zagros_core_access = ? WHERE id = ? AND (FIND_IN_SET(?, Location) > 0 OR Location = '/all') AND agent = ?");
+                $stmt->execute([$access['proxies'], $access['inbounds'], $access['core_access'], $user['Processing_value'], $marzban_list_get['name_panel'], $user['Processing_value_tow']]);
+                \Faoxima\Core\Database\SelectCache::clearSelectCache('product');
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅محصول بروزرسانی شد", $shopkeyboard, 'HTML');
+                \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+                break;
             } elseif ($marzban_list_get['type'] == "jovadpanel") {
                 $jovadRequestedChannels = preg_split('/[,\s]+/', strtolower(trim((string) $text)), -1, PREG_SPLIT_NO_EMPTY);
                 if (empty($jovadRequestedChannels) || array_diff($jovadRequestedChannels, ['xray', 'wireguard', 'openvpn', 'dns'])) {

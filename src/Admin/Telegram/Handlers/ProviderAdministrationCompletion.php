@@ -109,6 +109,52 @@ $rx_sales_metrics
                     }
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_marzban, $optionMarzban, 'HTML');
                 }
+            } elseif ($marzban_list_get['type'] == "zagros") {
+                $Check_token = \Faoxima\Services\Panels\Drivers\Zagros::token_panel($marzban_list_get['code_panel']);
+                if (isset($Check_token['access_token'])) {
+                    $System_Stats = \Faoxima\Services\Panels\Drivers\Zagros::Get_System_Stats($panelCanonicalName);
+                    $active_users = $System_Stats['users_active']
+                        ?? $System_Stats['active_users']
+                        ?? $System_Stats['online_users']
+                        ?? 0;
+                    $total_user = $System_Stats['total_user'];
+                    $mem_total = \Faoxima\Core\Support\Formatting::formatBytes($System_Stats['mem_total']);
+                    $mem_used = \Faoxima\Core\Support\Formatting::formatBytes($System_Stats['mem_used']);
+                    $bandwidth = \Faoxima\Core\Support\Formatting::formatBytes($System_Stats['outgoing_bandwidth'] + $System_Stats['incoming_bandwidth']);
+                    $rx_sales_metrics = \Faoxima\Admin\Reporting\PanelSalesMetrics::rx_panel_sales_metrics_block($marzban_list_get['name_panel']);
+                    $text_zagros = "
+آمار پنل شما👇:
+
+🖥 وضعیت اتصال پنل زاگرس: ✅ پنل متصل است
+
+👥  تعداد کل کاربران: $total_user
+
+👤 تعداد کاربران فعال: $active_users
+
+📡 نسخه پنل زاگرس :  {$System_Stats['version']}
+
+💻 رم  کل سرور  : $mem_total
+
+💻 مصرف رم پنل زاگرس  : $mem_used
+
+🌐 ترافیک کل مصرف شده  ( آپلود / دانلود) : $bandwidth
+
+$rx_sales_metrics
+
+⭕️ برای مدیریت پنل یکی از گزینه های زیر را انتخاب کنید";
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_zagros, $optionMarzban, 'HTML');
+                } elseif (($Check_token['error_code'] ?? null) === 'auth_busy') {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "⏳ " . $Check_token['error'], $optionMarzban, 'HTML');
+                } elseif (isset($Check_token['detail']) && $Check_token['detail'] == "Incorrect username or password") {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ نام کاربری یا رمز عبور پنل اشتباه است", $optionMarzban, 'HTML');
+                } else {
+                    $errorDetails = json_encode($Check_token, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $text_zagros = $textbotlang['Admin']['managepanel']['errorstateuspanel'];
+                    if (!empty($errorDetails) && $errorDetails !== 'null') {
+                        $text_zagros .= PHP_EOL . "علت خطا: {$errorDetails}";
+                    }
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $text_zagros, $optionMarzban, 'HTML');
+                }
             } elseif ($marzban_list_get['type'] == "guard") {
                 $guardConfig = \Faoxima\Services\Panels\Drivers\Guard::getGuardPanelConfig($marzban_list_get['name_panel']);
                 if ($guardConfig['status'] === false) {

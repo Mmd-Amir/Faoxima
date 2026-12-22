@@ -278,6 +278,15 @@ final class AgentSettingsAndServerMaintenance
                     \Faoxima\Core\Database\Db::update("marzban_panel", "inbounds", json_encode($DataUserOut['inbounds']), "name_panel", $user['Processing_value']);
                     \Faoxima\Core\Database\Db::update("marzban_panel", "proxies", json_encode($DataUserOut['proxies'], true), "name_panel", $user['Processing_value']);
                 }
+            } elseif ($panel['type'] == "zagros") {
+                $access = \Faoxima\Services\Panels\Drivers\Zagros::sampleAccess($text, $panel['name_panel']);
+                if (isset($access['error'])) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, htmlspecialchars($access['error'], ENT_QUOTES, 'UTF-8'), null, 'HTML');
+                    return;
+                }
+                $stmt = $pdo->prepare("UPDATE marzban_panel SET proxies = ?, inbounds = ?, zagros_core_access = ? WHERE name_panel = ?");
+                $stmt->execute([$access['proxies'], $access['inbounds'], $access['core_access'], $panel['name_panel']]);
+                \Faoxima\Core\Database\SelectCache::clearSelectCache('marzban_panel');
             } elseif ($panel['type'] == "pasarguard") {
                 $DataUserOut = \Faoxima\Services\Panels\Drivers\PasarGuard::pasarguardGetUser($text, $user['Processing_value']);
                 if (!empty($DataUserOut['error'])) {

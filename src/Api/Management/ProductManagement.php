@@ -337,6 +337,17 @@ final class ProductManagement
             $stmt->bindParam(':id_product', $data['id']);
             $stmt->execute();
             $datainbound = json_encode($DataUserOut['inbounds']);
+        } elseif ($panel['type'] == "zagros") {
+            $access = \Faoxima\Services\Panels\Drivers\Zagros::sampleAccess($data['input'], $panel['name_panel']);
+            if (isset($access['error'])) {
+                EndpointSupport::sendJsonResponse(false, $access['error'], [], 200);
+                return;
+            }
+            $stmt = $pdo->prepare("UPDATE product SET proxies = ?, inbounds = ?, zagros_core_access = ? WHERE id = ?");
+            $stmt->execute([$access['proxies'], $access['inbounds'], $access['core_access'], $data['id']]);
+            \Faoxima\Core\Database\SelectCache::clearSelectCache('product');
+            EndpointSupport::sendJsonResponse(true, "successfully", [], 200);
+            return;
         } elseif ($panel['type'] == "x-ui_single") {
             $user_data = \Faoxima\Services\Panels\Drivers\XuiSingle::get_clinets($data['input'], $panel['name_panel']);
             if (!empty($user_data['error']))

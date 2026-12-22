@@ -909,6 +909,7 @@ try {
         datelogin TEXT NULL,
         proxies TEXT NULL,
         inbounds TEXT NULL,
+        zagros_core_access TEXT NULL,
         subvip varchar(60) NULL,
         changeloc varchar(60) NULL,
         on_hold_test varchar(60) NOT NULL,
@@ -968,6 +969,7 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "version_panel", "0", "VARCHAR(60)");
         \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "proxies", null, "TEXT");
         \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "inbounds", null, "TEXT");
+        \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "zagros_core_access", null, "TEXT");
         \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "api_key", null, "VARCHAR(500)");
         $pasarguardAuthModeColumnExisted = rxTableColumnExists($connect, "marzban_panel", "pasarguard_auth_mode");
         \Faoxima\Core\Database\Db::addFieldToTable("marzban_panel", "pasarguard_auth_mode", "api_key", "VARCHAR(20)");
@@ -1309,11 +1311,14 @@ try {
         one_buy_status varchar(20) NOT NULL,
         inbounds TEXT NULL,
         proxies TEXT NULL,
+        zagros_core_access TEXT NULL,
         category varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
         position INT(11) NOT NULL DEFAULT 0,
         hide_panel TEXT  NOT NULL,
         ip_limit varchar(20) NOT NULL DEFAULT '0',
         hwid_limit varchar(20) NOT NULL DEFAULT '0',
+        bw_download_mbps varchar(20) NOT NULL DEFAULT '0',
+        bw_upload_mbps varchar(20) NOT NULL DEFAULT '0',
         symbolic_limit_enabled varchar(20) NOT NULL DEFAULT '0',
         symbolic_limit_users varchar(20) NOT NULL DEFAULT '0',
         discount_percent TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -1326,6 +1331,7 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("product", "one_buy_status", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "Location", null, "VARCHAR(200)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "inbounds", null, "TEXT");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "zagros_core_access", null, "TEXT");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "proxies", null, "TEXT");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "category", null, "varchar(200)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "note", '', "TEXT");
@@ -1336,6 +1342,8 @@ try {
         \Faoxima\Core\Database\Db::addFieldToTable("product", "position", "0", "INT(11)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "ip_limit", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "hwid_limit", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "bw_download_mbps", "0", "VARCHAR(20)");
+        \Faoxima\Core\Database\Db::addFieldToTable("product", "bw_upload_mbps", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_enabled", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "symbolic_limit_users", "0", "VARCHAR(20)");
         \Faoxima\Core\Database\Db::addFieldToTable("product", "discount_percent", null, "TINYINT UNSIGNED NOT NULL DEFAULT 0");

@@ -94,7 +94,7 @@ final class ServicesHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'symbolic_limit_enabled' => (\Faoxima\Telegram\Support\Texts::faoxima_symbolic_limit_label($row) !== null),
                 'symbolic_limit_users'   => (int)($row['symbolic_limit_users'] ?? 0),
                 'hwid_limit'     => (int)($row['hwid_limit'] ?? 0),
-                'hwid_limit_supported' => in_array($panel['type'] ?? '', ['pasarguard', 'remnawave', 'x-ui_single'], true),
+                'hwid_limit_supported' => in_array($panel['type'] ?? '', ['pasarguard', 'remnawave', 'x-ui_single', 'zagros'], true),
             ] + \Faoxima\Orders\Discounts\ProductDiscount::apiFields($autoDiscount);
         }
 

@@ -36,7 +36,7 @@ final class ProviderTypeSelection
 
         if ($user['step'] == "switchtype_pick" && preg_match('/^switchpanelcat#(root|public|subscription|menu)$/', (string) $datain, $rxSwitchPanelCat)) {
             $adminAction = 1;
-        } elseif ($user['step'] == "switchtype_pick" && preg_match('/^switchtype#(marzban|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|connector|Manualsale)$/', (string) $datain, $dataget)) {
+        } elseif ($user['step'] == "switchtype_pick" && preg_match('/^switchtype#(marzban|zagros|rebecca|pasarguard|pasargard|remnawave|guard|x-ui_single|jovadpanel|connector|Manualsale)$/', (string) $datain, $dataget)) {
             $adminAction = 2;
         } elseif ($user['step'] == "switchtype_link_panel") {
             $adminAction = 3;

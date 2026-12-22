@@ -319,6 +319,7 @@ final class ServiceDelivery
                     $DataUserOut['links'] = $remnaConfigs['links'];
                 }
             }
+            $DataUserOut['links'] = \Faoxima\Services\Panels\Drivers\Zagros::zagrosAugmentLinks(is_array($DataUserOut['links'] ?? null) ? $DataUserOut['links'] : [], $_remnaPanelChk, (string) $nameloc['username']);
             if (count($DataUserOut['links']) === 0) {
                 sendmessage($from_id, \Faoxima\Telegram\Keyboard\LegacyFunctionsHelpers::keyboard_config_unavailable_text($DataUserOut), null, 'html');
                 return;

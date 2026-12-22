@@ -206,6 +206,8 @@ final class CronAndServiceLimits
                 $typepanel = $panelRow['type'] ?? '';
                 if ($typepanel == "marzban") {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionathmarzban, 'HTML');
+                } elseif ($typepanel == "zagros") {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionathmarzban, 'HTML');
                 } elseif ($typepanel == "x-ui_single") {
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $optionathx_ui, 'HTML');
                 } elseif ($typepanel == "WGDashboard") {

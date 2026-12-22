@@ -500,12 +500,12 @@ final class PurchaseSelection
             $previewSymbolicLimitText = \Faoxima\Telegram\Support\Texts::faoxima_symbolic_limit_label($info_product);
             if ($previewSymbolicLimitText !== null) {
                 $textin .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_preview_line_user_count', [], ['count' => $previewSymbolicLimitText]);
-            } elseif (($marzban_list_get['type'] ?? '') == 'x-ui_single' && (($marzban_list_get['ip_limit_guard'] ?? '') === 'onipguard')) {
+            } elseif ((($marzban_list_get['type'] ?? '') == 'x-ui_single' && (($marzban_list_get['ip_limit_guard'] ?? '') === 'onipguard')) || ($marzban_list_get['type'] ?? '') == 'zagros') {
                 $previewIpLimit = intval($info_product['ip_limit'] ?? 0);
                 $previewIpLimitText = $previewIpLimit > 0 ? \Faoxima\Telegram\Support\MessageTemplates::get('service_info_user_count', ['count' => $previewIpLimit]) : \Faoxima\Telegram\Support\MessageTemplates::plain('service_unlimited');
                 $textin .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_preview_line_user_count', [], ['count' => $previewIpLimitText]);
             }
-            if (in_array($marzban_list_get['type'] ?? '', ['pasarguard', 'remnawave', 'x-ui_single'], true)) {
+            if (in_array($marzban_list_get['type'] ?? '', ['pasarguard', 'remnawave', 'x-ui_single', 'zagros'], true)) {
                 $previewHwidLimit = intval($info_product['hwid_limit'] ?? 0);
                 if ($previewHwidLimit > 0) {
                     $textin .= "\n" . \Faoxima\Telegram\Support\MessageTemplates::get('service_preview_line_device_limit', ['count' => $previewHwidLimit]);

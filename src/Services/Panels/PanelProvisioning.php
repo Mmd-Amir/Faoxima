@@ -34,7 +34,7 @@ trait PanelProvisioning
     private function supportsUsernameRename($name_panel): bool
     {
         $panel = $this->loadPanel((string) $name_panel, 'name_panel');
-        return is_array($panel) && in_array((string) ($panel['type'] ?? ''), ['marzban', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca', 'connector'], true);
+        return is_array($panel) && in_array((string) ($panel['type'] ?? ''), ['marzban', 'zagros', 'pasarguard', 'x-ui_single', 'guard', 'remnawave', 'rebecca', 'connector'], true);
     }
 
 
@@ -154,6 +154,53 @@ trait PanelProvisioning
                         $data_Output['links'] = base64_decode(\Faoxima\Services\Delivery\ServiceDelivery::outputlunk($data_Output['subscription_url']));
                     }
                     $data_Output['links'] = explode("\n", $data_Output['links']);
+                }
+                if ($inoice != false) {
+                    $data_Output['subscription_url'] = "https://$domainhosts/sub/" . $inoice['id_invoice'];
+                }
+                $Output['status'] = 'successful';
+                $Output['username'] = $data_Output['username'];
+                $Output['subscription_url'] = $data_Output['subscription_url'];
+                $Output['configs'] = $data_Output['links'];
+            }
+        } elseif ($Get_Data_Panel['type'] == "zagros") {
+            $zagrosIpLimit = isset($Data_Config['ip_limit'])
+                ? intval($Data_Config['ip_limit'])
+                : (isset($Get_Data_Product['ip_limit']) ? intval($Get_Data_Product['ip_limit']) : 0);
+            $zagrosHwidLimit = isset($Data_Config['hwid_limit'])
+                ? intval($Data_Config['hwid_limit'])
+                : (isset($Get_Data_Product['hwid_limit']) ? intval($Get_Data_Product['hwid_limit']) : 0);
+            $zagrosBwDown = isset($Data_Config['bw_download_mbps'])
+                ? intval($Data_Config['bw_download_mbps'])
+                : (isset($Get_Data_Product['bw_download_mbps']) ? intval($Get_Data_Product['bw_download_mbps']) : 0);
+            $zagrosBwUp = isset($Data_Config['bw_upload_mbps'])
+                ? intval($Data_Config['bw_upload_mbps'])
+                : (isset($Get_Data_Product['bw_upload_mbps']) ? intval($Get_Data_Product['bw_upload_mbps']) : 0);
+            $ConnectToPanel = \Faoxima\Services\Panels\Drivers\Zagros::adduser($Get_Data_Panel['name_panel'], $data_limit, $usernameC, $expire, $note, (array) $Get_Data_Product, $zagrosIpLimit, $zagrosHwidLimit, $zagrosBwDown, $zagrosBwUp);
+            if (!empty($ConnectToPanel['status']) && !in_array((int)$ConnectToPanel['status'], [200, 201], true)) {
+                return array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $ConnectToPanel['status'],
+                    'detail' => $this->panelResponseDetail($ConnectToPanel)
+                );
+            }
+            if (!empty($ConnectToPanel['error'])) {
+                return array(
+                    'status' => 'Unsuccessful',
+                    'msg' => $ConnectToPanel['error']
+                );
+            }
+            $data_Output = json_decode($ConnectToPanel['body'], true);
+            if (!empty($data_Output['detail']) && $data_Output['detail']) {
+                $Output['status'] = 'Unsuccessful';
+                if ($data_Output['detail']) {
+                    $Output['msg'] = $data_Output['detail'];
+                } else {
+                    $Output['msg'] = '';
+                }
+            } else {
+                if (!preg_match('/^(https?:\\/\\/)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?((\\/[^\\s\\/]+)+)?$/', $data_Output['subscription_url'])) {
+                    $data_Output['subscription_url'] = $Get_Data_Panel['url_panel'] . "/" . ltrim($data_Output['subscription_url'], "/");
                 }
                 if ($inoice != false) {
                     $data_Output['subscription_url'] = "https://$domainhosts/sub/" . $inoice['id_invoice'];
