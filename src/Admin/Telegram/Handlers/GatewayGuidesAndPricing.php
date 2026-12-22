@@ -12,6 +12,7 @@ final class GatewayGuidesAndPricing
     public static function handle(
         $CartManage,
         $abangateway,
+        $residesh,
         $adminAction,
         $adminExecution,
         $atlaspay,
@@ -140,6 +141,44 @@ final class GatewayGuidesAndPricing
             }
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ آموزش با موفقیت ذخیره گردید.", $abangateway, 'HTML');
+            break;
+        case 14:
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌آموزش خود را ارسال نمایید .
+۱ - در صورتی که میخواید اموزشی نشان داده نشود عدد 2 را ارسال کنید
+۲ - شما می توانید آموزش بصورت فیلم ُ  متن ُ تصویر ارسال نمایید", $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step("helpresidesh", $from_id);
+            break;
+        case 15:
+            if ($text) {
+                if (intval($text) == 2) {
+                    \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", "2", "NamePay", "helpresidesh");
+                } else {
+                    $data = json_encode(array(
+                        'type' => "text",
+                        'text' => $text
+                    ));
+                    \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $data, "NamePay", "helpresidesh");
+                }
+            } elseif ($photo) {
+                $data = json_encode(array(
+                    'type' => "photo",
+                    'text' => $caption,
+                    'photoid' => $photoid
+                ));
+                \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $data, "NamePay", "helpresidesh");
+            } elseif ($video) {
+                $data = json_encode(array(
+                    'type' => "video",
+                    'text' => $caption,
+                    'videoid' => $videoid
+                ));
+                \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $data, "NamePay", "helpresidesh");
+            } else {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ محتوای ارسال نامعتبر است.", $backadmin, 'HTML');
+                return;
+            }
+            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "✅ آموزش با موفقیت ذخیره گردید.", $residesh, 'HTML');
             break;
         case 6:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌آموزش خود را ارسال نمایید .

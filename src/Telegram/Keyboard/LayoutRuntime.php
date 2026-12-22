@@ -22,6 +22,7 @@ final class LayoutRuntime
         '_rxStyleRef',
         '_rx_all_kbs',
         'abangateway',
+        'residesh',
         'adminChannelMenu',
         'adminPanelsMenu',
         'adminUsersMenu',
@@ -109,6 +110,7 @@ final class LayoutRuntime
         $_rxStyleRef = &$__fxScope['_rxStyleRef'];
         $_rx_all_kbs = &$__fxScope['_rx_all_kbs'];
         $abangateway = &$__fxScope['abangateway'];
+        $residesh = &$__fxScope['residesh'];
         $adminChannelMenu = &$__fxScope['adminChannelMenu'];
         $adminPanelsMenu = &$__fxScope['adminPanelsMenu'];
         $adminUsersMenu = &$__fxScope['adminUsersMenu'];
@@ -216,6 +218,7 @@ final class LayoutRuntime
             'cubepay' => '',
             'blupal' => '',
             'abangateway' => '',
+            'residesh' => '',
             'atlaspay' => '',
             'zarinpal' => '',
             'text_fq' => '',
@@ -362,6 +365,7 @@ final class LayoutRuntime
             NowPaymentsManage: $NowPaymentsManage,
             _rx_gw_styles: $_rx_gw_styles ?? null,
             abangateway: $abangateway,
+            residesh: $residesh,
             atlaspay: $atlaspay,
             blupal: $blupal,
             cubepay: $cubepay,

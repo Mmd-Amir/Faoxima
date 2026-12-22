@@ -15,6 +15,7 @@ final class ProviderFeaturesAndOwnerAccess
         &$Response,
         $Startelegram,
         $abangateway,
+        $residesh,
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
@@ -77,6 +78,16 @@ final class ProviderFeaturesAndOwnerAccess
             $adminAction = 10;
         } elseif ($user['step'] == "apiabangateway") {
             $adminAction = 11;
+        } elseif ($text == "🔗 ثبت آدرس فروشگاه رسیدش" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 21;
+        } elseif ($user['step'] == "urlresidesh") {
+            $adminAction = 22;
+        } elseif ($text == "🔑 ثبت کلید API رسیدش" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 23;
+        } elseif ($user['step'] == "apiresidesh") {
+            $adminAction = 24;
+        } elseif ($text == "📨 آدرس خبر پرداخت رسیدش" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 25;
         } elseif ($datain == "affilnecurrencysetting") {
             $adminAction = 12;
         } elseif (($rxGatewayLabelRoute = \Faoxima\Admin\Telegram\Support\SettingsFunctionsHelpers::rxAdminGatewayLabelRoute($text, $user['step'] ?? null)) !== null) {
@@ -108,6 +119,7 @@ final class ProviderFeaturesAndOwnerAccess
             Response: $Response,
             Startelegram: $Startelegram ?? null,
             abangateway: $abangateway ?? null,
+            residesh: $residesh ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
             adminnumber: $adminnumber ?? null,

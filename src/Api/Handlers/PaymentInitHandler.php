@@ -288,6 +288,9 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 case 'abangateway':
                     $this->handleAbanGateway($amount);
                     return;
+                case 'residesh':
+                    $this->handleResidesh($amount);
+                    return;
 
                 case 'atlaspay':
                     $this->handleAtlasPay($amount);
@@ -474,6 +477,10 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             // Its invoices stay open for 30 minutes by default.
             return 30;
         }
+        if ($method === 'residesh') {
+            // Its invoices stay open for 30 minutes by default.
+            return 30;
+        }
         if ($method === 'atlaspay') {
             return 20;
         }
@@ -526,6 +533,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'blupal'        => ['minbalanceblupal',        'maxbalanceblupal'],
             'variza'        => ['minbalancevariza',        'maxbalancevariza'],
             'abangateway'   => ['minbalanceabangateway',   'maxbalanceabangateway'],
+            'residesh'   => ['minbalanceresidesh',   'maxbalanceresidesh'],
             'atlaspay'      => ['minbalanceatlaspay',      'maxbalanceatlaspay'],
         ];
 
@@ -1499,6 +1507,68 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'url'      => (string) $pay['pay_url'],
             'order_id' => $orderId,
             'message'  => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_click_link_to_pay', '🌸 برای تکمیل پرداخت روی لینک زیر کلیک کنید.'),
+        ]);
+    }
+
+    private function handleResidesh(int $amount): void
+    {
+        if (!\Faoxima\Payments\Gateways\GatewayRuntime::resideshIsReady()) {
+            \Faoxima\Api\Runtime\Response::fail(503, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_gateway_generic_error', '❌ خطا در ارتباط با درگاه پرداخت.'));
+        }
+        if (!method_exists(\Faoxima\Payments\Gateways\GatewayRuntime::class, 'resideshCreatePayment')) {
+            \Faoxima\Api\Runtime\Response::fail(503, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_residesh_function_missing', '❌ تابع درگاه رسیدش روی این سرور موجود نیست.'));
+        }
+
+        $minRow = \Faoxima\Core\Database\Db::select('PaySetting', 'ValuePay', 'NamePay', 'minbalanceresidesh', 'select');
+        $maxRow = \Faoxima\Core\Database\Db::select('PaySetting', 'ValuePay', 'NamePay', 'maxbalanceresidesh', 'select');
+        $min = is_array($minRow) ? (int)($minRow['ValuePay'] ?? 0) : 0;
+        $max = is_array($maxRow) ? (int)($maxRow['ValuePay'] ?? 0) : 0;
+        if ($min > 0 && $amount < $min) {
+            \Faoxima\Api\Runtime\Response::fail(422, \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_min_amount', '❌ حداقل مبلغ پرداخت {min} تومان است.'), ['min' => number_format($min)]));
+        }
+        if ($max > 0 && $amount > $max) {
+            \Faoxima\Api\Runtime\Response::fail(422, \Faoxima\Telegram\Support\Texts::faoxima_render_text(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_max_amount', '❌ حداکثر مبلغ پرداخت {max} تومان است.'), ['max' => number_format($max)]));
+        }
+
+        $orderId = bin2hex(random_bytes(5));
+
+        $this->insertPaymentReport('residesh', $amount, $orderId);
+
+        try {
+            $pay = \Faoxima\Payments\Gateways\GatewayRuntime::resideshCreatePayment($orderId, $amount);
+        } catch (Throwable $e) {
+            \Faoxima\Api\Runtime\Logger::userFacing('resideshCreatePayment() threw', ['err' => $e->getMessage()]);
+            \Faoxima\Api\Runtime\Response::fail(502, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_gateway_generic_error', '❌ خطا در ارتباط با درگاه پرداخت.'));
+        }
+
+        if (!is_array($pay) || empty($pay['success'])) {
+            $errMsg = is_array($pay) ? json_encode($pay, JSON_UNESCAPED_UNICODE) : 'unknown';
+            \Faoxima\Api\Runtime\Logger::userFacing('resideshCreatePayment() returned bad response', ['raw' => $errMsg]);
+            $this->rejectPaymentReport($orderId, $errMsg);
+            \Faoxima\Api\Runtime\Response::fail(502, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_link_creation_failed', '❌ ساخت لینک پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
+        }
+
+        \Faoxima\Core\Database\Db::update('Payment_report', 'dec_not_confirmed', (string) $pay['authority'], 'id_order', $orderId);
+
+        $cardInvoice = \Faoxima\Payments\Gateways\GatewayRuntime::resideshCardInvoice($pay, $orderId);
+        if ($cardInvoice === null) {
+            $this->rejectPaymentReport($orderId, 'no card');
+            \Faoxima\Api\Runtime\Response::fail(502, \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_link_creation_failed', '❌ ساخت لینک پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
+        }
+        // The card and the exact amount go to the buyer's chat with the bot; the
+        // mini app opens that chat.
+        $sent = sendmessage($this->user['id'], $cardInvoice['text'], $cardInvoice['keyboard'], 'HTML');
+        if (is_array($sent) && !empty($sent['ok']) && !empty($sent['result']['message_id'])) {
+            \Faoxima\Payments\Settlement\PendingInvoices::updatePaymentMessageId($sent, $orderId);
+        }
+        global $usernamebot;
+        $bot = ltrim(trim((string) ($usernamebot ?? '')), '@');
+
+        \Faoxima\Api\Runtime\Response::ok([
+            'kind'     => 'url',
+            'url'      => $bot !== '' ? 'https://t.me/' . $bot : '',
+            'order_id' => $orderId,
+            'message'  => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_residesh_card_in_chat', '💳 شماره کارت و مبلغ دقیق در گفت‌وگو با ربات برایت فرستاده شد.'),
         ]);
     }
 

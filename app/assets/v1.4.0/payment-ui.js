@@ -16,6 +16,7 @@ export function iconForMethod(m) {
     if (id === 'blupal')               return 'tronado';
     if (id === 'variza')               return 'tronado';
     if (id === 'abangateway')          return 'tronado';
+    if (id === 'residesh')          return 'tronado';
     if (id === 'atlaspay')             return 'tronado';
     if (id === 'blufox')               return 'creditCard';
     if (id.startsWith('iranpay'))      return 'flower';
@@ -46,6 +47,7 @@ export function methodLabel(m) {
     if (id === 'blupal')                    return 'بلوپال';
     if (id === 'variza')                    return 'واریزا';
     if (id === 'abangateway')               return 'آبان گیت وی';
+    if (id === 'residesh')               return 'رسیدش';
     if (id === 'atlaspay')                  return 'اطلس‌پی';
     if (id === 'zarinpal')                  return 'زرین‌پال';
     if (id === 'customgw')                  return 'درگاه پرداخت';
@@ -325,7 +327,7 @@ function isAutoConfirmGateway(methodId) {
     return (
         id === 'plisio' || id === 'nowpayment' || id === 'digitaltron' ||
         id.startsWith('iranpay') || id === 'tonpay' || id === 'rialit' || id === 'tetraminator' || id === 'cubepay' ||
-        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'atlaspay' ||
+        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'residesh' || id === 'atlaspay' ||
         id.startsWith('cgw_')
     );
 }

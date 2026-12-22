@@ -2162,6 +2162,7 @@ if (!function_exists('rx_getKeyboardDefaultStyles')) {
                     'blupal_name'      => 'primary',
                     'variza_name'      => 'primary',
                     'abangateway_name' => 'primary',
+                    'residesh_name' => 'primary',
                     'atlaspay_name'    => 'primary',
                 ],
                 'admin_features' => [

@@ -11,6 +11,7 @@ final class AgentStatusAndPaymentSettings
 {
     public static function handle(
         $abangateway,
+        $residesh,
         $adminAction,
         $adminExecution,
         $atlaspay,
@@ -111,6 +112,9 @@ final class AgentStatusAndPaymentSettings
             break;
         case 8:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $abangateway, 'HTML');
+            break;
+        case 26:
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $residesh, 'HTML');
             break;
         case 9:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['users']['selectoption'], $atlaspay, 'HTML');

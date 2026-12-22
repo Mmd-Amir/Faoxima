@@ -201,6 +201,13 @@ final class CoefficientsAndWalletDefaults
                     $valuenew = "onabangateway";
                 }
                 \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $valuenew, "NamePay", "statusabangateway");
+            } elseif ($type == "residesh") {
+                if ($value == "onresidesh") {
+                    $valuenew = "offresidesh";
+                } else {
+                    $valuenew = "onresidesh";
+                }
+                \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $valuenew, "NamePay", "statusresidesh");
             } elseif ($type == "blupal") {
                 if ($value == "onblupal") {
                     $valuenew = "offblupal";

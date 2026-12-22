@@ -35,7 +35,9 @@ final class AdminBuildersHelpers
     $variza_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusvariza', 'offvariza');
     $varizastatus = $variza_status_raw === 'onvariza' ? $statusOn : $statusOff;
     $abangateway_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusabangateway', 'offabangateway');
+    $residesh_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusresidesh', 'offresidesh');
     $abangatewaystatus = $abangateway_status_raw === 'onabangateway' ? $statusOn : $statusOff;
+    $resideshstatus = $residesh_status_raw === 'onresidesh' ? $statusOn : $statusOff;
     $atlaspaystatus = $atlaspay_status_raw === 'onatlaspay' ? $statusOn : $statusOff;
     $blufox_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusblufox', 'offblufox');
     $blufoxstatus = $blufox_status_raw === 'onblufox' ? $statusOn : $statusOff;
@@ -108,6 +110,11 @@ final class AdminBuildersHelpers
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'abangatewaysetting'],
             ['text' => $abangatewaystatus, 'callback_data' => "editpayment-abangateway-$abangateway_status_raw"],
             ['text' => '💳 آبان گیت وی', 'callback_data' => 'abangateway'],
+        ],
+        [
+            ['text' => '⚙️ تنظیمات', 'callback_data' => 'resideshsetting'],
+            ['text' => $resideshstatus, 'callback_data' => "editpayment-residesh-$residesh_status_raw"],
+            ['text' => '💳 رسیدش', 'callback_data' => 'residesh'],
         ],
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'atlaspaysetting'],

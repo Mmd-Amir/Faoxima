@@ -97,6 +97,7 @@ final class PendingInvoices
             'cubepay'     => 'cubepay',
             'variza'      => 'variza',
             'abangateway' => 'abangateway',
+            'residesh' => 'residesh',
         ];
     }
 
@@ -267,6 +268,7 @@ final class PendingInvoices
             'cubepay'     => 'کیوب‌پی',
             'variza'      => 'واریزا',
             'abangateway' => 'آبان گیت‌وی',
+            'residesh' => 'رسیدش',
         ];
         return $labels[$gatewayKey] ?? $gatewayKey;
     }

@@ -33,6 +33,7 @@ final class Dispatcher
         $Trust_auto_cart_keyboard = &$GLOBALS['Trust_auto_cart_keyboard'];
         $_toggle_notice = &$GLOBALS['_toggle_notice'];
         $abangateway = &$GLOBALS['abangateway'];
+        $residesh = &$GLOBALS['residesh'];
         $activeUsers = &$GLOBALS['activeUsers'];
         $active_users = &$GLOBALS['active_users'];
         $adminAction = &$GLOBALS['adminAction'];
@@ -271,6 +272,7 @@ final class Dispatcher
                 NowPaymentsManage: $NowPaymentsManage ?? null,
                 Startelegram: $Startelegram ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminChannelMenu: $adminChannelMenu ?? null,
                 adminExecution: $adminExecution ?? null,
                 adminPanelsMenu: $adminPanelsMenu ?? null,
@@ -345,6 +347,7 @@ final class Dispatcher
                 NowPaymentsManage: $NowPaymentsManage ?? null,
                 Startelegram: $Startelegram ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminChannelMenu: $adminChannelMenu ?? null,
                 adminExecution: $adminExecution ?? null,
@@ -1456,6 +1459,7 @@ final class Dispatcher
             }
             if (\Faoxima\Admin\Telegram\Routing\AgentStatusAndPaymentSettings::handle(
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
@@ -1539,6 +1543,7 @@ final class Dispatcher
                 Response: $Response,
                 Startelegram: $Startelegram ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
@@ -1658,6 +1663,7 @@ final class Dispatcher
                 CartManage: $CartManage ?? null,
                 NowPaymentsManage: $NowPaymentsManage ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
@@ -1737,6 +1743,7 @@ final class Dispatcher
                 NowPaymentsManage: $NowPaymentsManage ?? null,
                 Startelegram: $Startelegram ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,
@@ -1845,6 +1852,7 @@ final class Dispatcher
             if (\Faoxima\Admin\Telegram\Routing\GatewayGuidesAndPricing::handle(
                 CartManage: $CartManage ?? null,
                 abangateway: $abangateway ?? null,
+                residesh: $residesh ?? null,
                 adminAction: $adminAction,
                 adminExecution: $adminExecution ?? null,
                 adminRouteMatched: $adminRouteMatched,

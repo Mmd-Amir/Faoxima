@@ -13,6 +13,7 @@ final class CashbackSettings
         $CartManage,
         $NowPaymentsManage,
         $abangateway,
+        $residesh,
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
@@ -66,6 +67,10 @@ final class CashbackSettings
             $adminAction = 11;
         } elseif ($user['step'] == "getcashabangateway") {
             $adminAction = 12;
+        } elseif ($text == "💰 کش بک رسیدش") {
+            $adminAction = 30;
+        } elseif ($user['step'] == "getcashresidesh") {
+            $adminAction = 31;
         } elseif ($text == "💰 کش بک اطلس‌پی") {
             $adminAction = 13;
         } elseif ($user['step'] == "getcashatlaspay") {
@@ -111,6 +116,7 @@ final class CashbackSettings
             CartManage: $CartManage ?? null,
             NowPaymentsManage: $NowPaymentsManage ?? null,
             abangateway: $abangateway ?? null,
+            residesh: $residesh ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
             backadmin: $backadmin ?? null,

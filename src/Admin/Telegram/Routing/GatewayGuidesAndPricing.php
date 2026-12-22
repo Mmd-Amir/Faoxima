@@ -12,6 +12,7 @@ final class GatewayGuidesAndPricing
     public static function handle(
         $CartManage,
         $abangateway,
+        $residesh,
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
@@ -50,6 +51,10 @@ final class GatewayGuidesAndPricing
             $adminAction = 4;
         } elseif ($user['step'] == "helpabangateway") {
             $adminAction = 5;
+        } elseif ($text == "📚 آموزش رسیدش" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 14;
+        } elseif ($user['step'] == "helpresidesh") {
+            $adminAction = 15;
         } elseif ($text == "📚 آموزش اطلس‌پی" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 6;
         } elseif ($user['step'] == "helpatlaspay") {
@@ -76,6 +81,7 @@ final class GatewayGuidesAndPricing
         return \Faoxima\Admin\Telegram\Handlers\GatewayGuidesAndPricing::handle(
             CartManage: $CartManage ?? null,
             abangateway: $abangateway ?? null,
+            residesh: $residesh ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
             atlaspay: $atlaspay ?? null,

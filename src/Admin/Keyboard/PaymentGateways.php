@@ -14,6 +14,7 @@ final class PaymentGateways
         &$NowPaymentsManage,
         $_rx_gw_styles,
         &$abangateway,
+        &$residesh,
         &$atlaspay,
         &$blupal,
         &$cubepay,
@@ -158,6 +159,22 @@ final class PaymentGateways
                 [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['Admin']['backadmin'], 'callback_data' => 'abangateway_back'], 'abangateway_back', $_rx_gw_styles),
                     ['text' => $textbotlang['Admin']['backmenu'], 'callback_data' => 'abangateway_backmenu']
+                ]
+            ]);
+        $residesh = \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_encode([
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🏷️ نام نمایشی درگاه رسیدش", 'callback_data' => 'residesh_name'], 'residesh_name', $_rx_gw_styles)],
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🔗 ثبت آدرس فروشگاه رسیدش", 'callback_data' => 'residesh_url'], 'residesh_url', $_rx_gw_styles)],
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "🔑 ثبت کلید API رسیدش", 'callback_data' => 'residesh_apikey'], 'residesh_apikey', $_rx_gw_styles)],
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "📨 آدرس خبر پرداخت رسیدش", 'callback_data' => 'residesh_notice'], 'residesh_notice', $_rx_gw_styles)],
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "💰 کش بک رسیدش", 'callback_data' => 'residesh_cashback'], 'residesh_cashback', $_rx_gw_styles)],
+                [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "⬇️ کف رسیدش", 'callback_data' => 'residesh_min'], 'residesh_min', $_rx_gw_styles),
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "⬆️ سقف رسیدش", 'callback_data' => 'residesh_max'], 'residesh_max', $_rx_gw_styles)
+                ],
+                [\Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => "📚 آموزش رسیدش", 'callback_data' => 'residesh_edu'], 'residesh_edu', $_rx_gw_styles)],
+                [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $textbotlang['Admin']['backadmin'], 'callback_data' => 'residesh_back'], 'residesh_back', $_rx_gw_styles),
+                    ['text' => $textbotlang['Admin']['backmenu'], 'callback_data' => 'residesh_backmenu']
                 ]
             ]);
         $atlaspay = \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_encode([

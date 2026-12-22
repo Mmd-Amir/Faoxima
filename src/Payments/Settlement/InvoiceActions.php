@@ -185,7 +185,7 @@ final class InvoiceActions
             'tonpay' => $row['tonpay_invoice_id'] ?? '',
             'blupal' => $row['blupal_invoice_id'] ?? '',
             'cubepay' => $row['cubepay_authority'] ?? '',
-            'plisio', 'nowpayment', 'iranpay2', 'variza', 'abangateway' => $row['dec_not_confirmed'] ?? '',
+            'plisio', 'nowpayment', 'iranpay2', 'variza', 'abangateway', 'residesh' => $row['dec_not_confirmed'] ?? '',
             default => '',
         };
         return trim((string) $reference) !== '' ? 'local' : null;
