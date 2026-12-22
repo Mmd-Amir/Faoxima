@@ -337,6 +337,79 @@ final class GatewayRuntime
         ];
     }
 
+    /** On, with an https shop address and a key; the button and the mini app both ask this. */
+    public static function resideshIsReady()
+    {
+        return \Faoxima\Payments\Gateways\Residesh\Client::isReady();
+    }
+
+    public static function resideshCreatePayment($order_id, $amount_toman)
+    {
+        return \Faoxima\Payments\Gateways\Residesh\Client::createPayment($order_id, $amount_toman);
+    }
+
+    /** The payment message: the shop's card and the exact amount, each with a copy button. */
+    public static function resideshCardInvoice(array $pay, $order_id)
+    {
+        $card = is_array($pay['card'] ?? null) ? $pay['card'] : [];
+        $number = preg_replace('/\D+/', '', trim((string) ($card['number'] ?? '')));
+        if ($number === null || strlen($number) !== 16) {
+            return null;
+        }
+        $holder = trim((string) ($card['holder'] ?? ''));
+        $bank = trim((string) ($card['bank'] ?? ''));
+        $rial = (int) ($pay['payable_rial'] ?? 0);
+        $toman = (int) ($pay['payable_toman'] ?? 0);
+        if ($rial <= 0 || $toman <= 0 || $rial !== $toman * 10) {
+            return null;
+        }
+        $minutes = max(1, (int) ($pay['minutes_left'] ?? 0));
+
+        $esc = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $defaultTemplate = "✅ تراکنش شما ایجاد شد\n\n"
+            . "🛒 کد پیگیری: {order}\n\n"
+            . "💳 شماره کارت:\n{card}\n\n"
+            . "{holder}"
+            . "{bank}"
+            . "💰 مبلغ دقیق: {amount} تومان\n"
+            . "به ریال: {rial}\n"
+            . "به تومان: {toman}\n\n"
+            . "⏳ مهلت پرداخت: {minutes} دقیقه\n\n"
+            . "⚠️ دقیقاً همین مبلغ را کارت به کارت کنید، نه بیشتر و نه کمتر؛ تأیید خودکار با همین عدد انجام می‌شود.\n\n"
+            . "بعد از واریز نیازی به ارسال رسید نیست. نتیجه پرداخت از طریق ربات اطلاع‌رسانی خواهد شد.";
+        $template = \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_residesh_card_invoice', $defaultTemplate);
+        $text = \Faoxima\Telegram\Support\Texts::faoxima_render_text($template, [
+            'order' => '<code>' . $esc($order_id) . '</code>',
+            'card' => '<code>' . $number . '</code>',
+            'holder' => $holder !== '' ? "👤 به نام: " . $esc($holder) . "\n\n" : '',
+            'bank' => $bank !== '' ? "🏦 بانک: " . $esc($bank) . "\n\n" : '',
+            'amount' => '<code>' . number_format($toman) . '</code>',
+            'rial' => '<code>' . $rial . '</code>',
+            'toman' => '<code>' . $toman . '</code>',
+            'minutes' => (string) $minutes,
+        ]);
+        $keyboard = json_encode([
+            'inline_keyboard' => [
+                [[
+                    'text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_residesh_copy_card', '📋 کپی شماره کارت'),
+                    'copy_text' => ['text' => $number],
+                ]],
+                [
+                    [
+                        'text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_residesh_copy_rial', '📋 کپی مبلغ به ریال'),
+                        'copy_text' => ['text' => (string) $rial],
+                    ],
+                    [
+                        'text' => \Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_residesh_copy_toman', '📋 کپی مبلغ به تومان'),
+                        'copy_text' => ['text' => (string) $toman],
+                    ],
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        return ['text' => $text, 'keyboard' => $keyboard];
+    }
+
     public static function rxEnsurePaymentRuntime()
     {
         global $setting, $textbotlang, $datatextbot;

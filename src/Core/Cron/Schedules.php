@@ -30,6 +30,7 @@ final class Schedules
             'cryptocheck' => ['script' => 'cryptocheck.php', 'admin_label' => 'چک هش کریپتو', 'instruction' => '🪙 بررسی پرداخت‌های کریپتو — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'nowpaymentcheck' => ['script' => 'nowpaymentcheck.php', 'admin_label' => 'پولر NowPayments', 'instruction' => '💎 بررسی پرداخت‌های NowPayments — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'blupalcheck' => ['script' => 'blupalcheck.php', 'admin_label' => 'پولر بلوپال', 'instruction' => '💙 بررسی پرداخت‌های بلوپال — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
+            'resideshcheck' => ['script' => 'resideshcheck.php', 'admin_label' => 'پولر رسیدش', 'instruction' => '💳 بررسی پرداخت‌های رسیدش — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'atlaspaycheck' => ['script' => 'atlaspaycheck.php', 'admin_label' => 'پولر اطلس‌پی', 'instruction' => '🌐 بررسی پرداخت‌های اطلس‌پی — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'tronadocheck' => ['script' => 'tronadocheck.php', 'admin_label' => 'پولر ترونادو', 'instruction' => '🔷 بازیابی وضعیت پرداخت‌های ترونادو — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'tonpaycheck' => ['script' => 'tonpaycheck.php', 'admin_label' => 'پولر تون‌پی', 'instruction' => '💠 بررسی پرداخت‌های تون‌پی — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
@@ -458,6 +459,12 @@ final class Schedules
                     $pdo,
                     "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid' AND Payment_Method = 'blupal'"
                     . " AND blupal_invoice_id IS NOT NULL AND blupal_invoice_id <> '' LIMIT 1"
+                );
+            case 'resideshcheck':
+                return self::rx_cron_work_probe(
+                    $pdo,
+                    "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid' AND Payment_Method = 'residesh'"
+                    . " AND dec_not_confirmed IS NOT NULL AND dec_not_confirmed <> '' LIMIT 1"
                 );
             case 'nowpaymentcheck':
                 return self::rx_cron_work_probe(

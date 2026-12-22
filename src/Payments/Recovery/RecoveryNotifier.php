@@ -21,6 +21,7 @@ final class RecoveryNotifier
         'cart to cart' => 'کارت به کارت',
         'arze digital offline' => 'ارز دیجیتال آفلاین',
         'abangateway' => 'آبان گیت وی',
+        'residesh' => 'رسیدش',
         'wallet' => 'کیف پول',
         'customgw' => 'درگاه سفارشی API',
     ];

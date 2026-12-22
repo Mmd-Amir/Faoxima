@@ -14,6 +14,7 @@ final class CardAndCryptoSettings
         $NowPaymentsManage,
         $Startelegram,
         $abangateway,
+        $residesh,
         $adminAction,
         $adminExecution,
         $atlaspay,
@@ -97,7 +98,7 @@ final class CardAndCryptoSettings
                     \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['agent']['invalidvlue'], $backadmin, 'HTML');
                     return;
                 }
-                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rxGatewayLimitRoute['saved'], (['CartManage' => $CartManage ?? null, 'NowPaymentsManage' => $NowPaymentsManage ?? null, 'Startelegram' => $Startelegram ?? null, 'abangateway' => $abangateway ?? null, 'atlaspay' => $atlaspay ?? null, 'blupal' => $blupal ?? null, 'cubepay' => $cubepay ?? null, 'iranpaykeyboard' => $iranpaykeyboard ?? null, 'keyboardzarinpal' => $keyboardzarinpal ?? null, 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard ?? null, 'tonpay' => $tonpay ?? null, 'trnado' => $trnado ?? null, 'tronnowpayments' => $tronnowpayments ?? null, 'variza' => $variza ?? null][$rxGatewayLimitRoute['keyboard']] ?? null), 'HTML');
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rxGatewayLimitRoute['saved'], (['CartManage' => $CartManage ?? null, 'NowPaymentsManage' => $NowPaymentsManage ?? null, 'Startelegram' => $Startelegram ?? null, 'abangateway' => $abangateway ?? null, 'residesh' => $residesh ?? null, 'atlaspay' => $atlaspay ?? null, 'blupal' => $blupal ?? null, 'cubepay' => $cubepay ?? null, 'iranpaykeyboard' => $iranpaykeyboard ?? null, 'keyboardzarinpal' => $keyboardzarinpal ?? null, 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard ?? null, 'tonpay' => $tonpay ?? null, 'trnado' => $trnado ?? null, 'tronnowpayments' => $tronnowpayments ?? null, 'variza' => $variza ?? null][$rxGatewayLimitRoute['keyboard']] ?? null), 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step("home", $from_id);
                 \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $text, "NamePay", $rxGatewayLimitRoute['key']);
             }

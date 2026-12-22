@@ -28,7 +28,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                              AND payment_Status = 'cancelled' AND tonpay_remote_status = 'pending'))
                     AND (Payment_Method <> 'rialit' OR COALESCE(rialit_abandoned_at, 0) = 0)
                     AND (Payment_Method <> 'tetraminator' OR COALESCE(tetraminator_abandoned_at, 0) = 0)
-                    AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','Currency Rial 2','tonpay','rialit','tetraminator','cubepay','blupal','variza','abangateway','atlaspay','blufox','zarinpal','Star Telegram','paymentnotverify','manual crypto recheck')
+                    AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','Currency Rial 2','tonpay','rialit','tetraminator','cubepay','residesh','blupal','variza','abangateway','atlaspay','blufox','zarinpal','Star Telegram','paymentnotverify','manual crypto recheck')
                     AND COALESCE(direct_payment_done, 0) = 0
                   ORDER BY id DESC
                   LIMIT 20",
@@ -81,6 +81,8 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     return !empty($labels['variza']) ? $labels['variza'] : 'واریزا';
                 case 'abangateway':
                     return !empty($labels['abangateway']) ? $labels['abangateway'] : 'آبان گیت وی';
+                case 'residesh':
+                    return !empty($labels['residesh']) ? $labels['residesh'] : 'رسیدش';
                 case 'atlaspay':
                     return !empty($labels['atlaspay']) ? $labels['atlaspay'] : 'اطلس‌پی';
                 case 'zarinpal':
@@ -127,7 +129,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 if (trim((string)($r['blupal_invoice_id'] ?? '')) === '') continue;
             } elseif ($methodLc === 'atlaspay') {
                 if (trim((string)($r['atlaspay_order_id'] ?? '')) === '') continue;
-            } elseif (in_array($methodLc, ['plisio', 'nowpayment', 'digitaltron', 'iranpay2', 'variza', 'abangateway'], true)) {
+            } elseif (in_array($methodLc, ['plisio', 'nowpayment', 'digitaltron', 'iranpay2', 'variza', 'abangateway', 'residesh'], true)) {
                 if ($decVal === '' && $methodLc !== 'digitaltron') continue;
             }
 

@@ -32,8 +32,11 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
         $blupalActive   = $get('statusblupal');
         $varizaActive   = $get('statusvariza');
         $abangatewayActive = $get('statusabangateway');
+        $resideshActive = $get('statusresidesh');
         $abangatewayUrl    = trim((string) $get('urlabangateway'));
+        $resideshUrl    = trim((string) $get('urlresidesh'));
         $abangatewayKey    = trim((string) $get('apiabangateway'));
+        $resideshKey    = trim((string) $get('apiresidesh'));
         $atlaspayActive = $get('statusatlaspay');
         $plisio         = $get('nowpaymentstatus');
         $nowpayment     = $get('statusnowpayment');
@@ -64,6 +67,7 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
             'blupal'        => ['minbalanceblupal',        'maxbalanceblupal'],
             'variza'        => ['minbalancevariza',        'maxbalancevariza'],
             'abangateway'   => ['minbalanceabangateway',   'maxbalanceabangateway'],
+            'residesh'   => ['minbalanceresidesh',   'maxbalanceresidesh'],
             'atlaspay'      => ['minbalanceatlaspay',      'maxbalanceatlaspay'],
         ];
         $methodLimitsResolver = function (string $methodId) use ($perMethodKeys, $get, $minBalance, $maxBalance): array {
@@ -236,6 +240,14 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
             $methods[] = [
                 'id'    => 'abangateway',
                 'label' => $L('abangateway', '💳 آبان گیت وی'),
+                'icon'  => '💳',
+                'kind'  => 'form',
+            ];
+        }
+        if ($resideshActive === 'onresidesh' && stripos($resideshUrl, 'https://') === 0 && $resideshKey !== '' && $resideshKey !== '0') {
+            $methods[] = [
+                'id'    => 'residesh',
+                'label' => $L('residesh', '💳 رسیدش'),
                 'icon'  => '💳',
                 'kind'  => 'form',
             ];

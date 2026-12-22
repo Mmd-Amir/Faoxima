@@ -178,6 +178,7 @@ final class BotLocalization
             'blupal' => '',
             'variza' => '',
             'abangateway' => '',
+            'residesh' => '',
             'atlaspay' => '',
             'zarinpal' => '',
             'textsnowpayment' => '',

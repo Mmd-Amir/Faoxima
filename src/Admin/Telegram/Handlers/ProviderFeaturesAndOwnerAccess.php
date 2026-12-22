@@ -18,6 +18,7 @@ final class ProviderFeaturesAndOwnerAccess
         &$Response,
         $Startelegram,
         $abangateway,
+        $residesh,
         $adminAction,
         $adminExecution,
         $adminnumber,
@@ -134,6 +135,45 @@ final class ProviderFeaturesAndOwnerAccess
             \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", trim((string) $text), "NamePay", "apiabangateway");
             \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
             break;
+        case 21:
+            $currentUrl = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue('urlresidesh', ''));
+            $textresidesh = "🔗 آدرس فروشگاهت در رسیدش را بفرست (با https://).\n\n";
+            $textresidesh .= "این آدرس و «کلید API» در پنل رسیدش است: اطلاعات فروشگاه ← اتصال سایت یا ربات خودت.\n\n";
+            $textresidesh .= "آدرس فعلی: " . ($currentUrl !== '' ? "<code>" . htmlspecialchars($currentUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>" : "ثبت نشده");
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textresidesh, $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step('urlresidesh', $from_id);
+            break;
+        case 22:
+            $resideshUrl = rtrim(trim((string) $text), '/');
+            if (stripos($resideshUrl, 'https://') !== 0 || filter_var($resideshUrl, FILTER_VALIDATE_URL) === false) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "❌ آدرس باید با https:// شروع شود. همان «آدرس فروشگاه» را از پنل رسیدش کپی کن.", $backadmin, 'HTML');
+                return;
+            }
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['SettingnowPayment']['Savaapi'], $residesh, 'HTML');
+            \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $resideshUrl, "NamePay", "urlresidesh");
+            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            break;
+        case 23:
+            $currentKey = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue('apiresidesh', ''));
+            // Shown masked: this screen can be open in a chat somebody else can see.
+            $maskedKey = ($currentKey === '' || $currentKey === '0') ? 'ثبت نشده' : ('••••' . substr($currentKey, -4));
+            $textresidesh = "🔑 کلید API رسیدش را بفرست.\n\nکلید فعلی: {$maskedKey}\n\n";
+            $textresidesh .= "کلید در پنل رسیدش است: اطلاعات فروشگاه ← اتصال سایت یا ربات خودت.";
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textresidesh, $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step('apiresidesh', $from_id);
+            break;
+        case 24:
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['SettingnowPayment']['Savaapi'], $residesh, 'HTML');
+            \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", trim((string) $text), "NamePay", "apiresidesh");
+            \Faoxima\Telegram\Navigation\Steps::step('home', $from_id);
+            break;
+        case 25:
+            global $domainhosts;
+            $noticeUrl = 'https://' . $domainhosts . '/payment/residesh.php';
+            $textresidesh = "📨 این آدرس را در پنل رسیدش، بخش «آدرس خبر پرداخت (callback)» بگذار تا هر پرداخت همان لحظه تأیید شود:\n\n<code>" . htmlspecialchars($noticeUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n";
+            $textresidesh .= "اگر نگذاری هم پرداخت‌ها تأیید می‌شوند، فقط تا یکی دو دقیقه دیرتر (با بررسی خودکار).";
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textresidesh, $residesh, 'HTML');
+            break;
         case 12:
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "یک گزینه را انتخاب کنید", $tronnowpayments, 'HTML');
             break;
@@ -142,7 +182,7 @@ final class ProviderFeaturesAndOwnerAccess
                 \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $rxGatewayLabelRoute['prompt'], $backadmin, 'HTML');
                 \Faoxima\Telegram\Navigation\Steps::step($rxGatewayLabelRoute['step'], $from_id);
             } else {
-                \Faoxima\Admin\Telegram\Support\SettingsFunctionsHelpers::rxAdminSaveGatewayLabel($from_id, $text, $rxGatewayLabelRoute['key'], (['CartManage' => $CartManage ?? null, 'NowPaymentsManage' => $NowPaymentsManage ?? null, 'Startelegram' => $Startelegram ?? null, 'abangateway' => $abangateway ?? null, 'atlaspay' => $atlaspay ?? null, 'blupal' => $blupal ?? null, 'cubepay' => $cubepay ?? null, 'iranpaykeyboard' => $iranpaykeyboard ?? null, 'keyboardzarinpal' => $keyboardzarinpal ?? null, 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard ?? null, 'tonpay' => $tonpay ?? null, 'trnado' => $trnado ?? null, 'tronnowpayments' => $tronnowpayments ?? null, 'variza' => $variza ?? null][$rxGatewayLabelRoute['keyboard']] ?? null));
+                \Faoxima\Admin\Telegram\Support\SettingsFunctionsHelpers::rxAdminSaveGatewayLabel($from_id, $text, $rxGatewayLabelRoute['key'], (['CartManage' => $CartManage ?? null, 'NowPaymentsManage' => $NowPaymentsManage ?? null, 'Startelegram' => $Startelegram ?? null, 'abangateway' => $abangateway ?? null, 'residesh' => $residesh ?? null, 'atlaspay' => $atlaspay ?? null, 'blupal' => $blupal ?? null, 'cubepay' => $cubepay ?? null, 'iranpaykeyboard' => $iranpaykeyboard ?? null, 'keyboardzarinpal' => $keyboardzarinpal ?? null, 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard ?? null, 'tonpay' => $tonpay ?? null, 'trnado' => $trnado ?? null, 'tronnowpayments' => $tronnowpayments ?? null, 'variza' => $variza ?? null][$rxGatewayLabelRoute['keyboard']] ?? null));
             }
             break;
         case 14:

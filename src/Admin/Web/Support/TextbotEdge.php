@@ -138,6 +138,7 @@ final class TextbotEdge
             'blupal',
             'variza',
             'abangateway',
+            'residesh',
             'atlaspay',
             'rialit',
             'tetraminator',

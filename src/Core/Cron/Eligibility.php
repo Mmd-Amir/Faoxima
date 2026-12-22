@@ -17,6 +17,7 @@ final class Eligibility
         'cryptocheck' => ['digitaltron', 'روشن بودن پرداخت ارزی آفلاین در بخش مالی'],
         'nowpaymentcheck' => ['nowpayment', 'روشن بودن درگاه NowPayments در بخش مالی'],
         'blupalcheck' => ['blupal', 'روشن بودن درگاه بلوپال در بخش مالی'],
+        'resideshcheck' => ['residesh', 'روشن بودن درگاه رسیدش در بخش مالی'],
         'atlaspaycheck' => ['atlaspay', 'روشن بودن درگاه اطلس‌پی در بخش مالی'],
         'tronadocheck' => ['iranpay2', 'روشن بودن درگاه ترونادو در بخش مالی'],
         'tonpaycheck' => ['tonpay', 'روشن بودن درگاه تون‌پی در بخش مالی'],

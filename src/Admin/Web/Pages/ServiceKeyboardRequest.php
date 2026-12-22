@@ -124,6 +124,7 @@ final class ServiceKeyboardRequest
                     'blupal'           => '💙 بلوپال',
                     'variza'           => '💳 واریزا',
                     'abangateway'      => '💳 آبان گیت‌وی',
+                    'residesh'      => '💳 رسیدش',
                     'atlaspay'         => '🌐 اطلس‌پی',
                     'iranpay3'         => '🟢 ارزی ریالی ۳',
                     'aqayepardakht'    => '💜 آقای پرداخت',

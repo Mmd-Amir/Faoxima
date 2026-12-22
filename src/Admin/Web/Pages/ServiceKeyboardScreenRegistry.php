@@ -308,6 +308,9 @@ final class ServiceKeyboardScreenRegistry
             if ($gateway === 'abangateway') {
                 $active = $active && stripos(trim($payValue('urlabangateway')), 'https://') === 0 && trim($payValue('apiabangateway')) !== '' && trim($payValue('apiabangateway')) !== '0';
             }
+            if ($gateway === 'residesh') {
+                $active = $active && stripos(trim($payValue('urlresidesh')), 'https://') === 0 && trim($payValue('apiresidesh')) !== '' && trim($payValue('apiresidesh')) !== '0';
+            }
             $note = $active
                 ? 'این درگاه در تنظیمات پرداخت فعال است.'
                 : 'این درگاه اکنون غیرفعال است؛ رنگ آن پس از فعال‌سازی اعمال می‌شود.';

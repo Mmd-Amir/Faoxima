@@ -483,6 +483,12 @@ final class SalesReadiness
                 ? ['name' => 'آبان گیت وی', 's' => 'ok', 'm' => 'فعال با آدرس https و کلید معتبر.', 'first_hidden' => false]
                 : ['name' => 'آبان گیت وی', 's' => 'fail', 'm' => 'فعال است اما آدرس https یا کلید ثبت نشده است.', 'first_hidden' => false];
         }
+        if ($v('statusresidesh') === 'onresidesh') {
+            $ready = method_exists(\Faoxima\Payments\Gateways\GatewayRuntime::class, 'resideshIsReady') ? \Faoxima\Payments\Gateways\GatewayRuntime::resideshIsReady() : (stripos(trim($v('urlresidesh')), 'https://') === 0 && !self::rx_sr_blank($v('apiresidesh')));
+            $methods[] = $ready
+                ? ['name' => 'رسیدش', 's' => 'ok', 'm' => 'فعال با آدرس فروشگاه https و کلید API.', 'first_hidden' => false]
+                : ['name' => 'رسیدش', 's' => 'fail', 'm' => 'فعال است اما آدرس https یا کلید ثبت نشده است.', 'first_hidden' => false];
+        }
         $gateway('اطلس‌پی', $v('statusatlaspay') === 'onatlaspay', ['کلید API' => ['apiatlaspay']]);
         $gateway('زرین‌پال', $v('zarinpalstatus') === 'onzarinpal', ['مرچنت' => ['merchant_zarinpal']]);
         $gateway('درگاه ریالی', $v('paymentstatussnotverify') === 'onverifypay', ['مرچنت' => ['marchentpaynotverify']]);

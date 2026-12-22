@@ -250,6 +250,7 @@ final class RecoveryFlow
                 'cubepay' => 'chashbackcubepay',
                 'tonpay' => 'chashbacktonpay',
                 'abangateway' => 'chashbackabangateway',
+                'residesh' => 'chashbackresidesh',
                 default => '',
             };
         }

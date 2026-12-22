@@ -13,6 +13,7 @@ final class CashbackSettings
         $CartManage,
         $NowPaymentsManage,
         $abangateway,
+        $residesh,
         $adminAction,
         $adminExecution,
         $backadmin,
@@ -123,6 +124,21 @@ final class CashbackSettings
             \Faoxima\Telegram\Conversation\ConversationData::savedata("clear", "cashback_percent", $text);
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "cashback_key", "chashbackabangateway");
             \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "cashback_menu", "abangateway");
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 جامعه هدف این کش‌بک را انتخاب نمایید", \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_cashbackTargetKeyboard(), 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step("getcashtarget", $from_id);
+            break;
+        case 30:
+            \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 در این بخش می توانید تعیین کنید کاربر پس از پرداخت چه درصدی به عنوان هدیه به حسابش واریز شود. ( برای غیرفعال کردن عدد صفر ارسال کنید )", $backadmin, 'HTML');
+            \Faoxima\Telegram\Navigation\Steps::step("getcashresidesh", $from_id);
+            break;
+        case 31:
+            if (!ctype_digit($text)) {
+                \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, $textbotlang['Admin']['agent']['invalidvlue'], $backadmin, 'HTML');
+                return;
+            }
+            \Faoxima\Telegram\Conversation\ConversationData::savedata("clear", "cashback_percent", $text);
+            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "cashback_key", "chashbackresidesh");
+            \Faoxima\Telegram\Conversation\ConversationData::savedata("save", "cashback_menu", "residesh");
             \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, "📌 جامعه هدف این کش‌بک را انتخاب نمایید", \Faoxima\Admin\Telegram\AgentCashbackKeyboards::rx_cashbackTargetKeyboard(), 'HTML');
             \Faoxima\Telegram\Navigation\Steps::step("getcashtarget", $from_id);
             break;
@@ -283,6 +299,7 @@ final class CashbackSettings
                 'tetraminator' => \Faoxima\Admin\Telegram\Handlers\TetraminatorSettings::menuKeyboard(),
                 'blupal' => $blupal,
                 'abangateway' => $abangateway,
+                'residesh' => $residesh,
                 'cubepay' => $cubepay,
                 'NowPaymentsManage' => $NowPaymentsManage,
                 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard,

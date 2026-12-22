@@ -22,7 +22,7 @@ final class PaymentExpirer
 {
     private const BUTTON_TEXT_KEYS = [
         'carttocart', 'textnowpayment', 'textnowpaymenttron', 'iranpay2', 'iranpay3', 'tonpay', 'rialit', 'tetraminator', 'cubepay',
-        'blupal', 'variza', 'abangateway', 'atlaspay', 'aqayepardakht', 'zarinpal', 'zarinpay', 'perfectmoney',
+        'blupal', 'variza', 'abangateway', 'residesh', 'atlaspay', 'aqayepardakht', 'zarinpal', 'zarinpay', 'perfectmoney',
         'text_fq', 'textpaymentnotverify', 'textrequestagent', 'textpanelagent', 'text_wheel_luck',
         'text_star_telegram', 'textsnowpayment',
     ];

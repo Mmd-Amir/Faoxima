@@ -11,6 +11,7 @@ final class AgentStatusAndPaymentSettings
 {
     public static function handle(
         $abangateway,
+        $residesh,
         &$adminAction,
         $adminExecution,
         &$adminRouteMatched,
@@ -61,6 +62,8 @@ final class AgentStatusAndPaymentSettings
             $adminAction = 7;
         } elseif ($datain == "abangatewaysetting" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 8;
+        } elseif ($datain == "resideshsetting" && $adminrulecheck['rule'] == "administrator") {
+            $adminAction = 26;
         } elseif ($datain == "atlaspaysetting" && $adminrulecheck['rule'] == "administrator") {
             $adminAction = 9;
         } elseif ($text == "📊 موجودی و اطلاعات حساب" && $adminrulecheck['rule'] == "administrator") {
@@ -104,6 +107,7 @@ final class AgentStatusAndPaymentSettings
 
         return \Faoxima\Admin\Telegram\Handlers\AgentStatusAndPaymentSettings::handle(
             abangateway: $abangateway ?? null,
+            residesh: $residesh ?? null,
             adminAction: $adminAction ?? null,
             adminExecution: $adminExecution ?? null,
             atlaspay: $atlaspay ?? null,

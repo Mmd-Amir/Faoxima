@@ -109,7 +109,7 @@ final class RechargePayment
                 if (\Faoxima\Telegram\Handlers\Gateways\Card::handle(_cc_insert_err: $_cc_insert_err ?? null, _rx_payrcpt_styles: $_rx_payrcpt_styles ?? null, admin_ids: $admin_ids ?? null, backuser: $backuser ?? null, callback_query_id: $callback_query_id ?? null, connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, pdo: $pdo ?? null, randomString: $randomString, sendresidcart: $sendresidcart, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, textcart: $textcart, user: $user ?? null) !== true) {
                     return;
                 }
-            } elseif (preg_match('/^rxpgw_cancel_(zarinpal|plisio|nowpayment|iranpay2|tonpay|blupal|atlaspay|cubepay|variza|abangateway)_(\w+)$/', (string) $datain, $rxPgwMatch)) {
+            } elseif (preg_match('/^rxpgw_cancel_(zarinpal|plisio|nowpayment|iranpay2|tonpay|blupal|atlaspay|cubepay|variza|abangateway|residesh)_(\w+)$/', (string) $datain, $rxPgwMatch)) {
                 if (\Faoxima\Telegram\Handlers\Gateways\CancelGateway::handle(callback_query_id: $callback_query_id ?? null, from_id: $from_id ?? null, message_id: $message_id ?? null, rxPgwMatch: $rxPgwMatch ?? null) !== true) {
                     return;
                 }
@@ -167,6 +167,10 @@ final class RechargePayment
                 }
             } elseif ($datain == "abangateway") {
                 if (\Faoxima\Telegram\Handlers\Gateways\Abangateway::handle(connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, errorreport: $errorreport ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, randomString: $randomString, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null, username: $username ?? null) !== true) {
+                    return;
+                }
+            } elseif ($datain == "residesh") {
+                if (\Faoxima\Telegram\Handlers\Gateways\Residesh::handle(connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, errorreport: $errorreport ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, randomString: $randomString, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null, username: $username ?? null) !== true) {
                     return;
                 }
             } elseif ($datain == "digitaltron") {

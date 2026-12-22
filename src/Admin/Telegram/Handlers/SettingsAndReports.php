@@ -259,6 +259,7 @@ final class SettingsAndReports
                 'cubepay' => $datatextbot['cubepay'] ?? 'cubepay',
                 'blupal' => $datatextbot['blupal'] ?? 'blupal',
                 'abangateway' => $datatextbot['abangateway'] ?? 'abangateway',
+                'residesh' => $datatextbot['residesh'] ?? 'residesh',
                 'atlaspay' => $datatextbot['atlaspay'] ?? 'atlaspay',
                 'tetrapay' => $datatextbot['tetrapay'] ?? 'tetrapay',
                 'paymentnotverify' => $datatextbot['textpaymentnotverify'] ?? 'paymentnotverify',

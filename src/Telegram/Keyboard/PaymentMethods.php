@@ -57,8 +57,11 @@ final class PaymentMethods
         $blupalStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusblupal");
         $varizaStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusvariza");
         $abangatewayStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusabangateway");
+        $resideshStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusresidesh");
         $abangatewayUrl = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue("urlabangateway"));
+        $resideshUrl = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue("urlresidesh"));
         $abangatewayKey = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue("apiabangateway"));
+        $resideshKey = trim((string) \Faoxima\Core\Database\Db::getPaySettingValue("apiresidesh"));
         $atlaspayStatus = \Faoxima\Core\Database\Db::getPaySettingValue("statusatlaspay");
         $paymentverify = \Faoxima\Core\Database\Db::getPaySettingValue("checkpaycartfirst");
         $stmt = $pdo->prepare("SELECT * FROM Payment_report WHERE id_user = '$from_id' AND payment_Status = 'paid' ");
@@ -141,6 +144,11 @@ final class PaymentMethods
            if($abangatewayStatus == "onabangateway" && stripos($abangatewayUrl, 'https://') === 0 && $abangatewayKey !== '' && $abangatewayKey !== '0'){
                 $gatewayRows['abangateway'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['abangateway'] ?: '💳 آبان گیت وی', 'callback_data' => "abangateway"], 'abangateway', $_rx_pay_styles)
+            ];
+            }
+           if($resideshStatus == "onresidesh" && stripos($resideshUrl, 'https://') === 0 && $resideshKey !== '' && $resideshKey !== '0'){
+                $gatewayRows['residesh'] = [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['residesh'] ?: '💳 رسیدش', 'callback_data' => "residesh"], 'residesh', $_rx_pay_styles)
             ];
             }
            if($atlaspayStatus == "onatlaspay"){
