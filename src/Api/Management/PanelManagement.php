@@ -256,15 +256,27 @@ final class PanelManagement
         if (!empty($missing_fields)) {
             EndpointSupport::sendJsonResponse(false, "Missing required fields: " . implode(', ', $missing_fields), []);
         }
+        $provider = \Faoxima\Core\Database\Db::select("marzban_panel", "*", "id", $data['id'], "select");
+        if (($provider['type'] ?? '') === 'zagros') {
+            $access = \Faoxima\Services\Panels\Drivers\Zagros::sampleAccess($data['input'], $provider['name_panel']);
+            if (isset($access['error'])) {
+                EndpointSupport::sendJsonResponse(false, $access['error'], [], 200);
+                return;
+            }
+            $stmt = $pdo->prepare("UPDATE marzban_panel SET proxies = ?, inbounds = ?, zagros_core_access = ? WHERE id = ?");
+            $stmt->execute([$access['proxies'], $access['inbounds'], $access['core_access'], $provider['id']]);
+            \Faoxima\Core\Database\SelectCache::clearSelectCache('marzban_panel');
+            EndpointSupport::sendJsonResponse(true, "successfully", [], 200);
+            return;
+        }
+
         $panel = \Faoxima\Core\Database\Db::select("panel", "*", "id", $data['id'], "select");
         if (!$panel) {
             EndpointSupport::sendJsonResponse(false, "panel not found", [], 200);
         }
         $panel = \Faoxima\Core\Database\Db::select("marzban_panel", "*", 'name_panel', $panel['Location'], "select");
-        if ($panel['type'] == "marzban" || $panel['type'] == "zagros") {
-            $DataUserOut = $panel['type'] == "zagros"
-                ? \Faoxima\Services\Panels\Drivers\Zagros::getuser($data['input'], $panel['name_panel'])
-                : \Faoxima\Services\Panels\Drivers\Marzban::getuser($data['input'], $panel['name_panel']);
+        if ($panel['type'] == "marzban") {
+            $DataUserOut = \Faoxima\Services\Panels\Drivers\Marzban::getuser($data['input'], $panel['name_panel']);
             if (!empty($DataUserOut['error']))
                 EndpointSupport::sendJsonResponse(false, $DataUserOut['error'], [], 200);
             if (!empty($DataUserOut['status']) && $DataUserOut['status'] != 200)

@@ -846,6 +846,9 @@ trait PanelRenewal
                 'expire' => $pending ? 0 : $time_new,
                 'inbounds' => !empty($mergedInbounds) ? $mergedInbounds : $inbounds,
             );
+            if ($panel['type'] === 'zagros') {
+                $data['inbounds'] = (object) $mergedInbounds;
+            }
             if (!empty($invoice['uuid'])) {
                 $data['proxies'] = json_decode($invoice['uuid'], true);
             }

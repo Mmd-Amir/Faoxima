@@ -505,17 +505,11 @@ final class ConfigurationDelivery
                         $caption .= "\n\n🔗 <code>" . htmlspecialchars($wgLink, ENT_QUOTES, 'UTF-8') . "</code>";
                     }
                 }
-                $extension = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
-                $extension = preg_match('/^[a-z0-9]{1,10}$/', $extension) ? '.' . $extension : '.conf';
-                $dest = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'rxconf-' . bin2hex(random_bytes(8)) . $extension;
-                file_put_contents($dest, (string) ($artifact['content'] ?? ''));
-                try {
-                    sendDocument($from_id, $dest, $caption, $filename, $configDelivery);
-                    if (($configDelivery['delivery_status'] ?? '') !== 'completed') {
-                        sendmessage($from_id, \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxConfigDeliveryNotice($configDelivery['delivery_status']), null, 'HTML');
-                    }
-                } finally {
-                    @unlink($dest);
+                $document = new \CURLStringFile((string) $artifact['content'], $filename);
+                sendDocument($from_id, $document, $caption, $filename, $configDelivery);
+                $deliveryStatus = $configDelivery['delivery_status'] ?? 'failed';
+                if ($deliveryStatus !== 'completed') {
+                    sendmessage($from_id, \Faoxima\Telegram\Support\NavigationFunctionsHelpers::rxConfigDeliveryNotice($deliveryStatus), null, 'HTML');
                 }
                 return ($configDelivery['delivery_status'] ?? '') === 'completed';
             }

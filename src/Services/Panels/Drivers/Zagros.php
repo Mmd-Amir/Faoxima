@@ -385,49 +385,72 @@ final class Zagros
         });
     }
 
-    public static function adduser($location, $data_limit, $username_ac, $timestamp, $note = '', $data_limit_reset = 'no_reset', $name_product = false, $ip_limit = null, $hwid_limit = null, $bw_down = null, $bw_up = null)
+    private static function provisioningProxies(array $proxies): object
+    {
+        foreach ($proxies as $protocol => $settings) {
+            $settings = (array) $settings;
+            foreach (['id', 'uuid', 'password', 'secret', 'auth', 'private_key', 'public_key', 'pre_shared_key', 'peer_ips'] as $field) {
+                unset($settings[$field]);
+            }
+            $proxies[$protocol] = (object) $settings;
+        }
+        return (object) $proxies;
+    }
+
+    public static function sampleAccess(string $username, string $location): array
+    {
+        $response = self::getuser($username, $location);
+        if (!empty($response['error'])) {
+            return ['error' => $response['error']];
+        }
+        $status = (int) ($response['status'] ?? 0);
+        if ($status !== 200) {
+            return ['error' => 'Zagros returned HTTP ' . $status];
+        }
+        $user = json_decode((string) ($response['body'] ?? ''), true);
+        if (!is_array($user['proxies'] ?? null) || !empty($user['core_access_error'])) {
+            return ['error' => 'Could not read the sample account access from Zagros.'];
+        }
+
+        return [
+            'proxies' => json_encode(self::provisioningProxies($user['proxies']), JSON_THROW_ON_ERROR),
+            'inbounds' => json_encode((object) ($user['inbounds'] ?? []), JSON_THROW_ON_ERROR),
+            'core_access' => isset($user['core_access'])
+                ? json_encode((object) $user['core_access'], JSON_THROW_ON_ERROR)
+                : null,
+        ];
+    }
+
+    public static function adduser($location, $data_limit, $username_ac, $timestamp, $note, array $product, $ip_limit, $hwid_limit, $bw_down, $bw_up)
     {
         $panel = self::zagrosPanelByName($location);
         if ($panel === null) {
             return ["error" => "Panel configuration not found for the requested location."];
         }
+        $useProductAccess = !empty($product['inbounds']) && $product['inbounds'] !== 'null';
+        $access = $useProductAccess ? $product : $panel;
+        $proxies = self::provisioningProxies((array) json_decode((string) ($access['proxies'] ?? ''), true));
+        $coreAccess = json_decode((string) ($access['zagros_core_access'] ?? ''), true);
+        if ((array) $proxies === [] && (!is_array($coreAccess) || !array_filter($coreAccess))) {
+            return ["error" => "Zagros access is empty. Import the inbounds from a Zagros sample account."];
+        }
+
         $Check_token = self::token_panel($panel['code_panel']);
         $tokenError = self::zagrosTokenError($Check_token);
         if ($tokenError !== null) {
             return $tokenError;
         }
         $url = $panel['url_panel'] . "/api/user";
-        if ($panel['inbounds'] != null and $panel['inbounds'] != "null") {
-            if ($name_product != false and $name_product != "usertest") {
-                $product = \Faoxima\Core\Database\Db::select("product", "*", "name_product", $name_product, "select");
-                if ($product == false || $product['inbounds'] == false) {
-                    $inbounds = json_decode($panel['inbounds'], true);
-                } else {
-                    $inbounds = json_decode($product['inbounds'], true);
-                    $panel['proxies'] = $product['proxies'];
-                }
-            } else {
-                $inbounds = json_decode($panel['inbounds'], true);
-            }
-        }
-        $proxySettings = json_decode($panel['proxies'] ?? 'null');
-        if (is_object($proxySettings)) {
-            foreach ($proxySettings as $options) {
-                if (!is_object($options)) {
-                    continue;
-                }
-                foreach (['id', 'uuid', 'password', 'secret', 'auth', 'private_key', 'public_key', 'pre_shared_key', 'peer_ips'] as $field) {
-                    unset($options->{$field});
-                }
-            }
-        }
         $data = array(
-            "proxies" => $proxySettings,
+            "proxies" => $proxies,
             "data_limit" => $data_limit,
             "username" => $username_ac,
             "note" => $note,
-            "data_limit_reset_strategy" => $data_limit_reset
+            "data_limit_reset_strategy" => $product['data_limit_reset'] ?? 'no_reset'
         );
+        if (is_array($coreAccess)) {
+            $data['core_access'] = (object) $coreAccess;
+        }
         if ($ip_limit !== null && intval($ip_limit) > 0) {
             $data["ip_limit"] = intval($ip_limit);
         }
@@ -440,10 +463,11 @@ final class Zagros
         if ($bw_up !== null && intval($bw_up) > 0) {
             $data["upload_limit_mbps"] = intval($bw_up);
         }
-        if (isset($inbounds)) {
-            $data['inbounds'] = $inbounds;
+        $inbounds = json_decode((string) ($access['inbounds'] ?? ''), true);
+        if (is_array($inbounds)) {
+            $data['inbounds'] = (object) $inbounds;
         }
-        if ($name_product == "usertest") {
+        if (($product['name_product'] ?? '') === "usertest") {
             if ($panel['on_hold_test'] == "0") {
                 if ($timestamp == 0) {
                     $data["expire"] = 0;
@@ -769,23 +793,12 @@ final class Zagros
 
     public static function zagrosSectionsCached(array $panel, string $username): ?array
     {
-        $code = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($panel['code_panel'] ?? ''));
-        if ($code === '' || $code === null) {
-            $code = 'p';
+        static $sections = [];
+        $panelKey = (string) ($panel['code_panel'] ?? '');
+        if (!array_key_exists($username, $sections[$panelKey] ?? [])) {
+            $sections[$panelKey][$username] = self::zagrosSections($panel, $username);
         }
-        $file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'zgsec_' . $code . '_' . substr(sha1((string) $username), 0, 16) . '.json';
-        clearstatcache(true, $file);
-        if (is_file($file) && (time() - filemtime($file)) < 60) {
-            $cached = json_decode((string) @file_get_contents($file), true);
-            if (is_array($cached)) {
-                return $cached;
-            }
-        }
-        $sections = self::zagrosSections($panel, $username);
-        if (is_array($sections)) {
-            @file_put_contents($file, json_encode($sections));
-        }
-        return $sections;
+        return $sections[$panelKey][$username];
     }
 
     public static function zagrosSections(array $panel, string $username): ?array

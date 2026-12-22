@@ -343,18 +343,28 @@ final class ServiceMonitor
     }
     private function active_inbound_expire($invoice, $userData, $panel_info)
     {
-        if ($invoice['uuid'] != null || $userData['data_limit_reset'] != "no_reset") return;
-        $inbound = explode("*", $panel_info['inbound_deactive']);
-        \Faoxima\Core\Database\Db::update("invoice", "uuid", json_encode($userData['uuid']), "id_invoice", $invoice['id_invoice']);
-        $proxies = [];
-        $proxies[$inbound[0]] = new stdClass();;
-        $inbounds[$inbound[0]][] = $inbound[1];
-        $configs  = array(
-            "proxies" => $proxies,
-            "inbounds" => $inbounds
-        );
-        $this->Panel->Modifyuser($invoice['username'], $panel_info['code_panel'], $configs);
+        if (!in_array($userData['status'] ?? '', ['limited', 'expired'], true)
+            || $invoice['uuid'] !== null || ($userData['data_limit_reset'] ?? '') !== 'no_reset'
+            || empty($userData['uuid'])) {
+            return;
+        }
+
+        $inbound = explode('*', (string) ($panel_info['inbound_deactive'] ?? ''), 2);
+        if (count($inbound) !== 2 || $inbound[0] === '' || $inbound[1] === '') {
+            return;
+        }
+
+        $originalProxies = json_encode($userData['uuid'], JSON_THROW_ON_ERROR);
+        $configs = [
+            'proxies' => [$inbound[0] => new stdClass()],
+            'inbounds' => [$inbound[0] => [$inbound[1]]],
+        ];
+        $result = $this->Panel->Modifyuser($invoice['username'], $panel_info['name_panel'], $configs);
+        if (($result['status'] ?? false) === true) {
+            \Faoxima\Core\Database\Db::update("invoice", "uuid", $originalProxies, "id_invoice", $invoice['id_invoice']);
+        }
     }
+
     private function checkTimeExpiration($invoice, $user, $userData, $username, $userDone = false, $reportDone = false, $cycle = 0)
     {
         $validStatuses = ['expired', 'on_hold', 'limited'];

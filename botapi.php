@@ -563,7 +563,7 @@ function prepareTelegramRequestPayload(array $datas)
 
     $containsFile = false;
     foreach ($normalised as $value) {
-        if ($value instanceof CURLFile) {
+        if ($value instanceof CURLFile || $value instanceof CURLStringFile) {
             $containsFile = true;
             break;
         }
@@ -586,7 +586,7 @@ function prepareTelegramRequestPayload(array $datas)
 
 function normaliseTelegramValue($value)
 {
-    if ($value instanceof CURLFile) {
+    if ($value instanceof CURLFile || $value instanceof CURLStringFile) {
         return $value;
     }
 
@@ -3080,7 +3080,7 @@ function normalizeConfigFilename($filename, $prefix = '', $wireguard = false)
 
 function prepareTelegramInputFile($input, $postFilename = null)
 {
-    if ($input instanceof CURLFile) {
+    if ($input instanceof CURLFile || $input instanceof CURLStringFile) {
         return $input;
     }
 

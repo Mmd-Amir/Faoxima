@@ -176,7 +176,7 @@ trait PanelProvisioning
             $zagrosBwUp = isset($Data_Config['bw_upload_mbps'])
                 ? intval($Data_Config['bw_upload_mbps'])
                 : (isset($Get_Data_Product['bw_upload_mbps']) ? intval($Get_Data_Product['bw_upload_mbps']) : 0);
-            $ConnectToPanel = \Faoxima\Services\Panels\Drivers\Zagros::adduser($Get_Data_Panel['name_panel'], $data_limit, $usernameC, $expire, $note, $Get_Data_Product['data_limit_reset'], $Get_Data_Product['name_product'], $zagrosIpLimit, $zagrosHwidLimit, $zagrosBwDown, $zagrosBwUp);
+            $ConnectToPanel = \Faoxima\Services\Panels\Drivers\Zagros::adduser($Get_Data_Panel['name_panel'], $data_limit, $usernameC, $expire, $note, (array) $Get_Data_Product, $zagrosIpLimit, $zagrosHwidLimit, $zagrosBwDown, $zagrosBwUp);
             if (!empty($ConnectToPanel['status']) && !in_array((int)$ConnectToPanel['status'], [200, 201], true)) {
                 return array(
                     'status' => 'Unsuccessful',

@@ -277,7 +277,22 @@ final class SalesReadiness
         $notes = [];
         $override = self::rx_sr_products_override($offers, $offers['custom']);
         $inbounds = self::rx_sr_json_array($panel['inbounds'] ?? '');
-        if (in_array($type, ['marzban', 'pasarguard', 'zagros'], true)) {
+        if ($type === 'zagros') {
+            $canProvision = static fn(array $access): bool =>
+                !empty(self::rx_sr_json_array($access['proxies'] ?? ''))
+                || (bool) array_filter(self::rx_sr_json_array($access['zagros_core_access'] ?? ''));
+            $panelReady = $canProvision($panel);
+            if (!empty($offers['custom']) && !$panelReady) {
+                $missing[] = 'دسترسی پیش‌فرض پنل زاگرس تنظیم نشده است';
+            }
+            foreach ($offers['valid'] ?? [] as $product) {
+                $hasOverride = !empty($product['inbounds']) && $product['inbounds'] !== 'null';
+                if ($hasOverride ? !$canProvision($product) : !$panelReady) {
+                    $missing[] = 'دسترسی ساخت کاربر در پنل زاگرس برای یک یا چند محصول تنظیم نشده است';
+                    break;
+                }
+            }
+        } elseif (in_array($type, ['marzban', 'pasarguard'], true)) {
             $isGroups = $type === 'pasarguard' || (string) ($panel['version_panel'] ?? '0') === '1';
             if ($isGroups) {
                 if (empty($inbounds) && !$override) {

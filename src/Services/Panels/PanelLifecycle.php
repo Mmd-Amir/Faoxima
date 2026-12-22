@@ -39,29 +39,27 @@ trait PanelLifecycle
                 );
             }
         } elseif ($Get_Data_Panel['type'] == "zagros") {
-            $revoke_sub = \Faoxima\Services\Panels\Drivers\Zagros::revoke_sub($username, $name_panel);
-            if (!empty($revoke_sub['error'])) {
-                $Output = array(
-                    'status' => 'Unsuccessful',
-                    'msg' => $revoke_sub['error']
-                );
-            } elseif (isset($revoke_sub['detail']) && $revoke_sub['detail']) {
-                $Output = array(
-                    'status' => 'Unsuccessful',
-                    'msg' => $revoke_sub['detail']
-                );
-            } else {
-                $config = new ManagePanel();
-                $Data_User = $config->DataUser($name_panel, $username);
-                if (!preg_match('/^(https?:\\/\\/)?([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(:\\d+)?((\\/[^\\s\\/]+)+)?$/', $Data_User['subscription_url'])) {
-                    $Data_User['subscription_url'] = $Get_Data_Panel['url_panel'] . "/" . ltrim($Data_User['subscription_url'], "/");
-                }
-                $Output = array(
-                    'status' => 'successful',
-                    'configs' => $Data_User['links'],
-                    'subscription_url' => $Data_User['subscription_url']
-                );
+            $response = \Faoxima\Services\Panels\Drivers\Zagros::revoke_sub($username, $name_panel);
+            $status = (int) ($response['status'] ?? 0);
+            $body = json_decode((string) ($response['body'] ?? ''), true);
+            if (!empty($response['error']) || $status < 200 || $status >= 300 || !empty($body['detail'])) {
+                $detail = $response['error'] ?? ($body['detail'] ?? null);
+                return ['status' => 'Unsuccessful', 'msg' => is_string($detail) ? $detail : 'HTTP ' . $status];
             }
+            if (!is_string($body['subscription_url'] ?? null) || trim($body['subscription_url']) === '') {
+                return ['status' => 'Unsuccessful', 'msg' => 'Zagros returned no renewed subscription URL.'];
+            }
+
+            $dataUser = $ManagePanel->DataUser($name_panel, $username);
+            if (($dataUser['status'] ?? 'Unsuccessful') === 'Unsuccessful'
+                || !is_string($dataUser['subscription_url'] ?? null) || trim($dataUser['subscription_url']) === '') {
+                return ['status' => 'Unsuccessful', 'msg' => 'Could not read the renewed subscription from Zagros.'];
+            }
+            return [
+                'status' => 'successful',
+                'configs' => $dataUser['links'] ?? [],
+                'subscription_url' => $dataUser['subscription_url'],
+            ];
         } elseif ($Get_Data_Panel['type'] == "pasarguard") {
             $revoke_sub = \Faoxima\Services\Panels\Drivers\PasarGuard::pasarguardRevokeSub($username, $name_panel);
             $revokeHttp = (int) ($revoke_sub['status'] ?? 0);
@@ -414,28 +412,15 @@ trait PanelLifecycle
             );
         } elseif ($Get_Data_Panel['type'] == "zagros") {
             $modify = \Faoxima\Services\Panels\Drivers\Zagros::Modifyuser($name_panel, $username, $config);
-            if (!empty($modify['error'])) {
-                return array(
+            $status = (int) ($modify['status'] ?? 0);
+            $body = json_decode((string) ($modify['body'] ?? ''), true);
+            if (!empty($modify['error']) || $status !== 200 || empty($body['username']) || !empty($body['detail'])) {
+                return [
                     'status' => false,
-                    'msg' => $modify['error']
-                );
-            } elseif (!empty($modify['status']) && $modify['status'] != 200) {
-                return array(
-                    'status' => false,
-                    'msg' => 'error code : ' . $modify['status']
-                );
+                    'msg' => $modify['error'] ?? $body['detail'] ?? ('Unexpected Zagros response (HTTP ' . $status . ')'),
+                ];
             }
-            $modifycheck = json_decode($modify['body'], true);
-            if (!empty($modifycheck['detail'])) {
-                return array(
-                    'status' => false,
-                    'msg' => $modifycheck['detail']
-                );
-            }
-            return array(
-                'status' => true,
-                'data' => $modify
-            );
+            return ['status' => true, 'data' => $modify];
         } elseif ($Get_Data_Panel['type'] == "pasarguard") {
             $modify = \Faoxima\Services\Panels\Drivers\PasarGuard::pasarguardModifyUser($name_panel, $username, $config);
             if (!empty($modify['error'])) {
