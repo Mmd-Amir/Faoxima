@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.93';
+import { home } from './pages/home.js?v=0.0.94';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.86';
+import { buy as buyPage } from './pages/buy.js?v=0.0.87';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.86';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.87';
 import { icon } from './icons.js?v=0.0.52';
-import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.91';
+import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.92';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=9');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=10');
     return _watchModulePromise;
 }
 
@@ -202,7 +202,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
         cancelMode: statusObj.cancel_mode,
         checkoutId: methodStr === 'dornapal' ? String(statusObj.checkout_id || '') : '',
         keepMiniAppOpen: isExternalBotGateway,
-        expiresAtSec: methodStr === 'dornapal' && expiresAtSec > 0 ? expiresAtSec + 600 : expiresAtSec,
+        expiresAtSec,
         timeoutSec: methodStr === 'dornapal' ? 4200 : (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
         pollEverySec: 5,
         onSuccess: (st) => {
@@ -267,7 +267,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.91`);
+    url.searchParams.set('v', `${ver}-0.0.92`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

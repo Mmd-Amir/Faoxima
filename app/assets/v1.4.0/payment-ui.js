@@ -301,7 +301,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=9');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=10');
     return _gatewayWatchModulePromise;
 }
 
@@ -608,7 +608,7 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
             method: methodId,
             timeoutSec: gatewayTimeoutSec(methodId),
             checkoutId: methodId === 'dornapal' ? String(obj.checkout_id || '') : '',
-            expiresAtSec: isDornapal ? Number(obj.expires_at || 0) + 600 : ((methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0),
+            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
             pollEverySec: 5,
             onSuccess: (statusObj) => renderGatewaySuccess(watchHost, statusObj, opts),
             onFail: (statusObj) => renderGatewayFail(watchHost, statusObj, opts),

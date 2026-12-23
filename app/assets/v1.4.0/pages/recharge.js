@@ -998,7 +998,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
     const dornapalInline = isDornapal && obj.kind === 'dornapal_inline';
     if (obj.url && !dornapalInline) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=9');
+        const mod = await import( './gateway-watch.js?v=10');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {
@@ -1029,7 +1029,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
             isCrypto,
             mode: 'recharge',
             method: methodId,
-            expiresAtSec: isDornapal ? Number(obj.expires_at || 0) + 600 : ((methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0),
+            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
             timeoutSec: methodId === 'dornapal' ? 4200 : (methodId === 'cubepay' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? 3600 : (methodId === 'atlaspay' ? 1200 : (methodId === 'tonpay' ? 86400 : (methodId === 'rialit' ? 1800 : 1800))),
             pollEverySec: 5,
             onSuccess: (st) => {

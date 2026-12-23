@@ -4,6 +4,8 @@ import { copyToClipboard, escapeHtml, fmtNumber, fmtPrice, toast } from '../util
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, hapticNotify, isDesktopPlatform } from '../telegram.js?v=0.0.52';
 
+const DORNAPAL_TRACKING_GRACE_MS = 10 * 60 * 1000;
+
 function openGatewayLink(url, opts) {
     const tg = window.Telegram && window.Telegram.WebApp;
     const u = String(url || '');
@@ -115,20 +117,22 @@ export function startGatewayWatch(view, opts) {
 
     const startedAt = Date.now();
     const maxDeadline = startedAt + Number(timeoutSec) * 1000;
-    const deadline = (Number(expiresAtSec) > 0)
-        ? Math.min(Number(expiresAtSec) * 1000, maxDeadline)
-        : maxDeadline;
+    const paymentDeadline = isDornapal ? Number(paymentExpiresAtSec) * 1000 : 0;
+    const trackingExpiresAt = paymentDeadline > 0 ? paymentDeadline + DORNAPAL_TRACKING_GRACE_MS : Number(expiresAtSec) * 1000;
+    const trackingDeadline = trackingExpiresAt > 0 ? Math.min(trackingExpiresAt, maxDeadline) : maxDeadline;
+    const displayDeadline = isDornapal ? paymentDeadline : trackingDeadline;
     let pollTimer = null;
     let countdownTimer = null;
     let isPolling = false;
     let stopped = false;
     let serviceBuilding = false;
-    let deadlineReached = (deadline <= startedAt);
+    let deadlineReached = trackingDeadline <= startedAt;
     let finalCheckInFlight = false;
     let holdDeadline = false;
     let cryptoCheckBusy = false;
 
     function html() {
+        const now = Date.now();
         const checkCls = cryptoCheck ? 'btn btn-primary btn-block' : `btn btn-ghost btn-block${isDornapal ? '' : ' is-locked'}`;
         const checkLabel = cryptoCheck || isDornapal ? 'بررسی وضعیت پرداخت' : 'بررسی مجدد';
         const reopenBtn = gatewayUrl
@@ -158,8 +162,8 @@ export function startGatewayWatch(view, opts) {
 
                     <div class="watch-countdown mt-md" id="watch-countdown">
                         <span class="glyph">${icon('hourglass', 'class="ico"')}</span>
-                        <span class="mono" id="watch-time">${fmtCountdown(Math.max(0, Math.floor((deadline - Date.now()) / 1000)))}</span>
-                        <span class="muted" style="font-size:12px">تا پایان مهلت پیگیری</span>
+                        <span class="mono" id="watch-time">${countdownText(now)}</span>
+                        <span class="muted" id="watch-countdown-label" style="font-size:12px">${countdownLabel(now)}</span>
                     </div>
 
                     <p class="gateway-tracking">
@@ -209,8 +213,17 @@ export function startGatewayWatch(view, opts) {
             <p class="muted">مبلغ هر انتقال را دقیق و فقط یک‌بار واریز کنید. تأیید پرداخت خودکار است.</p>`;
     }
 
-    function dornapalPaymentExpired() {
-        return isDornapal && paymentExpiresAtSec > 0 && paymentExpiresAtSec * 1000 <= Date.now();
+    function countdownText(now) {
+        return displayDeadline > 0 ? fmtCountdown((displayDeadline - now) / 1000) : '—';
+    }
+
+    function countdownLabel(now) {
+        if (!isDornapal) return 'تا پایان مهلت پیگیری';
+        return dornapalPaymentExpired(now) ? 'مهلت واریز پایان یافت' : 'تا پایان مهلت واریز';
+    }
+
+    function dornapalPaymentExpired(now = Date.now()) {
+        return paymentDeadline > 0 && paymentDeadline <= now;
     }
 
     function updateAtlaspayReceipt(obj) {
@@ -229,20 +242,22 @@ export function startGatewayWatch(view, opts) {
     }
 
     function updateCountdown() {
-        if (dornapalPaymentExpired()) {
+        const now = Date.now();
+        if (dornapalPaymentExpired(now)) {
             if ($dornapalDetails) $dornapalDetails.hidden = true;
             if ($reopen) $reopen.style.display = 'none';
+            const label = view.querySelector('#watch-countdown-label');
+            if (label) label.textContent = countdownLabel(now);
         }
-        if (isAtlaspay && atlaspayReceiptExpiresAt * 1000 <= Date.now()) {
+        if (isAtlaspay && atlaspayReceiptExpiresAt * 1000 <= now) {
             atlaspayReceiptUrl = '';
             const receiptHost = view.querySelector('#watch-atlaspay-receipt');
             if (receiptHost) receiptHost.hidden = true;
         }
         const $time = view.querySelector('#watch-time');
         if (!$time) return;
-        const remain = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-        $time.textContent = fmtCountdown(remain);
-        if (remain <= 0 && !deadlineReached && !holdDeadline) {
+        $time.textContent = countdownText(now);
+        if (trackingDeadline <= now && !deadlineReached && !holdDeadline) {
             enterDeadlineState();
         }
     }
@@ -547,6 +562,12 @@ export function startGatewayWatch(view, opts) {
             if (!button || stopped || dornapalPaymentExpired()) return;
             const copied = await copyToClipboard(button.dataset.copy);
             toast(copied ? 'کپی شد' : 'کپی ناموفق بود', copied ? 'success' : 'error');
+        });
+        const paymentView = view.firstElementChild;
+        requestAnimationFrame(() => {
+            if (!stopped && paymentView?.isConnected) {
+                paymentView.scrollIntoView({ block: 'start', behavior: 'auto' });
+            }
         });
     }
 
