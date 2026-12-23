@@ -301,7 +301,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=10');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=11');
     return _gatewayWatchModulePromise;
 }
 
@@ -354,11 +354,12 @@ function gatewayTimeoutSec(methodId) {
 
 
 function renderGatewaySuccess(view, statusObj, opts) {
-    if (statusObj.method_key === 'dornapal' && statusObj.flow === 'pending_action') {
+    const isDornapal = statusObj.method_key === 'dornapal';
+    if (isDornapal && statusObj.flow === 'pending_action') {
         renderServicePaymentSuccess(view, statusObj);
         return;
     }
-    const isDirectBuy = !!opts.purchaseUsername && statusObj.fulfillment_state !== 'wallet_credit';
+    const isDirectBuy = !!opts.purchaseUsername && !(isDornapal && statusObj.fulfillment_state === 'wallet_credit');
     if (isDirectBuy) {
         if (statusObj.is_service_ready && statusObj.service) {
             loadSuccessModule().then((mod) => {
@@ -400,6 +401,7 @@ export function renderServicePaymentSuccess(view, statusObj) {
 }
 
 function renderFulfillmentPending(view, statusObj) {
+    const tracking = (statusObj.method_key === 'dornapal' && statusObj.tracking_code) || statusObj.order_id || '—';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="warning">
             <header class="card-window-bar">
@@ -414,7 +416,7 @@ function renderFulfillmentPending(view, statusObj) {
                 <p class="muted">سرویس شما در حال آماده‌سازی است و هنوز فعال‌شدن آن تایید نشده است. نتیجه نهایی در بخش سفارش‌های شما نمایش داده می‌شود.</p>
                 <div class="kv mt-md">
                     <span class="kv-label">کد پیگیری</span>
-                    <span class="kv-value mono gold">${escapeHtml(statusObj.tracking_code || statusObj.order_id || '—')}</span>
+                    <span class="kv-value mono gold">${escapeHtml(tracking)}</span>
                 </div>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                     <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
@@ -426,6 +428,7 @@ function renderFulfillmentPending(view, statusObj) {
 
 function renderGenericSuccess(view, statusObj, opts) {
     const amount = Number(statusObj.amount || 0).toLocaleString('en-US');
+    const tracking = (statusObj.method_key === 'dornapal' && statusObj.tracking_code) || statusObj.order_id || '—';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="success">
             <header class="card-window-bar">
@@ -440,7 +443,7 @@ function renderGenericSuccess(view, statusObj, opts) {
                 <p class="muted">مبلغ ${escapeHtml(amount)} تومان به حساب شما اضافه شد.</p>
                 <div class="kv mt-md">
                     <span class="kv-label">کد پیگیری</span>
-                    <span class="kv-value mono gold">${escapeHtml(statusObj.tracking_code || statusObj.order_id || '—')}</span>
+                    <span class="kv-value mono gold">${escapeHtml(tracking)}</span>
                 </div>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                     <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>

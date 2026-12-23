@@ -230,8 +230,6 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'method'           => (string) ($report['Payment_Method'] ?? ''),
             'method_key'       => \Faoxima\Payments\Settlement\InvoiceActions::method($report),
             'amount'           => (int)($report['price'] ?? 0),
-            'checkout_id'      => ($report['Payment_Method'] ?? '') === 'dornapal' ? ($report['dornapal_checkout_id'] ?? null) : null,
-            'tracking_code'    => ($report['Payment_Method'] ?? '') === 'dornapal' ? ($report['dornapal_tracking_code'] ?? null) : null,
             'created_at'       => $createdAt,
             'expires_at'       => $expiresAt,
             'hash_at'          => $hashAt > 0 ? $hashAt : null,
@@ -269,6 +267,8 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'cancel_mode'      => \Faoxima\Payments\Settlement\InvoiceActions::cancellationMode(\Faoxima\Api\Runtime\Db::pdo(), $report),
         ];
         if ($payload['method_key'] === 'dornapal') {
+            $payload['checkout_id'] = $report['dornapal_checkout_id'] ?? null;
+            $payload['tracking_code'] = $report['dornapal_tracking_code'] ?? null;
             $deadlineNotice = MessageTemplates::plain('payment_dornapal_deadline_notice');
             $payload['payment_deadline_notice'] = $deadlineNotice;
             if ($paymentStatus === 'expire') {

@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.94';
+import { home } from './pages/home.js?v=0.0.95';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.87';
+import { buy as buyPage } from './pages/buy.js?v=0.0.88';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.87';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.88';
 import { icon } from './icons.js?v=0.0.52';
-import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.92';
+import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.93';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=10');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=11');
     return _watchModulePromise;
 }
 
@@ -157,7 +157,8 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     }
     if (paymentStatus === 'paid' && !statusObj.is_service_ready && flowStr !== 'direct_buy') {
         const fulfillmentState = String(statusObj.fulfillment_state || '');
-        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded' || fulfillmentState === 'wallet_credit';
+        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded'
+            || (methodStr === 'dornapal' && fulfillmentState === 'wallet_credit');
         const fulfillmentNote = fulfillmentOpen && statusObj.fulfillment_message
             ? `<p class="muted">${String(statusObj.fulfillment_message).replace(/[<>&"]/g, '')}</p>`
             : '';
@@ -267,7 +268,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.92`);
+    url.searchParams.set('v', `${ver}-0.0.93`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

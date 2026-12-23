@@ -998,7 +998,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
     const dornapalInline = isDornapal && obj.kind === 'dornapal_inline';
     if (obj.url && !dornapalInline) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=10');
+        const mod = await import( './gateway-watch.js?v=11');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {
@@ -1046,7 +1046,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
                             </div>
                             <h2 style="margin:6px 0;font-size:18px">شارژ کیف پول موفق</h2>
                             <p class="muted">مبلغ ${escapeHtml(amount)} تومان به حساب شما اضافه شد.</p>
-                            <div class="kv mt-md"><span class="kv-label">کد پیگیری</span><span class="kv-value mono gold">${escapeHtml(st.tracking_code || st.order_id || '—')}</span></div>
+                            <div class="kv mt-md"><span class="kv-label">کد پیگیری</span><span class="kv-value mono gold">${escapeHtml((isDornapal && st.tracking_code) || st.order_id || '—')}</span></div>
                             <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                                 <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
                                 <a href="#/buy" class="btn btn-ghost btn-block" style="flex:1">خرید سرویس</a>

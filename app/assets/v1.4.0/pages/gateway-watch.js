@@ -257,7 +257,7 @@ export function startGatewayWatch(view, opts) {
         const $time = view.querySelector('#watch-time');
         if (!$time) return;
         $time.textContent = countdownText(now);
-        if (trackingDeadline <= now && !deadlineReached && !holdDeadline) {
+        if (Math.floor((trackingDeadline - now) / 1000) <= 0 && !deadlineReached && !holdDeadline) {
             enterDeadlineState();
         }
     }
@@ -436,7 +436,7 @@ export function startGatewayWatch(view, opts) {
                     return;
                 }
 
-                if (fulfillmentState === 'wallet_credit' || mode === 'recharge' || mode === 'pending_action') {
+                if ((isDornapal && fulfillmentState === 'wallet_credit') || mode === 'recharge' || mode === 'pending_action') {
                     cleanup();
                     hapticNotify('success');
                     if (typeof onSuccess === 'function') onSuccess(obj);
@@ -482,7 +482,7 @@ export function startGatewayWatch(view, opts) {
             const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
             const isReady = !fulfillmentOpen
                 && (!isRialit || !linkMeta(obj) || !!linkMeta(obj).fulfillment_done)
-                && (fulfillmentState === 'wallet_credit' || mode === 'recharge' || mode === 'pending_action' || !!obj.is_service_ready);
+                && ((isDornapal && fulfillmentState === 'wallet_credit') || mode === 'recharge' || mode === 'pending_action' || !!obj.is_service_ready);
             if (status === 'paid' && fulfillmentOpen) {
                 finalCheckInFlight = false;
                 if ($check) $check.disabled = false;
