@@ -8,12 +8,20 @@ use Throwable;
 
 final class Presentation
 {
-    public static function details(array $payment, int $amount): array
+    public static function inlineMode(): bool
     {
+        return Db::getPaySettingValue('dornapal_display_mode', 'chat') === 'chat';
+    }
+
+    public static function details(string $authority, int $amount): array
+    {
+        if (!Client::identifier($authority)) {
+            return [];
+        }
         try {
-            $details = Client::details($payment['authority']);
+            $details = Client::details($authority);
             $remote = $details['payment'] ?? [];
-            if (($remote['authority'] ?? null) === $payment['authority']
+            if (($remote['authority'] ?? null) === $authority
                 && ($remote['requestedAmount']['currency'] ?? null) === 'IRR'
                 && ($remote['requestedAmount']['amount'] ?? null) === (string) ($amount * 10)) {
                 return $details;
@@ -31,29 +39,20 @@ final class Presentation
             ? (strtotime($raw) ?: $fallback) : $fallback;
     }
 
-    public static function chatUrl(): string
+    public static function botUrl(string $order): string
     {
         global $usernamebot;
         $bot = ltrim(trim((string) $usernamebot), '@');
-        return preg_match('/\A[A-Za-z0-9_]{5,32}\z/D', $bot) ? 'https://t.me/' . $bot : '';
+        return preg_match('/\A[A-Za-z0-9_]{5,32}\z/D', $bot) ? 'https://t.me/' . $bot . '?start=dp_' . rawurlencode($order) : '';
     }
 
-    public static function botUrl(string $order): string
+    public static function send(string $owner, string $order, array $payment, array $details, int $amount, string $retryContext = ''): bool
     {
-        $chatUrl = self::chatUrl();
-        return $chatUrl === '' ? '' : $chatUrl . '?start=dp_' . rawurlencode($order);
-    }
-
-    public static function send(string $owner, string $order, array $payment, array $details, int $amount, bool $chatOnly = false, string $retryContext = ''): bool
-    {
-        $card = Db::getPaySettingValue('dornapal_display_mode', 'chat') === 'chat' ? self::card($details) : null;
+        $card = self::inlineMode() ? self::card($details) : null;
         try {
             self::sendGuide($owner);
         } catch (Throwable $e) {
             error_log('[dornapal] payment guide delivery failed for order ' . $order);
-        }
-        if ($chatOnly && $card === null) {
-            return false;
         }
         $cancelCallback = 'payinv:ask:' . $order . ($retryContext === '' ? '' : ':dornapal:' . $retryContext);
         $buttons = [
@@ -62,17 +61,36 @@ final class Presentation
             [rx_payment_button('dornapal', 'cancel_transaction', ['text' => 'انصراف از پرداخت', 'callback_data' => $cancelCallback])],
         ];
         $summary = "💳 <b>فاکتور درناپال</b>\nشماره فاکتور: <code>{$order}</code>\nمبلغ سفارش: " . number_format($amount) . ' تومان';
-        $sent = $card === null ? null : sendmessage($owner, $summary . "\n\n" . $card['text'],
-            json_encode(['inline_keyboard' => array_merge($card['buttons'], $buttons)], JSON_UNESCAPED_UNICODE), 'HTML');
-        $sentCard = !empty($sent['ok']);
-        if (!$sentCard && !$chatOnly) {
+        $sent = null;
+        if ($card !== null) {
+            $lines = [];
+            $copyButtons = [];
+            foreach ($card['transfers'] as $transfer) {
+                $sequence = $transfer['sequence'];
+                $value = $transfer['amount'];
+                $lines[] = 'مبلغ دقیق انتقال ' . $sequence . ': <code>' . number_format($value) . '</code> ریال';
+                $copyButtons[] = [['text' => 'کپی مبلغ ریالی انتقال ' . $sequence, 'copy_text' => ['text' => (string) $value]]];
+            }
+            foreach ($card['cards'] as $destination) {
+                $number = $destination['number'];
+                $holder = htmlspecialchars($destination['holder'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $lines[] = 'کارت مقصد: <code>' . $number . '</code> ' . $holder;
+                $copyButtons[] = [['text' => 'کپی کارت ' . $number, 'copy_text' => ['text' => $number]]];
+            }
+            $tehran = (new \DateTimeImmutable('@' . $card['expires_at']))->setTimezone(new \DateTimeZone('Asia/Tehran'));
+            $lines[] = 'مهلت واریز به وقت تهران: ' . $tehran->format('H:i');
+            $lines[] = 'مبلغ هر انتقال را دقیق وارد کنید. تأیید خودکار است و نیازی به ارسال رسید نیست.';
+            $sent = sendmessage($owner, $summary . "\n\n" . implode("\n", $lines),
+                json_encode(['inline_keyboard' => array_merge($copyButtons, $buttons)], JSON_UNESCAPED_UNICODE), 'HTML');
+        }
+        if (empty($sent['ok'])) {
             $sent = sendmessage($owner, $summary . "\nمبلغ دقیق کارت‌به‌کارت و مهلت واریز در صفحهٔ پرداخت نمایش داده می‌شود.",
                 json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE), 'HTML');
         }
         if (!empty($sent['ok']) && !empty($sent['result']['message_id'])) {
             PendingInvoices::updatePaymentMessageId($sent, $order);
         }
-        return $chatOnly ? $sentCard : !empty($sent['ok']);
+        return !empty($sent['ok']);
     }
 
     public static function checkMessage(string $state): string
@@ -87,7 +105,7 @@ final class Presentation
         };
     }
 
-    private static function card(array $details): ?array
+    public static function card(array $details): ?array
     {
         $method = $details['paymentMethod'] ?? [];
         if (($method['type'] ?? '') !== 'CARD_TO_CARD'
@@ -99,41 +117,30 @@ final class Presentation
             return null;
         }
         $cards = [];
-        foreach ($method['destinations'] ?? [] as $destination) {
+        foreach (is_array($method['destinations'] ?? null) ? $method['destinations'] : [] as $destination) {
             $number = $destination['cardNumber'] ?? '';
             if (($destination['type'] ?? '') === 'BANK_CARD' && is_string($number) && preg_match('/\A[0-9]{16}\z/D', $number)) {
-                $cards[$number] = htmlspecialchars((string) ($destination['holderName'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $holder = $destination['holderName'] ?? '';
+                $cards[$number] = ['number' => $number, 'holder' => is_string($holder) ? $holder : ''];
             }
         }
-        $lines = [];
-        $buttons = [];
         $transfers = $method['transfers'] ?? [];
-        if ($cards === [] || count($transfers) < 1 || count($transfers) > 2) {
+        if ($cards === [] || !is_array($transfers) || count($transfers) < 1 || count($transfers) > 2) {
             return null;
         }
+        $pending = [];
         foreach ($transfers as $transfer) {
             $value = filter_var($transfer['amount']['amount'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $sequence = (int) ($transfer['sequence'] ?? 0);
             if ($value === false || $sequence < 1 || ($transfer['amount']['currency'] ?? null) !== 'IRR'
-                || !array_key_exists('confirmedAt', $transfer)) {
+                || !is_array($transfer) || !array_key_exists('confirmedAt', $transfer)) {
                 return null;
             }
             if ($transfer['confirmedAt'] === null) {
-                $lines[] = 'مبلغ دقیق انتقال ' . $sequence . ': <code>' . number_format($value) . '</code> ریال';
-                $buttons[] = [['text' => 'کپی مبلغ ریالی انتقال ' . $sequence, 'copy_text' => ['text' => (string) $value]]];
+                $pending[] = ['sequence' => $sequence, 'amount' => $value];
             }
         }
-        if ($buttons === []) {
-            return null;
-        }
-        foreach ($cards as $number => $holder) {
-            $lines[] = 'کارت مقصد: <code>' . $number . '</code> ' . $holder;
-            $buttons[] = [['text' => 'کپی کارت ' . $number, 'copy_text' => ['text' => (string) $number]]];
-        }
-        $tehran = (new \DateTimeImmutable('@' . $deadline))->setTimezone(new \DateTimeZone('Asia/Tehran'));
-        $lines[] = 'مهلت واریز به وقت تهران: ' . $tehran->format('H:i');
-        $lines[] = 'مبلغ هر انتقال را دقیق وارد کنید. تأیید خودکار است و نیازی به ارسال رسید نیست.';
-        return ['text' => implode("\n", $lines), 'buttons' => $buttons];
+        return $pending === [] ? null : ['cards' => array_values($cards), 'transfers' => $pending, 'expires_at' => $deadline];
     }
 
     private static function sendGuide(string $owner): void

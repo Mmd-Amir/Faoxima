@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Faoxima\Api\Handlers;
 
+use Faoxima\Payments\Gateways\Dornapal\Invoices as DornapalInvoices;
+use Faoxima\Payments\Gateways\Dornapal\Presentation as DornapalPresentation;
 use Throwable;
 
 final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
@@ -213,6 +215,8 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             $recoveryView = ['state' => 'wallet_credit', 'message' => 'پرداخت پس از انصراف تأیید شد و مبلغ سفارش به کیف پول اضافه شد.'];
         }
 
+        $gatewayUrl = $customGatewayUrl ?: $rialitGatewayUrl ?: $tetraminatorGatewayUrl
+            ?: \Faoxima\Payments\Settlement\InvoiceActions::link($report);
         $payload = [
             'order_id'         => $orderId,
             'payment_status'   => $paymentStatus,
@@ -260,10 +264,15 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'tetraminator'     => $tetraminatorMeta,
             'custom_gateway'   => $customGatewayView,
             'fulfillment'      => ($sbvView !== null && method_exists(\Faoxima\Payments\Receipts\ReceiptRuntime::class, 'rx_sbv_fulfillment_outcome')) ? \Faoxima\Payments\Receipts\Recovery::fulfillmentOutcome(\Faoxima\Api\Runtime\Db::pdo(), $orderId) : null,
-            'gateway_url'      => $customGatewayUrl ?: $rialitGatewayUrl ?: $tetraminatorGatewayUrl
-                ?: \Faoxima\Payments\Settlement\InvoiceActions::link($report),
+            'gateway_url'      => $gatewayUrl,
             'cancel_mode'      => \Faoxima\Payments\Settlement\InvoiceActions::cancellationMode(\Faoxima\Api\Runtime\Db::pdo(), $report),
         ];
+        if ($payload['method_key'] === 'dornapal' && \Faoxima\Api\Runtime\Input::int($this->data, 'include_payment_details', 0) === 1) {
+            $payload['dornapal_inline'] = DornapalPresentation::inlineMode();
+            $payload['dornapal_card'] = $payload['dornapal_inline'] && $gatewayUrl !== ''
+                ? DornapalPresentation::card(DornapalPresentation::details(DornapalInvoices::authority($report), (int) $report['price']))
+                : null;
+        }
 
         \Faoxima\Api\Runtime\Response::ok($payload);
     }

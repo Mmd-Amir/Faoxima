@@ -301,7 +301,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=7');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=8');
     return _gatewayWatchModulePromise;
 }
 
@@ -576,14 +576,8 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
     const orderId = String(obj.order_id || '');
     const url = String(obj.url || '');
     const isDornapal = methodId === 'dornapal';
-    if (url) {
-        const telegramApp = window.Telegram?.WebApp;
-        if (isDornapal && url.startsWith('https://t.me/') && typeof telegramApp?.openTelegramLink === 'function') {
-            telegramApp.openTelegramLink(url);
-        } else {
-            openLink(url);
-        }
-    }
+    const dornapalInline = isDornapal && obj.kind === 'dornapal_inline';
+    if (url && !dornapalInline) openLink(url);
 
 
     const watchHost = rootView || (opts.host ? opts.host : null);
@@ -593,9 +587,13 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
         if (!mod || typeof mod.startGatewayWatch !== 'function') return;
         const cleanup = mod.startGatewayWatch(watchHost, {
             orderId,
-            title: isCryptoMethod(methodId) ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…',
+            title: dornapalInline ? 'پرداخت با درناپال' : (isCryptoMethod(methodId) ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…'),
             subtitle: (!url && String(methodId).startsWith('cgw_') && obj.message) ? String(obj.message).replace(/^⏳\s*/, '') : 'به‌محض تایید درگاه، صفحه به‌روزرسانی می‌شود.',
             gatewayUrl: url,
+            dornapalInline,
+            dornapalCard: obj.dornapal_card,
+            paymentAmount: obj.amount,
+            paymentExpiresAtSec: isDornapal ? Number(obj.expires_at || 0) : 0,
             isCrypto: isCryptoMethod(methodId),
             mode: opts.purchaseUsername ? 'direct_buy' : (isDornapal && opts.servicePayment ? 'pending_action' : 'recharge'),
             method: methodId,
@@ -841,7 +839,7 @@ export function handleInitResult(view, methodId, obj, opts = {}) {
         return;
     }
 
-    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_'))) {
+    if (obj.kind === 'dornapal_inline' || (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')))) {
 
         if ($form) $form.innerHTML = '';
 

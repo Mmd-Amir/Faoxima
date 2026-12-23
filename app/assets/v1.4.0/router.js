@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.91';
+import { home } from './pages/home.js?v=0.0.92';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.84';
+import { buy as buyPage } from './pages/buy.js?v=0.0.85';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.84';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.85';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.89';
+import { methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.90';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=7');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=8');
     return _watchModulePromise;
 }
 
@@ -41,7 +41,9 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     let paymentStatus = '';
     let statusObj = {};
     try {
-        const statusResp = await import('./api.js?v=0.0.53').then(m => m.call('payment_status', { params: { order_id: orderId } }));
+        const statusResp = await import('./api.js?v=0.0.53').then(m => m.call('payment_status', {
+            params: { order_id: orderId, include_payment_details: statusOnly ? 0 : 1 },
+        }));
         const obj = statusResp?.obj || {};
         statusObj = obj;
         methodStr = String(obj.method_key || obj.method || '').toLowerCase();
@@ -177,15 +179,20 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'dornapal' || methodStr === 'atlaspay' || methodStr === 'customgw';
     const resolvedMode = isCryptoFlow && isDirectBuy ? 'crypto_offline' : (flowStr || 'recharge');
     const gatewayLabel = isCryptoFlow ? 'ارز آفلاین' : ((statusObj && statusObj.custom_gateway && statusObj.custom_gateway.gateway) ? String(statusObj.custom_gateway.gateway) : methodLabel(methodStr));
+    const dornapalInline = Boolean(statusObj.dornapal_inline);
     return mod.startGatewayWatch(view, {
         orderId,
-        title:    `بررسی پرداخت ${gatewayLabel}...`,
-        subtitle: (!gatewayUrl && statusObj && statusObj.custom_gateway && statusObj.custom_gateway.message) ? String(statusObj.custom_gateway.message) : 'به مینی‌اپ بازگشتید — وضعیت پرداخت در حال بررسی است.',
+        title:    dornapalInline ? 'پرداخت با درناپال' : `بررسی پرداخت ${gatewayLabel}...`,
+        subtitle: (!gatewayUrl && statusObj && statusObj.custom_gateway && statusObj.custom_gateway.message) ? String(statusObj.custom_gateway.message) : (dornapalInline ? 'وضعیت پرداخت به‌صورت خودکار بررسی می‌شود.' : 'به مینی‌اپ بازگشتید — وضعیت پرداخت در حال بررسی است.'),
         mode:     resolvedMode,
         method:   methodStr,
         isCrypto: isCryptoFlow,
         cryptoCheck: isCryptoFlow && !!(statusObj && statusObj.crypto && statusObj.crypto.mode === 'auto'),
         gatewayUrl,
+        dornapalInline,
+        dornapalCard: statusObj.dornapal_card,
+        paymentAmount: statusObj.amount,
+        paymentExpiresAtSec: methodStr === 'dornapal' ? Number(statusObj.expires_at || 0) : 0,
         cancelMode: statusObj.cancel_mode,
         checkoutId: methodStr === 'dornapal' ? String(statusObj.checkout_id || '') : '',
         keepMiniAppOpen: isExternalBotGateway,
@@ -252,7 +259,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.89`);
+    url.searchParams.set('v', `${ver}-0.0.90`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

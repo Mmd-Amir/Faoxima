@@ -1542,25 +1542,21 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             DornapalInvoices::reportError('ساخت فاکتور ناموفق بود', $order);
             \Faoxima\Api\Runtime\Response::fail(502, 'ساخت فاکتور درناپال ناموفق بود. دوباره تلاش کنید.');
         }
-        $details = DornapalPresentation::details($payment, $amount);
+        $details = DornapalPresentation::details($payment['authority'], $amount);
         $metadata = DornapalInvoices::metadata($payment);
         $metadata['dornapal_deadline'] = DornapalPresentation::deadline($details, $metadata['dornapal_deadline']);
         $metadata['dornapal_checkout_id'] = $this->checkoutId;
         $this->insertPaymentReport('dornapal', $amount, $order, $payment['authority'], $metadata);
-        $chatUrl = DornapalPresentation::chatUrl();
-        $inChat = false;
-        try {
-            $inChat = $chatUrl !== '' && DornapalPresentation::send((string) $this->user['id'], $order, $payment, $details, $amount, true);
-        } catch (Throwable $e) {
-            \Faoxima\Api\Runtime\Logger::userFacing('Dornapal chat fallback', ['order_id' => $order]);
-        }
+        $inline = DornapalPresentation::inlineMode();
+        $card = $inline ? DornapalPresentation::card($details) : null;
         \Faoxima\Api\Runtime\Response::ok([
-            'kind' => 'url',
-            'url' => $inChat ? $chatUrl : $payment['paymentUrl'],
+            'kind' => $inline ? 'dornapal_inline' : 'url',
+            'url' => $payment['paymentUrl'],
+            'dornapal_card' => $card,
+            'amount' => $amount,
             'order_id' => $order,
             'expires_at' => $metadata['dornapal_deadline'],
             'checkout_id' => $this->checkoutId,
-            'message' => $inChat ? 'شماره کارت و مبلغ دقیق در گفت‌وگو با ربات فرستاده شد.' : 'مبلغ دقیق کارت‌به‌کارت در صفحهٔ پرداخت نمایش داده می‌شود.',
         ]);
     }
 

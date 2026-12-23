@@ -49,7 +49,7 @@ final class Dornapal
             if ($payment === null) {
                 throw new \RuntimeException('create_failed');
             }
-            $details = Presentation::details($payment, $amount);
+            $details = Presentation::details($payment['authority'], $amount);
             $metadata = Invoices::metadata($payment);
             $deadline = Presentation::deadline($details, $metadata['dornapal_deadline']);
             [$bonusKind, , $discount, $before] = array_pad(explode('|', (string) ($user['Processing_value_four'] ?? '')), 4, '');
@@ -74,7 +74,7 @@ final class Dornapal
             sendmessage($owner, 'ساخت فاکتور درناپال ناموفق بود. دوباره تلاش کنید.', null, 'HTML');
             return;
         }
-        if (Presentation::send($owner, $order, $payment, $details, $amount, false, OpenInvoiceNotice::context($user)) && $messageId) {
+        if (Presentation::send($owner, $order, $payment, $details, $amount, OpenInvoiceNotice::context($user)) && $messageId) {
             deletemessage($owner, $messageId);
         }
     }

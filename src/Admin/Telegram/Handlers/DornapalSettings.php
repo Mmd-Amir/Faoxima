@@ -28,7 +28,7 @@ final class DornapalSettings
         foreach (self::FIELDS as $field => [, $label]) {
             $rows[] = [['text' => $label, 'callback_data' => 'dornapal_admin:' . $field]];
         }
-        $mode = Db::getPaySettingValue('dornapal_display_mode', 'chat') === 'chat' ? 'در چت' : 'صفحهٔ درناپال';
+        $mode = Db::getPaySettingValue('dornapal_display_mode', 'chat') === 'chat' ? 'داخل ربات و مینی‌اپ' : 'صفحهٔ درناپال';
         $rows[] = [['text' => 'نمایش فاکتور: ' . $mode, 'callback_data' => 'dornapal_admin:display']];
         $rows[] = [['text' => 'بازگشت به درگاه‌ها', 'callback_data' => 'paygwprev_0']];
         return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
