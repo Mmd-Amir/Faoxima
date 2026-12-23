@@ -31,11 +31,17 @@ final class Presentation
             ? (strtotime($raw) ?: $fallback) : $fallback;
     }
 
-    public static function botUrl(string $order): string
+    public static function chatUrl(): string
     {
         global $usernamebot;
         $bot = ltrim(trim((string) $usernamebot), '@');
-        return preg_match('/\A[A-Za-z0-9_]{5,32}\z/D', $bot) ? 'https://t.me/' . $bot . '?start=dp_' . rawurlencode($order) : '';
+        return preg_match('/\A[A-Za-z0-9_]{5,32}\z/D', $bot) ? 'https://t.me/' . $bot : '';
+    }
+
+    public static function botUrl(string $order): string
+    {
+        $chatUrl = self::chatUrl();
+        return $chatUrl === '' ? '' : $chatUrl . '?start=dp_' . rawurlencode($order);
     }
 
     public static function send(string $owner, string $order, array $payment, array $details, int $amount, bool $chatOnly = false, string $retryContext = ''): bool

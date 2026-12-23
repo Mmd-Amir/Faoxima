@@ -1547,16 +1547,16 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         $metadata['dornapal_deadline'] = DornapalPresentation::deadline($details, $metadata['dornapal_deadline']);
         $metadata['dornapal_checkout_id'] = $this->checkoutId;
         $this->insertPaymentReport('dornapal', $amount, $order, $payment['authority'], $metadata);
-        $botUrl = DornapalPresentation::botUrl($order);
+        $chatUrl = DornapalPresentation::chatUrl();
         $inChat = false;
         try {
-            $inChat = $botUrl !== '' && DornapalPresentation::send((string) $this->user['id'], $order, $payment, $details, $amount, true);
+            $inChat = $chatUrl !== '' && DornapalPresentation::send((string) $this->user['id'], $order, $payment, $details, $amount, true);
         } catch (Throwable $e) {
             \Faoxima\Api\Runtime\Logger::userFacing('Dornapal chat fallback', ['order_id' => $order]);
         }
         \Faoxima\Api\Runtime\Response::ok([
             'kind' => 'url',
-            'url' => $inChat ? $botUrl : $payment['paymentUrl'],
+            'url' => $inChat ? $chatUrl : $payment['paymentUrl'],
             'order_id' => $order,
             'expires_at' => $metadata['dornapal_deadline'],
             'checkout_id' => $this->checkoutId,
