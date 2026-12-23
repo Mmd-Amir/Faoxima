@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.92';
+import { home } from './pages/home.js?v=0.0.93';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.85';
+import { buy as buyPage } from './pages/buy.js?v=0.0.86';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.85';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.86';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.90';
+import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.91';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=8');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=9');
     return _watchModulePromise;
 }
 
@@ -127,18 +127,23 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     }
 
     if (paymentStatus === 'reject' || paymentStatus === 'cancelled' || paymentStatus === 'expire') {
+        const dornapalExpired = methodStr === 'dornapal' && paymentStatus === 'expire';
+        const retryHref = dornapalExpired ? dornapalRetryHref(flowStr) : '#/recharge';
         const titleText = paymentStatus === 'cancelled'
             ? 'این فاکتور لغو شده است'
             : (paymentStatus === 'expire' ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود');
+        const failureNote = methodStr === 'dornapal' && paymentStatus === 'cancelled'
+            ? 'اگر در مهلت واریز کرده‌اید، تأیید پرداخت همچنان پیگیری می‌شود.'
+            : 'این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.';
         view.innerHTML = `
             <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
                 <header class="card-window-bar"><span class="dots"><span></span><span></span><span></span></span><span class="window-url">faoxima/recharge/fail</span></header>
                 <div class="card-body" style="text-align:center;padding:22px">
                     <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">${icon('xCircle', 'class="ico ico-xxl ico-warn"')}</div>
                     <h2 style="margin:6px 0;font-size:18px">${titleText}</h2>
-                    <p class="muted">${methodStr === 'dornapal' ? 'اگر واریز کرده‌اید، تأیید دیرهنگام هنوز به‌صورت خودکار پیگیری می‌شود. در صورت تأیید، نتیجه در ربات به شما اطلاع داده خواهد شد.' : 'این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.'}</p>
+                    <p class="muted">${escapeHtml(dornapalExpired ? statusObj.reason || statusObj.payment_deadline_notice : failureNote)}</p>
                     <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                        <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                        <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                         <a href="#/" class="btn btn-ghost btn-block" style="flex:1">خانه</a>
                     </div>
                 </div>
@@ -193,6 +198,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
         dornapalCard: statusObj.dornapal_card,
         paymentAmount: statusObj.amount,
         paymentExpiresAtSec: methodStr === 'dornapal' ? Number(statusObj.expires_at || 0) : 0,
+        paymentDeadlineNotice: statusObj.payment_deadline_notice,
         cancelMode: statusObj.cancel_mode,
         checkoutId: methodStr === 'dornapal' ? String(statusObj.checkout_id || '') : '',
         keepMiniAppOpen: isExternalBotGateway,
@@ -231,15 +237,17 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
                 </article>`;
         },
         onFail: (st) => {
+            const dornapalExpired = methodStr === 'dornapal' && st?.payment_status === 'expire';
+            const retryHref = dornapalExpired ? dornapalRetryHref(flowStr) : '#/recharge';
             view.innerHTML = `
                 <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
                     <header class="card-window-bar"><span class="dots"><span></span><span></span><span></span></span><span class="window-url">faoxima/recharge/fail</span></header>
                     <div class="card-body" style="text-align:center;padding:22px">
                         <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">${icon('xCircle', 'class="ico ico-xxl ico-warn"')}</div>
-                        <h2 style="margin:6px 0;font-size:18px">پرداخت ناموفق بود</h2>
-                        <p class="muted">${(st && st.reason) || 'تراکنش تایید نشد'}</p>
+                        <h2 style="margin:6px 0;font-size:18px">${dornapalExpired ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود'}</h2>
+                        <p class="muted">${escapeHtml((st && st.reason) || 'تراکنش تایید نشد')}</p>
                         <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                            <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                            <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                             <a href="#/" class="btn btn-ghost btn-block" style="flex:1">خانه</a>
                         </div>
                     </div>
@@ -259,7 +267,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.90`);
+    url.searchParams.set('v', `${ver}-0.0.91`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 

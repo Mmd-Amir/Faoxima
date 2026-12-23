@@ -67,6 +67,7 @@ export function startGatewayWatch(view, opts) {
         dornapalCard = null,
         paymentAmount = 0,
         paymentExpiresAtSec = 0,
+        paymentDeadlineNotice = '',
         cancelMode = '',
         checkoutId = '',
         keepMiniAppOpen = false,
@@ -153,6 +154,7 @@ export function startGatewayWatch(view, opts) {
                     <h2 style="margin:14px 0 4px;font-size:18px" id="watch-title">${escapeHtml(title)}</h2>
                     <p class="muted" id="watch-subtitle" style="font-size:13px">${escapeHtml(subtitle)}</p>
                     ${dornapalInline ? '<section class="mt-md" id="watch-dornapal-details" aria-label="جزئیات واریز درناپال"></section>' : ''}
+                    ${isDornapal && paymentDeadlineNotice ? `<p class="muted mt-sm">${escapeHtml(paymentDeadlineNotice)}</p>` : ''}
 
                     <div class="watch-countdown mt-md" id="watch-countdown">
                         <span class="glyph">${icon('hourglass', 'class="ico"')}</span>

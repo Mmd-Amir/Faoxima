@@ -301,7 +301,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=8');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=9');
     return _gatewayWatchModulePromise;
 }
 
@@ -450,8 +450,16 @@ function renderGenericSuccess(view, statusObj, opts) {
         </article>`;
 }
 
+export function dornapalRetryHref(flow) {
+    if (flow === 'direct_buy') return '#/buy';
+    if (flow === 'pending_action') return '#/services';
+    return '#/recharge';
+}
+
 function renderGatewayFail(view, statusObj, opts) {
     const reason = statusObj.reason || 'پرداخت تایید نشد';
+    const dornapalExpired = statusObj.method_key === 'dornapal' && statusObj.payment_status === 'expire';
+    const retryHref = dornapalExpired ? dornapalRetryHref(statusObj.flow) : '#/recharge';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
             <header class="card-window-bar">
@@ -462,13 +470,13 @@ function renderGatewayFail(view, statusObj, opts) {
                 <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">
                     ${icon('xCircle', 'class="ico ico-xxl ico-warn"')}
                 </div>
-                <h2 style="margin:6px 0;font-size:18px">پرداخت ناموفق بود</h2>
+                <h2 style="margin:6px 0;font-size:18px">${dornapalExpired ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود'}</h2>
                 <p class="muted">${escapeHtml(reason)}</p>
                 <p class="muted mt-sm" style="font-size:12px">
                     کد پیگیری: <span class="mono">${escapeHtml(statusObj.order_id || '—')}</span>
                 </p>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                    <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                    <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                     <a href="#/" class="btn btn-ghost btn-block" style="flex:1">بازگشت به خانه</a>
                 </div>
             </div>
@@ -594,6 +602,7 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
             dornapalCard: obj.dornapal_card,
             paymentAmount: obj.amount,
             paymentExpiresAtSec: isDornapal ? Number(obj.expires_at || 0) : 0,
+            paymentDeadlineNotice: obj.payment_deadline_notice,
             isCrypto: isCryptoMethod(methodId),
             mode: opts.purchaseUsername ? 'direct_buy' : (isDornapal && opts.servicePayment ? 'pending_action' : 'recharge'),
             method: methodId,

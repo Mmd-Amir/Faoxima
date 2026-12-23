@@ -14,6 +14,7 @@ use Faoxima\Payments\Receipts\ReceiptRetention;
 use Faoxima\Payments\Receipts\ReceiptRuntime;
 use Faoxima\Payments\Receipts\Settings;
 use Faoxima\Payments\Settlement\SettlementRuntime;
+use Faoxima\Telegram\Support\MessageTemplates;
 use PDO;
 use PDOStatement;
 use Throwable;
@@ -158,7 +159,9 @@ final class PaymentExpirer
         if ($result['Payment_Method'] === 'dornapal') {
             if (!empty($result['message_id'])) {
                 Editmessagetext($result['id_user'], $result['message_id'],
-                    'مهلت واریز این فاکتور درناپال پایان یافته است. اگر واریز کرده‌اید، تأیید آن به‌صورت خودکار پیگیری می‌شود.',
+                    MessageTemplates::get('payment_dornapal_expired', [
+                        'deadline_notice' => MessageTemplates::plain('payment_dornapal_deadline_notice'),
+                    ]),
                     json_encode(['inline_keyboard' => [[
                         ['text' => 'بررسی وضعیت', 'callback_data' => 'dornapal_check:' . $result['id_order']],
                     ]]], JSON_UNESCAPED_UNICODE));

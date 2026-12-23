@@ -6,6 +6,7 @@ namespace Faoxima\Api\Handlers;
 
 use Faoxima\Payments\Gateways\Dornapal\Invoices as DornapalInvoices;
 use Faoxima\Payments\Gateways\Dornapal\Presentation as DornapalPresentation;
+use Faoxima\Telegram\Support\MessageTemplates;
 use Throwable;
 
 final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
@@ -267,11 +268,18 @@ final class PaymentStatusHandler extends \Faoxima\Api\Handlers\BaseHandler
             'gateway_url'      => $gatewayUrl,
             'cancel_mode'      => \Faoxima\Payments\Settlement\InvoiceActions::cancellationMode(\Faoxima\Api\Runtime\Db::pdo(), $report),
         ];
-        if ($payload['method_key'] === 'dornapal' && \Faoxima\Api\Runtime\Input::int($this->data, 'include_payment_details', 0) === 1) {
-            $payload['dornapal_inline'] = DornapalPresentation::inlineMode();
-            $payload['dornapal_card'] = $payload['dornapal_inline'] && $gatewayUrl !== ''
-                ? DornapalPresentation::card(DornapalPresentation::details(DornapalInvoices::authority($report), (int) $report['price']))
-                : null;
+        if ($payload['method_key'] === 'dornapal') {
+            $deadlineNotice = MessageTemplates::plain('payment_dornapal_deadline_notice');
+            $payload['payment_deadline_notice'] = $deadlineNotice;
+            if ($paymentStatus === 'expire') {
+                $payload['reason'] = MessageTemplates::plain('payment_dornapal_expired', ['deadline_notice' => $deadlineNotice]);
+            }
+            if (\Faoxima\Api\Runtime\Input::int($this->data, 'include_payment_details', 0) === 1) {
+                $payload['dornapal_inline'] = DornapalPresentation::inlineMode();
+                $payload['dornapal_card'] = $payload['dornapal_inline'] && $gatewayUrl !== ''
+                    ? DornapalPresentation::card(DornapalPresentation::details(DornapalInvoices::authority($report), (int) $report['price']))
+                    : null;
+            }
         }
 
         \Faoxima\Api\Runtime\Response::ok($payload);

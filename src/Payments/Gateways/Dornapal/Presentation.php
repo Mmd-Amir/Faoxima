@@ -4,6 +4,7 @@ namespace Faoxima\Payments\Gateways\Dornapal;
 
 use Faoxima\Core\Database\Db;
 use Faoxima\Payments\Settlement\PendingInvoices;
+use Faoxima\Telegram\Support\MessageTemplates;
 use Throwable;
 
 final class Presentation
@@ -61,6 +62,7 @@ final class Presentation
             [rx_payment_button('dornapal', 'cancel_transaction', ['text' => 'انصراف از پرداخت', 'callback_data' => $cancelCallback])],
         ];
         $summary = "💳 <b>فاکتور درناپال</b>\nشماره فاکتور: <code>{$order}</code>\nمبلغ سفارش: " . number_format($amount) . ' تومان';
+        $deadlineNotice = MessageTemplates::get('payment_dornapal_deadline_notice');
         $sent = null;
         if ($card !== null) {
             $lines = [];
@@ -80,11 +82,12 @@ final class Presentation
             $tehran = (new \DateTimeImmutable('@' . $card['expires_at']))->setTimezone(new \DateTimeZone('Asia/Tehran'));
             $lines[] = 'مهلت واریز به وقت تهران: ' . $tehran->format('H:i');
             $lines[] = 'مبلغ هر انتقال را دقیق وارد کنید. تأیید خودکار است و نیازی به ارسال رسید نیست.';
+            $lines[] = $deadlineNotice;
             $sent = sendmessage($owner, $summary . "\n\n" . implode("\n", $lines),
                 json_encode(['inline_keyboard' => array_merge($copyButtons, $buttons)], JSON_UNESCAPED_UNICODE), 'HTML');
         }
         if (empty($sent['ok'])) {
-            $sent = sendmessage($owner, $summary . "\nمبلغ دقیق کارت‌به‌کارت و مهلت واریز در صفحهٔ پرداخت نمایش داده می‌شود.",
+            $sent = sendmessage($owner, $summary . "\nمبلغ دقیق کارت‌به‌کارت و مهلت واریز در صفحهٔ پرداخت نمایش داده می‌شود.\n\n" . $deadlineNotice,
                 json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE), 'HTML');
         }
         if (!empty($sent['ok']) && !empty($sent['result']['message_id'])) {

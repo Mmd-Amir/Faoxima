@@ -1553,6 +1553,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             'kind' => $inline ? 'dornapal_inline' : 'url',
             'url' => $payment['paymentUrl'],
             'dornapal_card' => $card,
+            'payment_deadline_notice' => \Faoxima\Telegram\Support\MessageTemplates::plain('payment_dornapal_deadline_notice'),
             'amount' => $amount,
             'order_id' => $order,
             'expires_at' => $metadata['dornapal_deadline'],

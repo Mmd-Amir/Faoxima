@@ -2,7 +2,7 @@ import { call } from '../api.js?v=0.0.53';
 import { escapeHtml, copyToClipboard, toast, blobToDataUrl } from '../utils.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, hapticNotify } from '../telegram.js?v=0.0.52';
-import { startGatewayWatch } from './gateway-watch.js?v=8';
+import { startGatewayWatch } from './gateway-watch.js?v=9';
 import { getToken } from '../state.js';
 import { cancelInvoice, showOpenInvoice } from '../payment-view.js?v=3';
 

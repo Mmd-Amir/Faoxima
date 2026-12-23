@@ -998,7 +998,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
     const dornapalInline = isDornapal && obj.kind === 'dornapal_inline';
     if (obj.url && !dornapalInline) openLink(obj.url);
     try {
-        const mod = await import( './gateway-watch.js?v=8');
+        const mod = await import( './gateway-watch.js?v=9');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {
@@ -1025,6 +1025,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
             dornapalCard: obj.dornapal_card,
             paymentAmount: obj.amount,
             paymentExpiresAtSec: isDornapal ? Number(obj.expires_at || 0) : 0,
+            paymentDeadlineNotice: obj.payment_deadline_notice,
             isCrypto,
             mode: 'recharge',
             method: methodId,
@@ -1054,6 +1055,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
                     </article>`;
             },
             onFail: (st) => {
+                const dornapalExpired = isDornapal && st.payment_status === 'expire';
                 view.innerHTML = `
                     <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
                         <header class="card-window-bar">
@@ -1064,11 +1066,11 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
                             <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">
                                 ${icon('xCircle', 'class="ico ico-xxl ico-warn"')}
                             </div>
-                            <h2 style="margin:6px 0;font-size:18px">پرداخت ناموفق بود</h2>
+                            <h2 style="margin:6px 0;font-size:18px">${dornapalExpired ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود'}</h2>
                             <p class="muted">${escapeHtml(st.reason || 'تراکنش تایید نشد')}</p>
                             <p class="muted mt-sm" style="font-size:12px">کد فاکتور: <span class="mono">${escapeHtml(st.order_id || '—')}</span></p>
                             <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                                <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                                <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                                 <a href="#/" class="btn btn-ghost btn-block" style="flex:1">بازگشت به خانه</a>
                             </div>
                         </div>
