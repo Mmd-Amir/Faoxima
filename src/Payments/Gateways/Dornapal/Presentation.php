@@ -57,7 +57,6 @@ final class Presentation
         }
         $cancelCallback = 'payinv:ask:' . $order . ($retryContext === '' ? '' : ':dornapal:' . $retryContext);
         $buttons = [
-            [rx_payment_button('dornapal', 'pay_link', ['text' => 'باز کردن صفحهٔ پرداخت', 'url' => $payment['paymentUrl']])],
             [rx_payment_button('dornapal', 'check_status', ['text' => 'بررسی وضعیت پرداخت', 'callback_data' => 'dornapal_check:' . $order])],
             [rx_payment_button('dornapal', 'cancel_transaction', ['text' => 'انصراف از پرداخت', 'callback_data' => $cancelCallback])],
         ];
@@ -87,6 +86,7 @@ final class Presentation
                 json_encode(['inline_keyboard' => array_merge($copyButtons, $buttons)], JSON_UNESCAPED_UNICODE), 'HTML');
         }
         if (empty($sent['ok'])) {
+            array_unshift($buttons, [rx_payment_button('dornapal', 'pay_link', ['text' => 'باز کردن صفحهٔ پرداخت', 'url' => $payment['paymentUrl']])]);
             $sent = sendmessage($owner, $summary . "\nمبلغ دقیق کارت‌به‌کارت و مهلت واریز در صفحهٔ پرداخت نمایش داده می‌شود.\n\n" . $deadlineNotice,
                 json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE), 'HTML');
         }

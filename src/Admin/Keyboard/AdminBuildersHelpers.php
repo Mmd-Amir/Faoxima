@@ -115,7 +115,7 @@ final class AdminBuildersHelpers
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'dornapal_admin:menu'],
             ['text' => \Faoxima\Payments\Gateways\Dornapal\Client::isReady() ? $statusOn : $statusOff, 'callback_data' => "editpayment-dornapal-$dornapalStatus"],
-            ['text' => '💳 درناپال', 'callback_data' => 'dornapal_admin:menu'],
+            ['text' => '🕊️ درناپال', 'callback_data' => 'dornapal_admin:menu'],
         ],
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'resideshsetting'],
