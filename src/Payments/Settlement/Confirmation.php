@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class Confirmation
 {
-    public static function recordPaid($runtimePdo, PDO $pdo, string $orderId): array
+    public static function recordPaid($runtimePdo, PDO $pdo, string $orderId, bool $verifiedDornapal = false): array
     {
         if (!$pdo->inTransaction()) {
             if (!\Faoxima\Payments\Fulfillment\Schema::ensureSchema($runtimePdo)) {
@@ -44,7 +44,9 @@ final class Confirmation
                 throw new RuntimeException('cron_window_elapsed');
             }
             $currentStatus = strtolower(trim((string)($report['payment_Status'] ?? '')));
-            if ($currentStatus === 'cancelled') {
+            $allowAbandoned = $verifiedDornapal && ($report['Payment_Method'] ?? '') === 'dornapal'
+                && !empty($report['dornapal_abandoned_at']);
+            if ($currentStatus === 'cancelled' && !$allowAbandoned) {
                 throw new RuntimeException('cancelled');
             }
 
@@ -64,9 +66,9 @@ final class Confirmation
                 $now = time();
                 $atomic = $pdo->prepare(
                     "UPDATE Payment_report SET payment_Status = 'paid' "
-                    . "WHERE id_order = ? AND LOWER(COALESCE(payment_Status, '')) <> 'cancelled' AND COALESCE(direct_payment_done, 0) = 0"
+                    . "WHERE id_order = ? AND (LOWER(COALESCE(payment_Status, '')) <> 'cancelled' OR ? = 1) AND COALESCE(direct_payment_done, 0) = 0"
                 );
-                if (!$atomic->execute([$orderId])) {
+                if (!$atomic->execute([$orderId, (int) $allowAbandoned])) {
                     throw new RuntimeException('paid_status_not_persisted');
                 }
                 $transitioned = $atomic->rowCount() > 0;
@@ -151,7 +153,7 @@ final class Confirmation
             return ['ok' => false, 'reason' => 'pdo unavailable'];
         }
 
-        $recorded = self::recordPaid($runtimePdo, $pdo, $orderId);
+        $recorded = self::recordPaid($runtimePdo, $pdo, $orderId, !empty($reportData['verified_dornapal']));
         if (!$recorded['ok']) {
             return $recorded;
         }
@@ -184,6 +186,10 @@ final class Confirmation
             }
         }
 
+        if (($report['Payment_Method'] ?? '') === 'dornapal' && !empty($report['dornapal_abandoned_at'])) {
+            $cashbackKey = '';
+            $reportData['extra_lines'][] = '⏰ تأیید پس از انصراف محلی';
+        }
         \Faoxima\Payments\Recovery\RecoveryFlow::rememberCashback($orderId, $cashbackKey);
         [$deliveryStatus, $delivered] = self::attemptDelivery($orderId, $report, $wasDelivered);
 

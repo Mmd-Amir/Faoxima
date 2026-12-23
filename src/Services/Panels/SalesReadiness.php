@@ -498,6 +498,7 @@ final class SalesReadiness
                 ? ['name' => 'آبان گیت وی', 's' => 'ok', 'm' => 'فعال با آدرس https و کلید معتبر.', 'first_hidden' => false]
                 : ['name' => 'آبان گیت وی', 's' => 'fail', 'm' => 'فعال است اما آدرس https یا کلید ثبت نشده است.', 'first_hidden' => false];
         }
+        $gateway('درناپال', $v('statusdornapal') === 'ondornapal', ['کلید پذیرنده' => 'apidornapal', 'کلید وب‌هوک' => 'dornapal_webhook_secret']);
         if ($v('statusresidesh') === 'onresidesh') {
             $ready = method_exists(\Faoxima\Payments\Gateways\GatewayRuntime::class, 'resideshIsReady') ? \Faoxima\Payments\Gateways\GatewayRuntime::resideshIsReady() : (stripos(trim($v('urlresidesh')), 'https://') === 0 && !self::rx_sr_blank($v('apiresidesh')));
             $methods[] = $ready

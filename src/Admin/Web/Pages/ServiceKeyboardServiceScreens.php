@@ -243,7 +243,7 @@ final class ServiceKeyboardServiceScreens
         $gatewayInternalLabels = [
             'rialit' => 'ریالیت', 'tetraminator' => 'تترامیناتور', 'zarinpal' => 'زرین‌پال', 'plisio' => 'Plisio', 'nowpayment' => 'NowPayments',
             'iranpay2' => 'ترونادو', 'blupal' => 'بلوپال', 'cubepay' => 'کیوب‌پی',
-            'variza' => 'واریزا', 'abangateway' => 'آبان گیت‌وی', 'residesh' => 'رسیدش',
+            'variza' => 'واریزا', 'abangateway' => 'آبان گیت‌وی', 'residesh' => 'رسیدش', 'dornapal' => 'درناپال',
             'tonpay' => 'تون‌پی — لینک و پیگیری', 'atlaspay' => 'اطلس‌پی — لینک و پیگیری', 'blufox' => 'بلو فاکس',
             'startelegrams' => 'ستاره تلگرام', 'pending' => 'فهرست تراکنش‌های در انتظار',
         ];

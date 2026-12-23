@@ -39,6 +39,7 @@ final class Eligibility
         'uptime_panel' => 'روشن بودن «آپتایم پنل» در بخش کرون‌ها و زمان‌بندی',
         'fx_rate_sync' => 'روشن بودن «قیمت‌گذاری دلاری» در حداقل یک پنل',
         'customgatewaycheck' => 'فعال بودن حداقل یک درگاه سفارشی API یا وجود پرداخت باز آن',
+        'dornapalcheck' => 'فعال بودن درناپال یا وجود پرداخت درناپال در پنجرهٔ بازیابی',
     ];
 
     private const FIXED_SCHEDULES = [
@@ -140,6 +141,8 @@ final class Eligibility
         $result['uptime_panel'] = self::cronSwitchEnabled($pdo, 'uptime_panel');
         $result['fx_rate_sync'] = ExchangePricing::fxEnabledPanelConfigs($pdo) !== [];
         $result['customgatewaycheck'] = \Faoxima\Payments\Gateways\CustomGateway\Store::cronEligible($pdo);
+        $result['dornapalcheck'] = \Faoxima\Payments\Gateways\Dornapal\Client::canVerify()
+            && (\Faoxima\Payments\Gateways\Dornapal\Client::isReady() || Schedules::rx_cron_job_work_available('dornapalcheck', $pdo, false) !== false);
         return $result;
     }
 

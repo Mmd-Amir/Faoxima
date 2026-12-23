@@ -23,6 +23,7 @@ final class GatewayOrder
         'variza' => ['statusvariza', 'onvariza', 'variza', '💳 واریزا'],
         'abangateway' => ['statusabangateway', 'onabangateway', 'abangateway', '💳 آبان گیت وی'],
         'residesh' => ['statusresidesh', 'onresidesh', 'residesh', '💳 رسیدش'],
+        'dornapal' => ['statusdornapal', 'ondornapal', 'dornapal', '💳 درناپال'],
         'atlaspay' => ['statusatlaspay', 'onatlaspay', 'atlaspay', '🌐 اطلس‌پی'],
         'zarinpal' => ['zarinpalstatus', 'onzarinpal', 'zarinpal', '🟡 زرین پال'],
         'paymentnotverify' => ['paymentstatussnotverify', 'onverifypay', 'textpaymentnotverify', 'درگاه ریالی'],

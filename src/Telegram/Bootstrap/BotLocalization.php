@@ -179,6 +179,7 @@ final class BotLocalization
             'variza' => '',
             'abangateway' => '',
             'residesh' => '',
+            'dornapal' => '💳 درناپال',
             'atlaspay' => '',
             'zarinpal' => '',
             'textsnowpayment' => '',

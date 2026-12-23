@@ -14,6 +14,7 @@ use Faoxima\Payments\Receipts\ReceiptRetention;
 use Faoxima\Payments\Receipts\ReceiptRuntime;
 use Faoxima\Payments\Receipts\Settings;
 use Faoxima\Payments\Settlement\SettlementRuntime;
+use Faoxima\Telegram\Support\MessageTemplates;
 use PDO;
 use PDOStatement;
 use Throwable;
@@ -22,7 +23,7 @@ final class PaymentExpirer
 {
     private const BUTTON_TEXT_KEYS = [
         'carttocart', 'textnowpayment', 'textnowpaymenttron', 'iranpay2', 'iranpay3', 'tonpay', 'rialit', 'tetraminator', 'cubepay',
-        'blupal', 'variza', 'abangateway', 'residesh', 'atlaspay', 'aqayepardakht', 'zarinpal', 'zarinpay', 'perfectmoney',
+        'blupal', 'variza', 'abangateway', 'residesh', 'dornapal', 'atlaspay', 'aqayepardakht', 'zarinpal', 'zarinpay', 'perfectmoney',
         'text_fq', 'textpaymentnotverify', 'textrequestagent', 'textpanelagent', 'text_wheel_luck',
         'text_star_telegram', 'textsnowpayment',
     ];
@@ -91,8 +92,8 @@ final class PaymentExpirer
         try {
             $hasCardVerification = method_exists(ReceiptRuntime::class, 'rx_sbv_has_schema') && Settings::hasSchema($pdo);
             $sql = $hasCardVerification
-                ? "SELECT id, id_order, id_user, Payment_Method, price, time, message_id FROM Payment_report WHERE payment_Status = 'Unpaid' AND (crypto_currency IS NULL OR crypto_currency = '') AND Payment_Method NOT IN ('tonpay','rialit','tetraminator','blufox','customgw') AND (atlaspay_gateway_mode IS NULL OR atlaspay_gateway_mode <> 'custom') AND (payment_processing_version IS NULL OR payment_processing_version < 2 OR (COALESCE(atlaspay_local_state,'') <> 'manual_review' AND COALESCE(tronado_local_state,'') NOT IN ('manual_review','dispute_review'))) AND ((time < :cutoff AND NOT EXISTS (SELECT 1 FROM card_sms_payment csp WHERE csp.id_order = Payment_report.id_order)) OR EXISTS (SELECT 1 FROM card_sms_payment csp2 WHERE csp2.id_order = Payment_report.id_order AND csp2.state = 'open' AND csp2.deposit_id IS NULL AND csp2.expires_at + :grace <= :nowts)) AND id > :cursor AND id <= :ceiling ORDER BY id ASC LIMIT 120"
-                : "SELECT id, id_order, id_user, Payment_Method, price, time, message_id FROM Payment_report WHERE time < :cutoff AND payment_Status = 'Unpaid' AND (crypto_currency IS NULL OR crypto_currency = '') AND Payment_Method NOT IN ('tonpay','rialit','tetraminator','blufox','customgw') AND (atlaspay_gateway_mode IS NULL OR atlaspay_gateway_mode <> 'custom') AND (payment_processing_version IS NULL OR payment_processing_version < 2 OR (COALESCE(atlaspay_local_state,'') <> 'manual_review' AND COALESCE(tronado_local_state,'') NOT IN ('manual_review','dispute_review'))) AND id > :cursor AND id <= :ceiling ORDER BY id ASC LIMIT 120";
+                ? "SELECT id, id_order, id_user, Payment_Method, price, time, message_id FROM Payment_report WHERE payment_Status = 'Unpaid' AND (crypto_currency IS NULL OR crypto_currency = '') AND Payment_Method NOT IN ('tonpay','rialit','tetraminator','blufox','customgw') AND (atlaspay_gateway_mode IS NULL OR atlaspay_gateway_mode <> 'custom') AND (payment_processing_version IS NULL OR payment_processing_version < 2 OR (COALESCE(atlaspay_local_state,'') <> 'manual_review' AND COALESCE(tronado_local_state,'') NOT IN ('manual_review','dispute_review'))) AND ((Payment_Method = 'dornapal' AND dornapal_deadline > 0 AND dornapal_deadline + 600 <= UNIX_TIMESTAMP()) OR (Payment_Method <> 'dornapal' AND ((time < :cutoff AND NOT EXISTS (SELECT 1 FROM card_sms_payment csp WHERE csp.id_order = Payment_report.id_order)) OR EXISTS (SELECT 1 FROM card_sms_payment csp2 WHERE csp2.id_order = Payment_report.id_order AND csp2.state = 'open' AND csp2.deposit_id IS NULL AND csp2.expires_at + :grace <= :nowts)))) AND id > :cursor AND id <= :ceiling ORDER BY id ASC LIMIT 120"
+                : "SELECT id, id_order, id_user, Payment_Method, price, time, message_id FROM Payment_report WHERE ((Payment_Method <> 'dornapal' AND time < :cutoff) OR (Payment_Method = 'dornapal' AND dornapal_deadline > 0 AND dornapal_deadline + 600 <= UNIX_TIMESTAMP())) AND payment_Status = 'Unpaid' AND (crypto_currency IS NULL OR crypto_currency = '') AND Payment_Method NOT IN ('tonpay','rialit','tetraminator','blufox','customgw') AND (atlaspay_gateway_mode IS NULL OR atlaspay_gateway_mode <> 'custom') AND (payment_processing_version IS NULL OR payment_processing_version < 2 OR (COALESCE(atlaspay_local_state,'') <> 'manual_review' AND COALESCE(tronado_local_state,'') NOT IN ('manual_review','dispute_review'))) AND id > :cursor AND id <= :ceiling ORDER BY id ASC LIMIT 120";
             $stmt = $pdo->prepare($sql);
             $rows = CronBatches::rx_cron_payment_cursor_page($pdo, 'payment_expire', static function (string $after, $ceiling) use ($stmt, $cutoff, $hasCardVerification): array {
                 $params = [':cutoff' => $cutoff, ':cursor' => $after, ':ceiling' => $ceiling];
@@ -154,6 +155,18 @@ final class PaymentExpirer
         if (method_exists(SettlementRuntime::class, 'rx_release_unpaid_discount')) {
             $reference = Formatting::isValidDate($result['time'] ?? '') ? strtotime(str_replace('/', '-', (string) $result['time'])) : null;
             SettlementRuntime::rx_release_unpaid_discount((string) $result['id_user'], null, $reference ?: null);
+        }
+        if ($result['Payment_Method'] === 'dornapal') {
+            if (!empty($result['message_id'])) {
+                Editmessagetext($result['id_user'], $result['message_id'],
+                    MessageTemplates::get('payment_dornapal_expired', [
+                        'deadline_notice' => MessageTemplates::plain('payment_dornapal_deadline_notice'),
+                    ]),
+                    json_encode(['inline_keyboard' => [[
+                        ['text' => 'بررسی وضعیت', 'callback_data' => 'dornapal_check:' . $result['id_order']],
+                    ]]], JSON_UNESCAPED_UNICODE));
+            }
+            return;
         }
         deletemessage($result['id_user'], $result['message_id']);
     }

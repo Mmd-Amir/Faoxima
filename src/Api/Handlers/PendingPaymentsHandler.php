@@ -28,7 +28,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                              AND payment_Status = 'cancelled' AND tonpay_remote_status = 'pending'))
                     AND (Payment_Method <> 'rialit' OR COALESCE(rialit_abandoned_at, 0) = 0)
                     AND (Payment_Method <> 'tetraminator' OR COALESCE(tetraminator_abandoned_at, 0) = 0)
-                    AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','Currency Rial 2','tonpay','rialit','tetraminator','cubepay','residesh','blupal','variza','abangateway','atlaspay','blufox','zarinpal','Star Telegram','paymentnotverify','manual crypto recheck')
+                    AND Payment_Method IN ('plisio','nowpayment','digitaltron','arze digital offline','iranpay2','Currency Rial 2','tonpay','rialit','tetraminator','cubepay','residesh','dornapal','blupal','variza','abangateway','atlaspay','blufox','zarinpal','Star Telegram','paymentnotverify','manual crypto recheck')
                     AND COALESCE(direct_payment_done, 0) = 0
                   ORDER BY id DESC
                   LIMIT 20",
@@ -81,6 +81,8 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     return !empty($labels['variza']) ? $labels['variza'] : 'واریزا';
                 case 'abangateway':
                     return !empty($labels['abangateway']) ? $labels['abangateway'] : 'آبان گیت وی';
+                case 'dornapal':
+                    return $labels['dornapal'] ?? 'درناپال';
                 case 'residesh':
                     return !empty($labels['residesh']) ? $labels['residesh'] : 'رسیدش';
                 case 'atlaspay':
@@ -129,15 +131,18 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 if (trim((string)($r['blupal_invoice_id'] ?? '')) === '') continue;
             } elseif ($methodLc === 'atlaspay') {
                 if (trim((string)($r['atlaspay_order_id'] ?? '')) === '') continue;
-            } elseif (in_array($methodLc, ['plisio', 'nowpayment', 'digitaltron', 'iranpay2', 'variza', 'abangateway', 'residesh'], true)) {
+            } elseif (in_array($methodLc, ['plisio', 'nowpayment', 'digitaltron', 'iranpay2', 'variza', 'abangateway', 'residesh', 'dornapal'], true)) {
                 if ($decVal === '' && $methodLc !== 'digitaltron') continue;
             }
 
-            if (strtolower((string) $r['payment_Status']) === 'unpaid' && $createdAt + self::MAX_AGE_SEC < $now && !($methodLc === 'tonpay' && (string) ($r['payment_Status'] ?? '') !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport') && \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']) !== null)) continue;
+            if ($methodLc !== 'dornapal' && strtolower((string) $r['payment_Status']) === 'unpaid' && $createdAt + self::MAX_AGE_SEC < $now && !($methodLc === 'tonpay' && (string) ($r['payment_Status'] ?? '') !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport') && \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']) !== null)) continue;
 
             $status = (string)($r['payment_Status'] ?? '');
             $windowSec = $this->methodWindow($method, false);
             $expiresAt = $createdAt + $windowSec;
+            if ($methodLc === 'dornapal') {
+                $expiresAt = (int) $r['dornapal_deadline'];
+            }
             if ($methodLc === 'tonpay' && $status !== 'expire' && method_exists(\Faoxima\Payments\Gateways\Tonpay\BotRuntime::class, 'tonpayCustomFetchReport')) {
                 $customRow = \Faoxima\Payments\Gateways\Tonpay\PaymentOrders::fetchReport(\Faoxima\Api\Runtime\Db::pdo(), (string) $r['id_order']);
                 if ($customRow !== null) {
@@ -191,7 +196,7 @@ final class PendingPaymentsHandler extends \Faoxima\Api\Handlers\BaseHandler
                     && strtolower(trim((string) ($r['tetraminator_status'] ?? ''))) !== 'paid';
                 $tetraminatorAwaitingResult = !$tetraminatorLinkAvailable;
             }
-            if (strtolower($status) === 'unpaid' && $expiresAt < $now && !$summary['resumable']
+            if (strtolower($status) === 'unpaid' && $expiresAt + ($methodLc === 'dornapal' ? 600 : 0) < $now && !$summary['resumable']
                 && !in_array($methodLc, ['rialit', 'tetraminator', 'blufox'], true)) {
                 continue;
             }

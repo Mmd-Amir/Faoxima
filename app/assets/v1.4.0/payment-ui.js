@@ -16,6 +16,7 @@ export function iconForMethod(m) {
     if (id === 'blupal')               return 'tronado';
     if (id === 'variza')               return 'tronado';
     if (id === 'abangateway')          return 'tronado';
+    if (id === 'dornapal')           return 'tronado';
     if (id === 'residesh')          return 'tronado';
     if (id === 'atlaspay')             return 'tronado';
     if (id === 'blufox')               return 'creditCard';
@@ -47,6 +48,7 @@ export function methodLabel(m) {
     if (id === 'blupal')                    return 'بلوپال';
     if (id === 'variza')                    return 'واریزا';
     if (id === 'abangateway')               return 'آبان گیت وی';
+    if (id === 'dornapal')                return 'درناپال';
     if (id === 'residesh')               return 'رسیدش';
     if (id === 'atlaspay')                  return 'اطلس‌پی';
     if (id === 'zarinpal')                  return 'زرین‌پال';
@@ -299,7 +301,7 @@ export function wireCardToCard(view, d, opts = {}) {
 let _gatewayWatchModulePromise = null;
 function loadGatewayWatch() {
     if (_gatewayWatchModulePromise) return _gatewayWatchModulePromise;
-    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=6');
+    _gatewayWatchModulePromise = import('./pages/gateway-watch.js?v=11');
     return _gatewayWatchModulePromise;
 }
 
@@ -327,7 +329,7 @@ function isAutoConfirmGateway(methodId) {
     return (
         id === 'plisio' || id === 'nowpayment' || id === 'digitaltron' ||
         id.startsWith('iranpay') || id === 'tonpay' || id === 'rialit' || id === 'tetraminator' || id === 'cubepay' ||
-        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'residesh' || id === 'atlaspay' ||
+        id === 'zarinpal' || id === 'blupal' || id === 'variza' || id === 'abangateway' || id === 'residesh' || id === 'dornapal' || id === 'atlaspay' ||
         id.startsWith('cgw_')
     );
 }
@@ -341,6 +343,7 @@ function gatewayTimeoutSec(methodId) {
     const id = String(methodId || '').toLowerCase();
     if (id === 'cubepay') return 3600;
     if (id === 'variza') return 3600;
+    if (id === 'dornapal') return 4200;
     if (id === 'atlaspay') return 1200;
     if (id === 'tonpay') return 86400;
     if (id === 'rialit') return 1800;
@@ -351,7 +354,12 @@ function gatewayTimeoutSec(methodId) {
 
 
 function renderGatewaySuccess(view, statusObj, opts) {
-    const isDirectBuy = !!opts.purchaseUsername;
+    const isDornapal = statusObj.method_key === 'dornapal';
+    if (isDornapal && statusObj.flow === 'pending_action') {
+        renderServicePaymentSuccess(view, statusObj);
+        return;
+    }
+    const isDirectBuy = !!opts.purchaseUsername && !(isDornapal && statusObj.fulfillment_state === 'wallet_credit');
     if (isDirectBuy) {
         if (statusObj.is_service_ready && statusObj.service) {
             loadSuccessModule().then((mod) => {
@@ -376,7 +384,24 @@ function renderGatewaySuccess(view, statusObj, opts) {
     renderGenericSuccess(view, statusObj, opts);
 }
 
+export function renderServicePaymentSuccess(view, statusObj) {
+    const title = {
+        getextenduser: 'پرداخت تمدید سرویس تأیید شد',
+        getextravolumeuser: 'پرداخت حجم اضافه تأیید شد',
+        getextratimeuser: 'پرداخت زمان اضافه تأیید شد',
+    }[statusObj.pending_action] || 'پرداخت سرویس تأیید شد';
+    const tracking = statusObj.tracking_code || statusObj.order_id || '—';
+    view.innerHTML = paymentResultHtml({
+        tone: 'success',
+        title,
+        text: 'نتیجهٔ اعمال روی سرویس در ربات و صفحهٔ سرویس قابل مشاهده است.',
+        orderId: tracking,
+        actions: [{ href: '#/services', label: 'بازگشت به سرویس‌ها', kind: 'primary' }],
+    });
+}
+
 function renderFulfillmentPending(view, statusObj) {
+    const tracking = (statusObj.method_key === 'dornapal' && statusObj.tracking_code) || statusObj.order_id || '—';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="warning">
             <header class="card-window-bar">
@@ -391,7 +416,7 @@ function renderFulfillmentPending(view, statusObj) {
                 <p class="muted">سرویس شما در حال آماده‌سازی است و هنوز فعال‌شدن آن تایید نشده است. نتیجه نهایی در بخش سفارش‌های شما نمایش داده می‌شود.</p>
                 <div class="kv mt-md">
                     <span class="kv-label">کد پیگیری</span>
-                    <span class="kv-value mono gold">${escapeHtml(statusObj.order_id || '—')}</span>
+                    <span class="kv-value mono gold">${escapeHtml(tracking)}</span>
                 </div>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                     <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
@@ -403,6 +428,7 @@ function renderFulfillmentPending(view, statusObj) {
 
 function renderGenericSuccess(view, statusObj, opts) {
     const amount = Number(statusObj.amount || 0).toLocaleString('en-US');
+    const tracking = (statusObj.method_key === 'dornapal' && statusObj.tracking_code) || statusObj.order_id || '—';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="success">
             <header class="card-window-bar">
@@ -417,7 +443,7 @@ function renderGenericSuccess(view, statusObj, opts) {
                 <p class="muted">مبلغ ${escapeHtml(amount)} تومان به حساب شما اضافه شد.</p>
                 <div class="kv mt-md">
                     <span class="kv-label">کد پیگیری</span>
-                    <span class="kv-value mono gold">${escapeHtml(statusObj.order_id || '—')}</span>
+                    <span class="kv-value mono gold">${escapeHtml(tracking)}</span>
                 </div>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                     <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
@@ -427,8 +453,16 @@ function renderGenericSuccess(view, statusObj, opts) {
         </article>`;
 }
 
+export function dornapalRetryHref(flow) {
+    if (flow === 'direct_buy') return '#/buy';
+    if (flow === 'pending_action') return '#/services';
+    return '#/recharge';
+}
+
 function renderGatewayFail(view, statusObj, opts) {
     const reason = statusObj.reason || 'پرداخت تایید نشد';
+    const dornapalExpired = statusObj.method_key === 'dornapal' && statusObj.payment_status === 'expire';
+    const retryHref = dornapalExpired ? dornapalRetryHref(statusObj.flow) : '#/recharge';
     view.innerHTML = `
         <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
             <header class="card-window-bar">
@@ -439,13 +473,13 @@ function renderGatewayFail(view, statusObj, opts) {
                 <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">
                     ${icon('xCircle', 'class="ico ico-xxl ico-warn"')}
                 </div>
-                <h2 style="margin:6px 0;font-size:18px">پرداخت ناموفق بود</h2>
+                <h2 style="margin:6px 0;font-size:18px">${dornapalExpired ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود'}</h2>
                 <p class="muted">${escapeHtml(reason)}</p>
                 <p class="muted mt-sm" style="font-size:12px">
                     کد پیگیری: <span class="mono">${escapeHtml(statusObj.order_id || '—')}</span>
                 </p>
                 <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                    <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                    <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                     <a href="#/" class="btn btn-ghost btn-block" style="flex:1">بازگشت به خانه</a>
                 </div>
             </div>
@@ -552,7 +586,9 @@ export function startAtlaspayCustomFlow(rootView, obj, opts = {}) {
 export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
     const orderId = String(obj.order_id || '');
     const url = String(obj.url || '');
-    if (url) openLink(url);
+    const isDornapal = methodId === 'dornapal';
+    const dornapalInline = isDornapal && obj.kind === 'dornapal_inline';
+    if (url && !dornapalInline) openLink(url);
 
 
     const watchHost = rootView || (opts.host ? opts.host : null);
@@ -562,13 +598,19 @@ export function startUrlGatewayFlow(rootView, methodId, obj, opts = {}) {
         if (!mod || typeof mod.startGatewayWatch !== 'function') return;
         const cleanup = mod.startGatewayWatch(watchHost, {
             orderId,
-            title: isCryptoMethod(methodId) ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…',
+            title: dornapalInline ? 'پرداخت با درناپال' : (isCryptoMethod(methodId) ? 'در انتظار تایید پرداخت ارزی…' : 'در انتظار تایید پرداخت…'),
             subtitle: (!url && String(methodId).startsWith('cgw_') && obj.message) ? String(obj.message).replace(/^⏳\s*/, '') : 'به‌محض تایید درگاه، صفحه به‌روزرسانی می‌شود.',
             gatewayUrl: url,
+            dornapalInline,
+            dornapalCard: obj.dornapal_card,
+            paymentAmount: obj.amount,
+            paymentExpiresAtSec: isDornapal ? Number(obj.expires_at || 0) : 0,
+            paymentDeadlineNotice: obj.payment_deadline_notice,
             isCrypto: isCryptoMethod(methodId),
-            mode: opts.purchaseUsername ? 'direct_buy' : 'recharge',
+            mode: opts.purchaseUsername ? 'direct_buy' : (isDornapal && opts.servicePayment ? 'pending_action' : 'recharge'),
             method: methodId,
             timeoutSec: gatewayTimeoutSec(methodId),
+            checkoutId: methodId === 'dornapal' ? String(obj.checkout_id || '') : '',
             expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
             pollEverySec: 5,
             onSuccess: (statusObj) => renderGatewaySuccess(watchHost, statusObj, opts),
@@ -809,7 +851,7 @@ export function handleInitResult(view, methodId, obj, opts = {}) {
         return;
     }
 
-    if (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_'))) {
+    if (obj.kind === 'dornapal_inline' || (obj.kind === 'url' && (obj.url || methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')))) {
 
         if ($form) $form.innerHTML = '';
 

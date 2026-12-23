@@ -241,6 +241,9 @@ final class RecoveryFlow
             \Faoxima\Payments\Receipts\ReceiptAudit::cashback($pdo, $payment, true);
             return;
         }
+        if (($payment['Payment_Method'] ?? '') === 'dornapal' && !empty($payment['dornapal_abandoned_at'])) {
+            return;
+        }
         $key = trim((string) ($row['cashback_key'] ?? ''));
         if ($key === '') {
             $key = match (strtolower((string) ($payment['Payment_Method'] ?? ''))) {
@@ -251,6 +254,7 @@ final class RecoveryFlow
                 'tonpay' => 'chashbacktonpay',
                 'abangateway' => 'chashbackabangateway',
                 'residesh' => 'chashbackresidesh',
+                'dornapal' => 'chashbackdornapal',
                 default => '',
             };
         }

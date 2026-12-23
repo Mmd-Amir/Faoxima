@@ -125,6 +125,7 @@ final class ServiceKeyboardRequest
                     'variza'           => '💳 واریزا',
                     'abangateway'      => '💳 آبان گیت‌وی',
                     'residesh'      => '💳 رسیدش',
+                    'dornapal' => '💳 درناپال',
                     'atlaspay'         => '🌐 اطلس‌پی',
                     'iranpay3'         => '🟢 ارزی ریالی ۳',
                     'aqayepardakht'    => '💜 آقای پرداخت',

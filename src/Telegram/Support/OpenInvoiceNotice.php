@@ -153,6 +153,9 @@ final class OpenInvoiceNotice
         } elseif (($url = InvoiceActions::link($row)) !== '') {
             $rows[] = [['text' => MessageTemplates::plain($label), 'url' => $url]];
         }
+        if ($method === 'dornapal' && in_array(strtolower($summary['status']), ['unpaid', 'cancelled', 'expire'], true)) {
+            $rows[] = [self::button('payment_open_status_btn', 'dornapal_check:' . $order)];
+        }
         $url = 'https://' . trim((string) $domainhosts) . '/app/#/watch/' . rawurlencode($order);
         if (!empty($domainhosts) && filter_var($url, FILTER_VALIDATE_URL)) {
             $rows[] = [[

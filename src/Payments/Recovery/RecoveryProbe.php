@@ -23,6 +23,9 @@ final class RecoveryProbe
             return 'wallet_credit';
         }
         if ((int) ($payment['direct_payment_done'] ?? 0) === 1) {
+            if (($payment['Payment_Method'] ?? '') === 'dornapal' && !empty($payment['dornapal_abandoned_at'])) {
+                return 'wallet_credit';
+            }
             return self::refundMarked($payment) ? 'refunded' : 'delivered';
         }
         if (is_array($pf) && (string) ($pf['state'] ?? '') === 'completed') {

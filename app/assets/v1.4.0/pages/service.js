@@ -8,7 +8,7 @@ import {
 import { hapticImpact, hapticNotify, showConfirm, openLink, supportsNativeDownload, downloadFileNative } from '../telegram.js?v=0.0.52';
 import { icon } from '../icons.js?v=0.0.52';
 import { showVerifyPending } from '../card-verify.js?v=0.0.11';
-import { renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml } from '../payment-ui.js?v=0.0.87';
+import { renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml } from '../payment-ui.js?v=0.0.93';
 
 const ALL_ACTIONS = [
     { id: 'renew',           label: 'تمدید سرویس',            ico: 'rotate',     cls: '', inline: true  },
@@ -2093,6 +2093,7 @@ async function renderRenewInlinePayment($panel, pay, reload) {
             });
             const obj = r?.obj || {};
             handleInitResult($host, method.id, obj, {
+                servicePayment: true,
                 successText: 'پس از تأیید ادمین، سرویس شما به‌صورت خودکار تمدید خواهد شد.',
                 successCta:  { href: '#/services', label: 'بازگشت به سرویس‌ها' },
             });
@@ -2485,6 +2486,7 @@ async function renderExtraInlinePayment($host, pay, reload, $panel, kind) {
             });
             const obj = r?.obj || {};
             handleInitResult($host, method.id, obj, {
+                servicePayment: true,
                 successText: 'پس از تأیید ادمین، خرید شما به‌صورت خودکار اعمال خواهد شد.',
                 successCta:  { href: '#/services', label: 'بازگشت به سرویس‌ها' },
             });

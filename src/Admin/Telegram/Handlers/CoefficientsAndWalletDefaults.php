@@ -201,6 +201,22 @@ final class CoefficientsAndWalletDefaults
                     $valuenew = "onabangateway";
                 }
                 \Faoxima\Core\Database\Db::update("PaySetting", "ValuePay", $valuenew, "NamePay", "statusabangateway");
+            } elseif ($type === 'dornapal') {
+                global $adminrulecheck;
+                if (($adminrulecheck['rule'] ?? '') !== 'administrator') {
+                    return;
+                }
+                $current = \Faoxima\Core\Database\Db::getPaySettingValue('statusdornapal', 'offdornapal');
+                if ($current !== $value) {
+                    return;
+                }
+                if ($current !== 'ondornapal' && (!\Faoxima\Payments\Gateways\Dornapal\Client::canVerify()
+                    || in_array(\Faoxima\Payments\Gateways\Dornapal\Client::webhookSecret(), ['', '0'], true))) {
+                    \Faoxima\Telegram\Support\Replies::nm_adminInstantReply($from_id, 'ابتدا کلید پذیرنده و کلید امضای وب‌هوک درناپال را ثبت کنید.', DornapalSettings::keyboard(), 'HTML');
+                    return;
+                }
+                $valuenew = $current === 'ondornapal' ? 'offdornapal' : 'ondornapal';
+                \Faoxima\Core\Database\Db::update('PaySetting', 'ValuePay', $valuenew, 'NamePay', 'statusdornapal');
             } elseif ($type == "residesh") {
                 if ($value == "onresidesh") {
                     $valuenew = "offresidesh";

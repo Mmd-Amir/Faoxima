@@ -98,13 +98,14 @@ final class PendingInvoices
             'variza'      => 'variza',
             'abangateway' => 'abangateway',
             'residesh' => 'residesh',
+            'dornapal' => 'dornapal',
         ];
     }
 
-    public static function acquireCreationLock(PDO $pdo, string $name): bool
+    public static function acquireCreationLock(PDO $pdo, string $name, int $wait = 5): bool
     {
-        $stmt = $pdo->prepare('SELECT GET_LOCK(?, 5)');
-        $stmt->execute([$name]);
+        $stmt = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+        $stmt->execute([$name, $wait]);
         return (int) $stmt->fetchColumn() === 1;
     }
 
@@ -124,6 +125,10 @@ final class PendingInvoices
                    AND payment_Status IN ('Unpaid', 'AwaitingHash', 'pending', 'waiting', 'processing', 'reconciling', 'manual_review')
                    AND COALESCE(direct_payment_done, 0) = 0 AND time >= ?";
         $params = [$userId, $method, date('Y/m/d H:i:s', time() - $minutes * 60)];
+        if ($method === 'dornapal') {
+            $sql .= ' AND dornapal_deadline > ?';
+            $params[] = time();
+        }
         if ($miniApp !== null) {
             $sql .= $miniApp ? " AND source = 'miniapp'" : " AND (source IS NULL OR source <> 'miniapp')";
         }
@@ -143,6 +148,9 @@ final class PendingInvoices
 
     public static function rx_gateway_stale_minutes($paymentMethod)
     {
+        if ($paymentMethod === 'dornapal') {
+            return 60;
+        }
         if ($paymentMethod === 'tonpay') {
             return 1440;
         }
@@ -161,7 +169,7 @@ final class PendingInvoices
         if (!($pdo instanceof PDO)) {
             return;
         }
-        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator' || $paymentMethod === 'customgw') {
+        if ($paymentMethod === 'rialit' || $paymentMethod === 'tetraminator' || $paymentMethod === 'customgw' || $paymentMethod === 'dornapal') {
             return;
         }
         try {
@@ -231,6 +239,7 @@ final class PendingInvoices
                 "SELECT * FROM Payment_report
                   WHERE id_user = :u
                     AND Payment_Method = :m
+                    AND (Payment_Method <> 'dornapal' OR dornapal_deadline > UNIX_TIMESTAMP())
                     AND payment_Status IN ('Unpaid','pending','waiting','processing','reconciling','manual_review')
                     AND COALESCE(direct_payment_done, 0) = 0
                   ORDER BY id DESC LIMIT 1"
@@ -269,6 +278,7 @@ final class PendingInvoices
             'variza'      => 'واریزا',
             'abangateway' => 'آبان گیت‌وی',
             'residesh' => 'رسیدش',
+            'dornapal' => 'درناپال',
         ];
         return $labels[$gatewayKey] ?? $gatewayKey;
     }

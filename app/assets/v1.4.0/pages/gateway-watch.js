@@ -1,8 +1,10 @@
-import { cancelInvoice } from '../payment-view.js?v=3';
+import { bankDestinationHtml, cancelInvoice } from '../payment-view.js?v=3';
 import { call } from '../api.js?v=0.0.53';
-import { escapeHtml, toast } from '../utils.js?v=0.0.52';
+import { copyToClipboard, escapeHtml, fmtNumber, fmtPrice, toast } from '../utils.js?v=0.0.53';
 import { icon } from '../icons.js?v=0.0.52';
 import { hapticImpact, hapticNotify, isDesktopPlatform } from '../telegram.js?v=0.0.52';
+
+const DORNAPAL_TRACKING_GRACE_MS = 10 * 60 * 1000;
 
 function openGatewayLink(url, opts) {
     const tg = window.Telegram && window.Telegram.WebApp;
@@ -63,6 +65,11 @@ export function startGatewayWatch(view, opts) {
         title = 'در انتظار تایید پرداخت…',
         subtitle = 'لطفاً صبر کنید. به‌محض تایید، صفحه آپدیت می‌شود.',
         gatewayUrl = '',
+        dornapalInline = false,
+        dornapalCard = null,
+        paymentAmount = 0,
+        paymentExpiresAtSec = 0,
+        paymentDeadlineNotice = '',
         cancelMode = '',
         checkoutId = '',
         keepMiniAppOpen = false,
@@ -82,6 +89,7 @@ export function startGatewayWatch(view, opts) {
     const fmtCountdown = (String(method || '').toLowerCase() === 'tonpay') ? fmtHhMmSs : fmtMmSs;
     const isTetraminator = String(method || '').toLowerCase() === 'tetraminator';
     const isRialit = String(method || '').toLowerCase() === 'rialit' || isTetraminator;
+    const isDornapal = method === 'dornapal';
     const linkMeta = (o) => (isTetraminator ? (o && o.tetraminator) : (o && o.rialit)) || null;
     let currentCancelMode = cancelMode;
     const isAtlaspay = String(method || '').toLowerCase() === 'atlaspay';
@@ -109,26 +117,28 @@ export function startGatewayWatch(view, opts) {
 
     const startedAt = Date.now();
     const maxDeadline = startedAt + Number(timeoutSec) * 1000;
-    const deadline = (Number(expiresAtSec) > 0)
-        ? Math.min(Number(expiresAtSec) * 1000, maxDeadline)
-        : maxDeadline;
+    const paymentDeadline = isDornapal ? Number(paymentExpiresAtSec) * 1000 : 0;
+    const trackingExpiresAt = paymentDeadline > 0 ? paymentDeadline + DORNAPAL_TRACKING_GRACE_MS : Number(expiresAtSec) * 1000;
+    const trackingDeadline = trackingExpiresAt > 0 ? Math.min(trackingExpiresAt, maxDeadline) : maxDeadline;
+    const displayDeadline = isDornapal ? paymentDeadline : trackingDeadline;
     let pollTimer = null;
     let countdownTimer = null;
     let isPolling = false;
     let stopped = false;
     let serviceBuilding = false;
-    let deadlineReached = (deadline <= startedAt);
+    let deadlineReached = trackingDeadline <= startedAt;
     let finalCheckInFlight = false;
     let holdDeadline = false;
     let cryptoCheckBusy = false;
 
     function html() {
-        const checkCls = cryptoCheck ? 'btn btn-primary btn-block' : 'btn btn-ghost btn-block is-locked';
-        const checkLabel = cryptoCheck ? 'بررسی وضعیت پرداخت' : 'بررسی مجدد';
+        const now = Date.now();
+        const checkCls = cryptoCheck ? 'btn btn-primary btn-block' : `btn btn-ghost btn-block${isDornapal ? '' : ' is-locked'}`;
+        const checkLabel = cryptoCheck || isDornapal ? 'بررسی وضعیت پرداخت' : 'بررسی مجدد';
         const reopenBtn = gatewayUrl
-            ? `<button type="button" class="btn btn-primary btn-block mt-sm" id="watch-reopen">
+            ? `<button type="button" class="btn ${dornapalInline ? 'btn-ghost' : 'btn-primary'} btn-block mt-sm" id="watch-reopen">
                     ${icon('arrowLeft', 'class="ico ico-leading"')}
-                    <span>بازکردن مجدد صفحه پرداخت</span>
+                    <span>${dornapalInline ? 'باز کردن صفحهٔ درناپال' : 'بازکردن مجدد صفحه پرداخت'}</span>
                </button>`
             : '';
 
@@ -136,7 +146,7 @@ export function startGatewayWatch(view, opts) {
             <article class="payment-flow gateway-page watch-card">
                 <div class="gateway-body">
                     <span class="gateway-live">${icon('refresh')} پیگیری خودکار پرداخت</span>
-                    <div class="watch-spinner-wrap" aria-hidden="true">
+                    ${dornapalInline ? '' : `<div class="watch-spinner-wrap" aria-hidden="true">
                         <svg class="watch-spinner-ring" viewBox="0 0 80 80">
                             <circle cx="40" cy="40" r="34" class="watch-spinner-track"/>
                             <circle cx="40" cy="40" r="34" class="watch-spinner-arc"/>
@@ -144,14 +154,16 @@ export function startGatewayWatch(view, opts) {
                         <div class="watch-spinner-glyph">
                             ${icon('hourglass', 'class="ico"')}
                         </div>
-                    </div>
+                    </div>`}
                     <h2 style="margin:14px 0 4px;font-size:18px" id="watch-title">${escapeHtml(title)}</h2>
                     <p class="muted" id="watch-subtitle" style="font-size:13px">${escapeHtml(subtitle)}</p>
+                    ${dornapalInline ? '<section class="mt-md" id="watch-dornapal-details" aria-label="جزئیات واریز درناپال"></section>' : ''}
+                    ${isDornapal && paymentDeadlineNotice ? `<p class="muted mt-sm">${escapeHtml(paymentDeadlineNotice)}</p>` : ''}
 
                     <div class="watch-countdown mt-md" id="watch-countdown">
                         <span class="glyph">${icon('hourglass', 'class="ico"')}</span>
-                        <span class="mono" id="watch-time">${fmtCountdown(Math.max(0, Math.floor((deadline - Date.now()) / 1000)))}</span>
-                        <span class="muted" style="font-size:12px">تا پایان مهلت پیگیری</span>
+                        <span class="mono" id="watch-time">${countdownText(now)}</span>
+                        <span class="muted" id="watch-countdown-label" style="font-size:12px">${countdownLabel(now)}</span>
                     </div>
 
                     <p class="gateway-tracking">
@@ -178,6 +190,42 @@ export function startGatewayWatch(view, opts) {
             </article>`;
     }
 
+    function renderDornapalDetails(card) {
+        if (!$dornapalDetails) return;
+        if (!card || Number(card.expires_at) * 1000 <= Date.now()) {
+            $dornapalDetails.innerHTML = '<p class="muted">مبلغ دقیق و کارت مقصد را می‌توانید در صفحهٔ درناپال ببینید.</p>';
+            return;
+        }
+        const expiresAt = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit' })
+            .format(new Date(Number(card.expires_at) * 1000));
+        const transfers = card.transfers.map(({ sequence, amount }) => `
+            <div class="pay-exact-amount mt-sm">
+                <span>مبلغ دقیق انتقال ${escapeHtml(sequence)}</span>
+                <strong dir="ltr">${escapeHtml(fmtNumber(amount))} ریال</strong>
+                <button type="button" class="btn btn-ghost copy-btn-amount" data-copy="${escapeHtml(amount)}">${icon('copy')} کپی مبلغ به ریال</button>
+            </div>`).join('');
+        const cards = card.cards.map(({ number, holder }) => bankDestinationHtml(number.replace(/(.{4})(?!$)/g, '$1 '), holder, number)).join('');
+        $dornapalDetails.innerHTML = `
+            <p class="muted">مبلغ سفارش ${escapeHtml(fmtPrice(paymentAmount))}</p>
+            ${cards}
+            ${transfers}
+            <p class="muted mt-sm">مهلت واریز تا ${escapeHtml(expiresAt)} به وقت تهران</p>
+            <p class="muted">مبلغ هر انتقال را دقیق و فقط یک‌بار واریز کنید. تأیید پرداخت خودکار است.</p>`;
+    }
+
+    function countdownText(now) {
+        return displayDeadline > 0 ? fmtCountdown((displayDeadline - now) / 1000) : '—';
+    }
+
+    function countdownLabel(now) {
+        if (!isDornapal) return 'تا پایان مهلت پیگیری';
+        return dornapalPaymentExpired(now) ? 'مهلت واریز پایان یافت' : 'تا پایان مهلت واریز';
+    }
+
+    function dornapalPaymentExpired(now = Date.now()) {
+        return paymentDeadline > 0 && paymentDeadline <= now;
+    }
+
     function updateAtlaspayReceipt(obj) {
         if (!isAtlaspay) return;
         const receipt = obj.atlaspay_receipt;
@@ -194,16 +242,22 @@ export function startGatewayWatch(view, opts) {
     }
 
     function updateCountdown() {
-        if (isAtlaspay && atlaspayReceiptExpiresAt * 1000 <= Date.now()) {
+        const now = Date.now();
+        if (dornapalPaymentExpired(now)) {
+            if ($dornapalDetails) $dornapalDetails.hidden = true;
+            if ($reopen) $reopen.style.display = 'none';
+            const label = view.querySelector('#watch-countdown-label');
+            if (label) label.textContent = countdownLabel(now);
+        }
+        if (isAtlaspay && atlaspayReceiptExpiresAt * 1000 <= now) {
             atlaspayReceiptUrl = '';
             const receiptHost = view.querySelector('#watch-atlaspay-receipt');
             if (receiptHost) receiptHost.hidden = true;
         }
         const $time = view.querySelector('#watch-time');
         if (!$time) return;
-        const remain = Math.max(0, Math.floor((deadline - Date.now()) / 1000));
-        $time.textContent = fmtCountdown(remain);
-        if (remain <= 0 && !deadlineReached && !holdDeadline) {
+        $time.textContent = countdownText(now);
+        if (Math.floor((trackingDeadline - now) / 1000) <= 0 && !deadlineReached && !holdDeadline) {
             enterDeadlineState();
         }
     }
@@ -319,14 +373,17 @@ export function startGatewayWatch(view, opts) {
         }
     }
 
-    async function pollOnce() {
+    async function pollOnce(includePaymentDetails = false) {
         if (isPolling || stopped) return;
         isPolling = true;
         try {
-            const res = await call('payment_status', { params: { order_id: orderId } });
+            const params = { order_id: orderId };
+            if (includePaymentDetails) params.include_payment_details = 1;
+            const res = await call('payment_status', { params });
             const obj = res?.obj || {};
             const status = String(obj.payment_status || '');
             updateInvoiceActions(obj);
+            if (includePaymentDetails) renderDornapalDetails(obj.dornapal_card);
             updateAtlaspayReceipt(obj);
             if (applyCryptoView(obj) && status !== 'paid') {
                 cleanup();
@@ -379,7 +436,7 @@ export function startGatewayWatch(view, opts) {
                     return;
                 }
 
-                if (mode === 'recharge' || mode === 'pending_action') {
+                if ((isDornapal && fulfillmentState === 'wallet_credit') || mode === 'recharge' || mode === 'pending_action') {
                     cleanup();
                     hapticNotify('success');
                     if (typeof onSuccess === 'function') onSuccess(obj);
@@ -425,7 +482,7 @@ export function startGatewayWatch(view, opts) {
             const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
             const isReady = !fulfillmentOpen
                 && (!isRialit || !linkMeta(obj) || !!linkMeta(obj).fulfillment_done)
-                && ((mode === 'recharge' || mode === 'pending_action') ? true : !!obj.is_service_ready);
+                && ((isDornapal && fulfillmentState === 'wallet_credit') || mode === 'recharge' || mode === 'pending_action' || !!obj.is_service_ready);
             if (status === 'paid' && fulfillmentOpen) {
                 finalCheckInFlight = false;
                 if ($check) $check.disabled = false;
@@ -496,6 +553,23 @@ export function startGatewayWatch(view, opts) {
     _gwSetActive(cleanup);
 
     html();
+    const $dornapalDetails = view.querySelector('#watch-dornapal-details');
+    if ($dornapalDetails) {
+        $dornapalDetails.hidden = dornapalPaymentExpired();
+        renderDornapalDetails(dornapalCard);
+        $dornapalDetails.addEventListener('click', async (event) => {
+            const button = event.target.closest('button[data-copy]');
+            if (!button || stopped || dornapalPaymentExpired()) return;
+            const copied = await copyToClipboard(button.dataset.copy);
+            toast(copied ? 'کپی شد' : 'کپی ناموفق بود', copied ? 'success' : 'error');
+        });
+        const paymentView = view.firstElementChild;
+        requestAnimationFrame(() => {
+            if (!stopped && paymentView?.isConnected) {
+                paymentView.scrollIntoView({ block: 'start', behavior: 'auto' });
+            }
+        });
+    }
 
     const $receipt = view.querySelector('#watch-send-receipt');
     if ($receipt) {
@@ -520,6 +594,10 @@ export function startGatewayWatch(view, opts) {
                 return;
             }
             if (!deadlineReached) {
+                if (isDornapal) {
+                    pollOnce(dornapalInline);
+                    return;
+                }
                 const waitMinutes = Math.max(1, Math.round(Number(timeoutSec) / 60));
                 toast(`لطفاً تا پایان زمان انتظار (${waitMinutes} دقیقه) صبر کنید، سپس روی «بررسی نهایی» بزنید.`, 'warn', 4500);
                 return;
@@ -530,7 +608,9 @@ export function startGatewayWatch(view, opts) {
 
     const $reopen = view.querySelector('#watch-reopen');
     if ($reopen) {
+        if (dornapalPaymentExpired()) $reopen.style.display = 'none';
         $reopen.addEventListener('click', () => {
+            if (dornapalPaymentExpired()) return;
             hapticImpact('light');
             openGatewayLink(currentGatewayUrl, { keepMiniAppOpen });
         });
@@ -540,9 +620,12 @@ export function startGatewayWatch(view, opts) {
     function updateInvoiceActions(obj) {
         currentCancelMode = obj.cancel_mode || '';
         if ($cancel) $cancel.style.display = currentCancelMode ? '' : 'none';
+        if ($dornapalDetails) {
+            $dornapalDetails.hidden = dornapalPaymentExpired() || String(obj.payment_status).toLowerCase() !== 'unpaid';
+        }
         if ($reopen && !isRialit) {
             currentGatewayUrl = String(obj.gateway_url || '');
-            $reopen.style.display = currentGatewayUrl ? '' : 'none';
+            $reopen.style.display = currentGatewayUrl && !dornapalPaymentExpired() ? '' : 'none';
         }
     }
     if ($cancel) {

@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.90';
+import { home } from './pages/home.js?v=0.0.95';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.83';
+import { buy as buyPage } from './pages/buy.js?v=0.0.88';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.83';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.88';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.87';
+import { dornapalRetryHref, methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.93';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=6');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=11');
     return _watchModulePromise;
 }
 
@@ -41,7 +41,9 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     let paymentStatus = '';
     let statusObj = {};
     try {
-        const statusResp = await import('./api.js?v=0.0.53').then(m => m.call('payment_status', { params: { order_id: orderId } }));
+        const statusResp = await import('./api.js?v=0.0.53').then(m => m.call('payment_status', {
+            params: { order_id: orderId, include_payment_details: statusOnly ? 0 : 1 },
+        }));
         const obj = statusResp?.obj || {};
         statusObj = obj;
         methodStr = String(obj.method_key || obj.method || '').toLowerCase();
@@ -49,7 +51,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
         gatewayUrl = String(obj.gateway_url || '');
         paymentStatus = String(obj.payment_status || '');
 
-        const WATCH_WINDOW_SEC = (methodStr === 'cubepay' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800)));
+        const WATCH_WINDOW_SEC = methodStr === 'dornapal' ? 4200 : (methodStr === 'cubepay' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800)));
         const nowSec = Math.floor(Date.now() / 1000);
         const hashAt = Number(obj.hash_at || 0);
         const expiresAtFromServer = Number(obj.expires_at || 0);
@@ -125,27 +127,38 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
     }
 
     if (paymentStatus === 'reject' || paymentStatus === 'cancelled' || paymentStatus === 'expire') {
+        const dornapalExpired = methodStr === 'dornapal' && paymentStatus === 'expire';
+        const retryHref = dornapalExpired ? dornapalRetryHref(flowStr) : '#/recharge';
         const titleText = paymentStatus === 'cancelled'
             ? 'این فاکتور لغو شده است'
             : (paymentStatus === 'expire' ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود');
+        const failureNote = methodStr === 'dornapal' && paymentStatus === 'cancelled'
+            ? 'اگر در مهلت واریز کرده‌اید، تأیید پرداخت همچنان پیگیری می‌شود.'
+            : 'این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.';
         view.innerHTML = `
             <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
                 <header class="card-window-bar"><span class="dots"><span></span><span></span><span></span></span><span class="window-url">faoxima/recharge/fail</span></header>
                 <div class="card-body" style="text-align:center;padding:22px">
                     <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">${icon('xCircle', 'class="ico ico-xxl ico-warn"')}</div>
                     <h2 style="margin:6px 0;font-size:18px">${titleText}</h2>
-                    <p class="muted">این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.</p>
+                    <p class="muted">${escapeHtml(dornapalExpired ? statusObj.reason || statusObj.payment_deadline_notice : failureNote)}</p>
                     <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                        <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                        <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                         <a href="#/" class="btn btn-ghost btn-block" style="flex:1">خانه</a>
                     </div>
                 </div>
             </article>`;
         return;
     }
+    if (paymentStatus === 'paid' && methodStr === 'dornapal' && flowStr === 'pending_action'
+        && statusObj.fulfillment_state === 'completed') {
+        renderServicePaymentSuccess(view, statusObj);
+        return;
+    }
     if (paymentStatus === 'paid' && !statusObj.is_service_ready && flowStr !== 'direct_buy') {
         const fulfillmentState = String(statusObj.fulfillment_state || '');
-        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
+        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded'
+            || (methodStr === 'dornapal' && fulfillmentState === 'wallet_credit');
         const fulfillmentNote = fulfillmentOpen && statusObj.fulfillment_message
             ? `<p class="muted">${String(statusObj.fulfillment_message).replace(/[<>&"]/g, '')}</p>`
             : '';
@@ -169,22 +182,29 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
 
     const isCryptoFlow = methodStr.includes('digital') || methodStr.includes('arze') || methodStr.includes('crypto');
     const isDirectBuy = flowStr === 'direct_buy';
-    const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'atlaspay' || methodStr === 'customgw';
+    const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'dornapal' || methodStr === 'atlaspay' || methodStr === 'customgw';
     const resolvedMode = isCryptoFlow && isDirectBuy ? 'crypto_offline' : (flowStr || 'recharge');
     const gatewayLabel = isCryptoFlow ? 'ارز آفلاین' : ((statusObj && statusObj.custom_gateway && statusObj.custom_gateway.gateway) ? String(statusObj.custom_gateway.gateway) : methodLabel(methodStr));
+    const dornapalInline = Boolean(statusObj.dornapal_inline);
     return mod.startGatewayWatch(view, {
         orderId,
-        title:    `بررسی پرداخت ${gatewayLabel}...`,
-        subtitle: (!gatewayUrl && statusObj && statusObj.custom_gateway && statusObj.custom_gateway.message) ? String(statusObj.custom_gateway.message) : 'به مینی‌اپ بازگشتید — وضعیت پرداخت در حال بررسی است.',
+        title:    dornapalInline ? 'پرداخت با درناپال' : `بررسی پرداخت ${gatewayLabel}...`,
+        subtitle: (!gatewayUrl && statusObj && statusObj.custom_gateway && statusObj.custom_gateway.message) ? String(statusObj.custom_gateway.message) : (dornapalInline ? 'وضعیت پرداخت به‌صورت خودکار بررسی می‌شود.' : 'به مینی‌اپ بازگشتید — وضعیت پرداخت در حال بررسی است.'),
         mode:     resolvedMode,
         method:   methodStr,
         isCrypto: isCryptoFlow,
         cryptoCheck: isCryptoFlow && !!(statusObj && statusObj.crypto && statusObj.crypto.mode === 'auto'),
         gatewayUrl,
+        dornapalInline,
+        dornapalCard: statusObj.dornapal_card,
+        paymentAmount: statusObj.amount,
+        paymentExpiresAtSec: methodStr === 'dornapal' ? Number(statusObj.expires_at || 0) : 0,
+        paymentDeadlineNotice: statusObj.payment_deadline_notice,
         cancelMode: statusObj.cancel_mode,
+        checkoutId: methodStr === 'dornapal' ? String(statusObj.checkout_id || '') : '',
         keepMiniAppOpen: isExternalBotGateway,
         expiresAtSec,
-        timeoutSec: (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
+        timeoutSec: methodStr === 'dornapal' ? 4200 : (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
         pollEverySec: 5,
         onSuccess: (st) => {
             if (isDirectBuy && st.service) {
@@ -194,6 +214,10 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
                 return;
             }
             if (flowStr === 'pending_action') {
+                if (methodStr === 'dornapal') {
+                    renderServicePaymentSuccess(view, st);
+                    return;
+                }
                 window.location.hash = '#/services';
                 return;
             }
@@ -214,15 +238,17 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
                 </article>`;
         },
         onFail: (st) => {
+            const dornapalExpired = methodStr === 'dornapal' && st?.payment_status === 'expire';
+            const retryHref = dornapalExpired ? dornapalRetryHref(flowStr) : '#/recharge';
             view.innerHTML = `
                 <article class="payment-flow gateway-result payment-outcome" data-outcome="danger">
                     <header class="card-window-bar"><span class="dots"><span></span><span></span><span></span></span><span class="window-url">faoxima/recharge/fail</span></header>
                     <div class="card-body" style="text-align:center;padding:22px">
                         <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">${icon('xCircle', 'class="ico ico-xxl ico-warn"')}</div>
-                        <h2 style="margin:6px 0;font-size:18px">پرداخت ناموفق بود</h2>
-                        <p class="muted">${(st && st.reason) || 'تراکنش تایید نشد'}</p>
+                        <h2 style="margin:6px 0;font-size:18px">${dornapalExpired ? 'فاکتور منقضی شده است' : 'پرداخت ناموفق بود'}</h2>
+                        <p class="muted">${escapeHtml((st && st.reason) || 'تراکنش تایید نشد')}</p>
                         <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
-                            <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
+                            <a href="${retryHref}" class="btn btn-primary btn-block" style="flex:1">${dornapalExpired ? 'درخواست پرداخت جدید' : 'تلاش مجدد'}</a>
                             <a href="#/" class="btn btn-ghost btn-block" style="flex:1">خانه</a>
                         </div>
                     </div>
@@ -242,7 +268,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.87`);
+    url.searchParams.set('v', `${ver}-0.0.93`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 
