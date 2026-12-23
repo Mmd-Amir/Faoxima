@@ -146,6 +146,11 @@ final class PaymentMethods
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['abangateway'] ?: '💳 آبان گیت وی', 'callback_data' => "abangateway"], 'abangateway', $_rx_pay_styles)
             ];
             }
+           if (\Faoxima\Payments\Gateways\Dornapal\Client::isReady()) {
+                $gatewayRows['dornapal'] = [
+                    \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['dornapal'] ?? '💳 درناپال', 'callback_data' => 'dornapal'], 'dornapal', $_rx_pay_styles)
+                ];
+           }
            if($resideshStatus == "onresidesh" && stripos($resideshUrl, 'https://') === 0 && $resideshKey !== '' && $resideshKey !== '0'){
                 $gatewayRows['residesh'] = [
                     \Faoxima\Telegram\Keyboard\LayoutFunctions::rx_kb_style(['text' => $datatextbot['residesh'] ?: '💳 رسیدش', 'callback_data' => "residesh"], 'residesh', $_rx_pay_styles)

@@ -35,7 +35,11 @@ final class UserOnboarding
         $rxFromPending = false;
         $rxRulesAccepted = false;
         $rxStepIdle = in_array((string) ($user['step'] ?? ''), ['home', 'none', '', '0'], true);
-        if (strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
+        $dornapalReturn = [];
+        if ($Chat_type === 'private') {
+            preg_match('/\A\/start(?:@[A-Za-z0-9_]+)? dp_([a-f0-9]{20})\z/D', (string) $text, $dornapalReturn);
+        }
+        if ($dornapalReturn === [] && strpos($text, "/start ") !== false && $user['step'] != "gettextSystemMessage") {
             $affiliatesid = explode(" ", $text)[1];
             $rxClass = \Faoxima\Telegram\Routing\DeepLinkEntry::classify($pdo, $affiliatesid);
             $rxRoute = $rxClass['route'] ?? null;
@@ -162,6 +166,27 @@ final class UserOnboarding
             return null;
         }
 
+        $dornapalCheck = [];
+        if ($Chat_type === 'private' && $callback_query_id) {
+            preg_match('/\Adornapal_check:([a-f0-9]{20})\z/D', (string) $datain, $dornapalCheck);
+        }
+        if ($dornapalReturn !== [] || $dornapalCheck !== []) {
+            $order = $dornapalReturn[1] ?? $dornapalCheck[1];
+            $row = \Faoxima\Payments\Gateways\Dornapal\Invoices::find($pdo, $order, (string) $from_id);
+            $state = $row === null ? 'unknown' : \Faoxima\Payments\Gateways\Dornapal\Invoices::settle($pdo, $row, 'telegram');
+            if ($dornapalCheck !== []) {
+                telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id,
+                    'text' => \Faoxima\Payments\Gateways\Dornapal\Presentation::checkMessage($state), 'show_alert' => true]);
+                return null;
+            }
+            $link = $row === null ? '' : \Faoxima\Payments\Settlement\InvoiceActions::link($row);
+            $buttons = $link === '' ? null : json_encode(['inline_keyboard' => [[
+                ['text' => 'ادامهٔ پرداخت', 'url' => $link],
+                ['text' => 'بررسی وضعیت', 'callback_data' => 'dornapal_check:' . $order],
+            ]]], JSON_UNESCAPED_UNICODE);
+            sendmessage($from_id, \Faoxima\Payments\Gateways\Dornapal\Presentation::checkMessage($state), $buttons, 'HTML');
+            return null;
+        }
         $rxIsMessage = empty($callback_query_id);
         if ($rxRoute === null) {
             $rxCatalog = \Faoxima\Telegram\Routing\DeepLinkEntry::resumeCatalog($pdo, $from_id, $setting, $user, $text, $datain, $datatextbot, $textbotlang, $rxIsMessage);

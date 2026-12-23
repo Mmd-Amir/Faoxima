@@ -379,7 +379,7 @@ export function startGatewayWatch(view, opts) {
                     return;
                 }
 
-                if (mode === 'recharge' || mode === 'pending_action') {
+                if (fulfillmentState === 'wallet_credit' || mode === 'recharge' || mode === 'pending_action') {
                     cleanup();
                     hapticNotify('success');
                     if (typeof onSuccess === 'function') onSuccess(obj);
@@ -425,7 +425,7 @@ export function startGatewayWatch(view, opts) {
             const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
             const isReady = !fulfillmentOpen
                 && (!isRialit || !linkMeta(obj) || !!linkMeta(obj).fulfillment_done)
-                && ((mode === 'recharge' || mode === 'pending_action') ? true : !!obj.is_service_ready);
+                && (fulfillmentState === 'wallet_credit' || mode === 'recharge' || mode === 'pending_action' || !!obj.is_service_ready);
             if (status === 'paid' && fulfillmentOpen) {
                 finalCheckInFlight = false;
                 if ($check) $check.disabled = false;

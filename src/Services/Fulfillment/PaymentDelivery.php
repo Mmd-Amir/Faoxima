@@ -28,6 +28,18 @@ final class PaymentDelivery
         if (!is_array($Payment_report)) {
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'payment_report_unavailable', true);
         }
+        if ((string) ($Payment_report['Payment_Method'] ?? '') === 'dornapal' && (int) ($Payment_report['dornapal_abandoned_at'] ?? 0) > 0) {
+            $rxLateCredit = \Faoxima\Wallet\Ledger\FulfillmentCredit::walletCredit($pdo, $order_id, $rxToken, $Payment_report['id_user'], (int) $Payment_report['price'], 'topup_gateway', 'تأیید پرداخت درناپال پس از انصراف');
+            if ($rxLateCredit === 'already_completed') {
+                return \Faoxima\Payments\Fulfillment\Claims::result('already_completed', 'dornapal_cancelled_already_credited');
+            }
+            if ($rxLateCredit !== 'credited') {
+                return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'dornapal_cancelled_credit_failed', true);
+            }
+            \Faoxima\Telegram\Media\EventMedia::notify(\Faoxima\Telegram\Media\EventMedia::WALLET_TOPUP, $Payment_report['id_user'], $order_id);
+            sendmessage($Payment_report['id_user'], '✅ پرداخت قبلی درناپال پس از انصراف تأیید و مبلغ ' . number_format((int) $Payment_report['price']) . ' تومان به کیف پول شما اضافه شد.', null, 'HTML');
+            return \Faoxima\Payments\Fulfillment\Claims::result('completed', 'wallet_credit', ['resolved' => 'wallet_credit']);
+        }
         if ((string) ($Payment_report['Payment_Method'] ?? '') === 'rialit' && (int) ($Payment_report['rialit_abandoned_at'] ?? 0) > 0) {
             $rxLateCredit = \Faoxima\Wallet\Ledger\FulfillmentCredit::walletCredit($pdo, $order_id, $rxToken, $Payment_report['id_user'], (int) $Payment_report['price'], 'topup_gateway', 'تأیید پرداخت ریالیت پس از انصراف');
             if ($rxLateCredit === 'already_completed') {
@@ -70,10 +82,12 @@ final class PaymentDelivery
         $format_price_cart = number_format($Payment_report['price']);
         $Balance_id = \Faoxima\Core\Database\Db::select("user", "*", "id", $Payment_report['id_user'], "select");
         $steppay = explode("|", $Payment_report['id_invoice']);
-        \Faoxima\Core\Database\Db::update("user", "Processing_value", "0", "id", $Balance_id['id']);
-        \Faoxima\Core\Database\Db::update("user", "Processing_value_one", "0", "id", $Balance_id['id']);
-        \Faoxima\Core\Database\Db::update("user", "Processing_value_tow", "0", "id", $Balance_id['id']);
-        \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "0", "id", $Balance_id['id']);
+        if (($Payment_report['Payment_Method'] ?? '') !== 'dornapal') {
+            \Faoxima\Core\Database\Db::update("user", "Processing_value", "0", "id", $Balance_id['id']);
+            \Faoxima\Core\Database\Db::update("user", "Processing_value_one", "0", "id", $Balance_id['id']);
+            \Faoxima\Core\Database\Db::update("user", "Processing_value_tow", "0", "id", $Balance_id['id']);
+            \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "0", "id", $Balance_id['id']);
+        }
         $rxGate = \Faoxima\Orders\Checkout\Settlement::gateFulfillment($pdo, $Payment_report, $rxToken);
         $rxCk = is_array($rxGate['checkout'] ?? null) ? $rxGate['checkout'] : null;
         $rxGateAction = (string) ($rxGate['action'] ?? 'error');

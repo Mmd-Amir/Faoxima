@@ -300,6 +300,7 @@ final class CashbackSettings
                 'blupal' => $blupal,
                 'abangateway' => $abangateway,
                 'residesh' => $residesh,
+                'dornapal' => DornapalSettings::keyboard(),
                 'cubepay' => $cubepay,
                 'NowPaymentsManage' => $NowPaymentsManage,
                 'nowpayment_setting_keyboard' => $nowpayment_setting_keyboard,

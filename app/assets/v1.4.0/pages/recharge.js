@@ -16,6 +16,7 @@ function iconForMethod(m) {
     if (id === 'blupal')               return 'tronado';
     if (id === 'variza')               return 'tronado';
     if (id === 'abangateway')          return 'tronado';
+    if (id === 'dornapal')           return 'tronado';
     if (id === 'residesh')          return 'tronado';
     if (id === 'atlaspay')             return 'tronado';
     if (id.startsWith('iranpay'))      return 'flower';
@@ -426,7 +427,7 @@ function isAutoConfirmGatewayId(id) {
     return (
         x === 'plisio' || x === 'nowpayment' || x === 'digitaltron' ||
         x.startsWith('iranpay') || x === 'tonpay' || x === 'rialit' || x === 'tetraminator' || x === 'cubepay' ||
-        x === 'zarinpal' || x === 'blupal' || x === 'variza' || x === 'abangateway' || x === 'residesh' || x === 'atlaspay' ||
+        x === 'zarinpal' || x === 'blupal' || x === 'variza' || x === 'abangateway' || x === 'residesh' || x === 'dornapal' || x === 'atlaspay' ||
         x.startsWith('cgw_')
     );
 }
@@ -993,9 +994,17 @@ async function startBlufoxForRecharge(view, obj) {
 }
 
 async function startGatewayWatchForRecharge(view, methodId, obj) {
-    if (obj.url) openLink(obj.url);
+    const isDornapal = methodId === 'dornapal';
+    if (obj.url) {
+        const telegramApp = window.Telegram?.WebApp;
+        if (isDornapal && String(obj.url).startsWith('https://t.me/') && typeof telegramApp?.openTelegramLink === 'function') {
+            telegramApp.openTelegramLink(obj.url);
+        } else {
+            openLink(obj.url);
+        }
+    }
     try {
-        const mod = await import( './gateway-watch.js?v=6');
+        const mod = await import( './gateway-watch.js?v=7');
         if (!mod || typeof mod.startGatewayWatch !== 'function') {
             const $r = view.querySelector('#pay-result-host');
             if ($r) {
@@ -1020,8 +1029,8 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
             isCrypto,
             mode: 'recharge',
             method: methodId,
-            expiresAtSec: (methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0,
-            timeoutSec: (methodId === 'cubepay' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? 3600 : (methodId === 'atlaspay' ? 1200 : (methodId === 'tonpay' ? 86400 : (methodId === 'rialit' ? 1800 : 1800))),
+            expiresAtSec: isDornapal ? Number(obj.expires_at || 0) + 600 : ((methodId === 'rialit' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? Number(obj.expires_at || 0) : 0),
+            timeoutSec: methodId === 'dornapal' ? 4200 : (methodId === 'cubepay' || methodId === 'tetraminator' || String(methodId).startsWith('cgw_')) ? 3600 : (methodId === 'atlaspay' ? 1200 : (methodId === 'tonpay' ? 86400 : (methodId === 'rialit' ? 1800 : 1800))),
             pollEverySec: 5,
             onSuccess: (st) => {
                 const amount = Number(st.amount || 0).toLocaleString('en-US');
@@ -1037,7 +1046,7 @@ async function startGatewayWatchForRecharge(view, methodId, obj) {
                             </div>
                             <h2 style="margin:6px 0;font-size:18px">شارژ کیف پول موفق</h2>
                             <p class="muted">مبلغ ${escapeHtml(amount)} تومان به حساب شما اضافه شد.</p>
-                            <div class="kv mt-md"><span class="kv-label">کد پیگیری</span><span class="kv-value mono gold">${escapeHtml(st.order_id || '—')}</span></div>
+                            <div class="kv mt-md"><span class="kv-label">کد پیگیری</span><span class="kv-value mono gold">${escapeHtml(st.tracking_code || st.order_id || '—')}</span></div>
                             <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                                 <a href="#/account" class="btn btn-primary btn-block" style="flex:1">حساب من</a>
                                 <a href="#/buy" class="btn btn-ghost btn-block" style="flex:1">خرید سرویس</a>

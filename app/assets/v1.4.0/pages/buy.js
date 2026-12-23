@@ -10,7 +10,7 @@ import { icon } from '../icons.js?v=0.0.52';
 import { showVerifyPending } from '../card-verify.js?v=0.0.11';
 import {
     fmtNum, openLink, renderMethodCard, handleInitResult, resolveWalletChoice, walletBreakdownHtml, inlinePaymentSummaryHtml,
-} from '../payment-ui.js?v=0.0.87';
+} from '../payment-ui.js?v=0.0.89';
 
 
 let _successModulePromise = null;

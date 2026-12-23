@@ -264,6 +264,15 @@ final class Dispatcher
             return;
         }
 
+        if (($adminrulecheck['rule'] ?? '') === 'administrator'
+            && \Faoxima\Admin\Telegram\Handlers\DornapalSettings::handle(
+                (string) $from_id, (string) $datain, (string) ($user['step'] ?? ''), (string) $text,
+                !empty($photo) ? (string) $photoid : '', !empty($video) ? (string) $videoid : '',
+                $message_id, $callback_query_id
+            )) {
+            return;
+        }
+
         $adminModuleRoot = REFACTORED_LEGACY_ROOT . '/src/Admin';
         try {
             \Faoxima\Admin\Telegram\Conversation\Navigation::handle(

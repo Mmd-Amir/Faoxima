@@ -30,6 +30,7 @@ final class Schedules
             'cryptocheck' => ['script' => 'cryptocheck.php', 'admin_label' => 'چک هش کریپتو', 'instruction' => '🪙 بررسی پرداخت‌های کریپتو — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'nowpaymentcheck' => ['script' => 'nowpaymentcheck.php', 'admin_label' => 'پولر NowPayments', 'instruction' => '💎 بررسی پرداخت‌های NowPayments — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'blupalcheck' => ['script' => 'blupalcheck.php', 'admin_label' => 'پولر بلوپال', 'instruction' => '💙 بررسی پرداخت‌های بلوپال — %s', 'default' => ['unit' => 'minute', 'value' => 2]],
+            'dornapalcheck' => ['script' => 'dornapalcheck.php', 'admin_label' => 'پیگیری درناپال', 'instruction' => '💳 بررسی پرداخت‌های درناپال — %s', 'default' => ['unit' => 'minute', 'value' => 5]],
             'resideshcheck' => ['script' => 'resideshcheck.php', 'admin_label' => 'پولر رسیدش', 'instruction' => '💳 بررسی پرداخت‌های رسیدش — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'atlaspaycheck' => ['script' => 'atlaspaycheck.php', 'admin_label' => 'پولر اطلس‌پی', 'instruction' => '🌐 بررسی پرداخت‌های اطلس‌پی — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
             'tronadocheck' => ['script' => 'tronadocheck.php', 'admin_label' => 'پولر ترونادو', 'instruction' => '🔷 بازیابی وضعیت پرداخت‌های ترونادو — %s', 'default' => ['unit' => 'minute', 'value' => 1]],
@@ -406,7 +407,7 @@ final class Schedules
         return $unknown ? null : false;
     }
 
-    public static function rx_cron_job_work_available(string $jobKey, ?PDO $pdo = null): ?bool
+    public static function rx_cron_job_work_available(string $jobKey, ?PDO $pdo = null, bool $dueOnly = true): ?bool
     {
         $pdo = $pdo instanceof PDO ? $pdo : (\Faoxima\Core\Database\Db::runtimeReady() ? \Faoxima\Core\Database\Db::getDatabaseConnection() : null);
         if (!($pdo instanceof PDO)) {
@@ -459,6 +460,13 @@ final class Schedules
                     $pdo,
                     "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid' AND Payment_Method = 'blupal'"
                     . " AND blupal_invoice_id IS NOT NULL AND blupal_invoice_id <> '' LIMIT 1"
+                );
+            case 'dornapalcheck':
+                $dornapalWindow = \Faoxima\Payments\Fulfillment\PaymentPolicy::cronWindowSql('Payment_report', \Faoxima\Payments\Gateways\Dornapal\Client::RECOVERY_SECONDS);
+                return self::rx_cron_work_probe($pdo,
+                    "SELECT 1 FROM Payment_report WHERE $dornapalWindow AND Payment_Method = 'dornapal'"
+                    . " AND payment_Status IN ('Unpaid', 'expire', 'cancelled') AND COALESCE(direct_payment_done, 0) = 0 AND dec_not_confirmed <> ''"
+                    . ($dueOnly ? ' AND dornapal_next_check <= UNIX_TIMESTAMP()' : '') . ' LIMIT 1'
                 );
             case 'resideshcheck':
                 return self::rx_cron_work_probe(
@@ -634,7 +642,8 @@ final class Schedules
                         $pdo,
                         "SELECT 1 FROM Payment_report WHERE $paymentWindow AND payment_Status = 'Unpaid'"
                         . " AND (crypto_currency IS NULL OR crypto_currency = '')"
-                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND Payment_Method != 'blufox' AND Payment_Method != 'customgw' AND time < ? LIMIT 1",
+                        . " AND Payment_Method != 'tonpay' AND Payment_Method != 'rialit' AND Payment_Method != 'tetraminator' AND Payment_Method != 'blufox' AND Payment_Method != 'customgw'"
+                        . " AND ((Payment_Method <> 'dornapal' AND time < ?) OR (Payment_Method = 'dornapal' AND dornapal_deadline > 0 AND dornapal_deadline + 600 <= UNIX_TIMESTAMP())) LIMIT 1",
                         [$rxCutoff]
                     ),
                     static fn() => self::rx_cron_work_probe(

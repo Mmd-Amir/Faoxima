@@ -1868,6 +1868,7 @@ try {
         ['variza', '💳 واریزا'],
         ['abangateway', '💳 آبان گیت وی'],
         ['residesh', '💳 رسیدش'],
+        ['dornapal', '💳 درناپال'],
         ['atlaspay', '🌐 اطلس‌پی'],
         ['tetrapay', '🔷 تتراپی'],
         ['textafterpay', $textafterpay],
@@ -2552,6 +2553,15 @@ try {
         ['minbalanceresidesh', $main],
         ['maxbalanceresidesh', $max],
         ['helpresidesh', '2'],
+        ['statusdornapal', 'offdornapal'],
+        ['apidornapal', ''],
+        ['dornapal_webhook_secret', ''],
+        ['dornapal_display_mode', 'chat'],
+        ['dornapal_retry_after', '0'],
+        ['minbalancedornapal', '1000'],
+        ['maxbalancedornapal', '29000000'],
+        ['chashbackdornapal', '0'],
+        ['helpdornapal', '2'],
         ['statusatlaspay', 'offatlaspay'],
         ['apiatlaspay', ''],
         ['chashbackatlaspay', '0'],
@@ -2570,6 +2580,8 @@ try {
         ['chashbackvariza_target', 'all'],
         ['chashbackabangateway_target', 'all'],
         ['chashbackresidesh_target', 'all'],
+        ['chashbackdornapal_target', 'all'],
+        ['chashbackdornapal_scope', 'all'],
         ['chashbackatlaspay_target', 'all'],
         ['chashbackzarinpal_target', 'all'],
         ['chashbackplisio_target', 'all'],
@@ -3675,6 +3687,14 @@ try {
     rxSafeAddColumn($connect, "Payment_report", "card_destination",       "TEXT NULL");
     rxSafeAddColumn($connect, "Payment_report", "tronado_payment_url",    "VARCHAR(500) NULL");
     rxSafeAddColumn($connect, "Payment_report", "checkout_payment_url", "TEXT NULL");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_tracking_code", "VARCHAR(255) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_authority", "VARCHAR(255) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_checkout_id", "VARCHAR(64) NULL");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_deadline", "BIGINT UNSIGNED NOT NULL DEFAULT 0");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_abandoned_at", "BIGINT UNSIGNED NOT NULL DEFAULT 0");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_next_check", "BIGINT UNSIGNED NOT NULL DEFAULT 0");
+    rxSafeAddColumn($connect, "Payment_report", "dornapal_mismatch_reported", "TINYINT NOT NULL DEFAULT 0");
+    rxSafeAddCompositeIndex($connect, "Payment_report", "idx_pr_dornapal_poll", ["Payment_Method", "payment_Status", "dornapal_next_check"], ["Payment_Method" => 32, "payment_Status" => 24]);
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_id",      "VARCHAR(64) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_invoice_url",     "VARCHAR(500) NULL");
     rxSafeAddColumn($connect, "Payment_report", "tonpay_web_invoice_url", "VARCHAR(500) NULL");

@@ -35,6 +35,7 @@ final class AdminBuildersHelpers
     $variza_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusvariza', 'offvariza');
     $varizastatus = $variza_status_raw === 'onvariza' ? $statusOn : $statusOff;
     $abangateway_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusabangateway', 'offabangateway');
+    $dornapalStatus = \Faoxima\Core\Database\Db::getPaySettingValue('statusdornapal', 'offdornapal');
     $residesh_status_raw = \Faoxima\Core\Database\Db::getPaySettingValue('statusresidesh', 'offresidesh');
     $abangatewaystatus = $abangateway_status_raw === 'onabangateway' ? $statusOn : $statusOff;
     $resideshstatus = $residesh_status_raw === 'onresidesh' ? $statusOn : $statusOff;
@@ -110,6 +111,11 @@ final class AdminBuildersHelpers
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'abangatewaysetting'],
             ['text' => $abangatewaystatus, 'callback_data' => "editpayment-abangateway-$abangateway_status_raw"],
             ['text' => '💳 آبان گیت وی', 'callback_data' => 'abangateway'],
+        ],
+        [
+            ['text' => '⚙️ تنظیمات', 'callback_data' => 'dornapal_admin:menu'],
+            ['text' => \Faoxima\Payments\Gateways\Dornapal\Client::isReady() ? $statusOn : $statusOff, 'callback_data' => "editpayment-dornapal-$dornapalStatus"],
+            ['text' => '💳 درناپال', 'callback_data' => 'dornapal_admin:menu'],
         ],
         [
             ['text' => '⚙️ تنظیمات', 'callback_data' => 'resideshsetting'],

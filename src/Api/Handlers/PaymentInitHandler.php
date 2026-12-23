@@ -7,6 +7,9 @@ namespace Faoxima\Api\Handlers;
 use Faoxima\Payments\Receipts\CardDestination;
 use Faoxima\Payments\Receipts\CardInvoiceState;
 use Faoxima\Payments\Receipts\ReceiptOrders;
+use Faoxima\Payments\Gateways\Dornapal\Client as DornapalClient;
+use Faoxima\Payments\Gateways\Dornapal\Invoices as DornapalInvoices;
+use Faoxima\Payments\Gateways\Dornapal\Presentation as DornapalPresentation;
 use Faoxima\Payments\Settlement\PendingInvoices;
 use PDO;
 use Throwable;
@@ -141,7 +144,9 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 $this->guardActiveCardInvoice();
             } else {
                 if ($method !== 'rialit' && $method !== 'tetraminator' && $method !== 'blufox' && strpos($method, 'cgw_') !== 0) {
-                    $this->purgeStaleGatewayOrders((int)$this->user['id'], $method);
+                    if ($method !== 'dornapal') {
+                        $this->purgeStaleGatewayOrders((int)$this->user['id'], $method);
+                    }
 
                     $userId = (string) $this->user['id'];
                     $botMethod = PendingInvoices::rx_gateway_payment_method_map()[$method] ?? ($method === 'startelegrams' ? 'Star Telegram' : $method);
@@ -153,6 +158,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                           AND (source = 'miniapp' OR (Payment_Method = 'atlaspay' AND atlaspay_gateway_mode = 'custom')
                                OR (Payment_Method = 'tonpay' AND tonpay_gateway_mode = 'custom'))
                           AND payment_Status IN ('Unpaid','pending','waiting','processing','reconciling','manual_review')
+                          AND (Payment_Method <> 'dornapal' OR dornapal_deadline > UNIX_TIMESTAMP())
                           AND COALESCE(direct_payment_done, 0) = 0 ORDER BY id DESC LIMIT 1");
                     $stmt->execute([$userId, $method, $botMethod]);
                     $open = $orderId !== null ? \Faoxima\Payments\Settlement\InvoiceActions::find($pdo, $userId, $orderId) : $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -288,6 +294,10 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
                 case 'abangateway':
                     $this->handleAbanGateway($amount);
                     return;
+                case 'dornapal':
+                    $this->handleDornapal($amount);
+                    return;
+
                 case 'residesh':
                     $this->handleResidesh($amount);
                     return;
@@ -516,6 +526,9 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
 
     private function methodLimits(string $method, string $agent, callable $get): array
     {
+        if ($method === 'dornapal') {
+            return DornapalClient::limits();
+        }
 
         $perMethod = [
             'carttocart'    => ['minbalancecart',          'maxbalancecart'],
@@ -1510,6 +1523,47 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         ]);
     }
 
+    private function handleDornapal(int $amount): void
+    {
+        if (!DornapalClient::isReady()) {
+            \Faoxima\Api\Runtime\Response::fail(503, 'درگاه درناپال در دسترس نیست.');
+        }
+        [$min, $max] = DornapalClient::limits();
+        if ($amount < $min || $amount > $max) {
+            \Faoxima\Api\Runtime\Response::fail(422, 'مبلغ پرداخت درناپال باید بین ' . number_format($min) . ' و ' . number_format($max) . ' تومان باشد.');
+        }
+        $order = bin2hex(random_bytes(10));
+        try {
+            $payment = DornapalClient::create($order, $amount);
+        } catch (Throwable $e) {
+            $payment = null;
+        }
+        if ($payment === null) {
+            DornapalInvoices::reportError('ساخت فاکتور ناموفق بود', $order);
+            \Faoxima\Api\Runtime\Response::fail(502, 'ساخت فاکتور درناپال ناموفق بود. دوباره تلاش کنید.');
+        }
+        $details = DornapalPresentation::details($payment, $amount);
+        $metadata = DornapalInvoices::metadata($payment);
+        $metadata['dornapal_deadline'] = DornapalPresentation::deadline($details, $metadata['dornapal_deadline']);
+        $metadata['dornapal_checkout_id'] = $this->checkoutId;
+        $this->insertPaymentReport('dornapal', $amount, $order, $payment['authority'], $metadata);
+        $botUrl = DornapalPresentation::botUrl($order);
+        $inChat = false;
+        try {
+            $inChat = $botUrl !== '' && DornapalPresentation::send((string) $this->user['id'], $order, $payment, $details, $amount, true);
+        } catch (Throwable $e) {
+            \Faoxima\Api\Runtime\Logger::userFacing('Dornapal chat fallback', ['order_id' => $order]);
+        }
+        \Faoxima\Api\Runtime\Response::ok([
+            'kind' => 'url',
+            'url' => $inChat ? $botUrl : $payment['paymentUrl'],
+            'order_id' => $order,
+            'expires_at' => $metadata['dornapal_deadline'],
+            'checkout_id' => $this->checkoutId,
+            'message' => $inChat ? 'شماره کارت و مبلغ دقیق در گفت‌وگو با ربات فرستاده شد.' : 'مبلغ دقیق کارت‌به‌کارت در صفحهٔ پرداخت نمایش داده می‌شود.',
+        ]);
+    }
+
     private function handleResidesh(int $amount): void
     {
         if (!\Faoxima\Payments\Gateways\GatewayRuntime::resideshIsReady()) {
@@ -1755,7 +1809,7 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         \Faoxima\Core\Database\Db::update('Payment_report', 'dec_not_confirmed', $reason, 'id_order', $orderId);
     }
 
-    private function insertPaymentReport(string $method, int $amount, string $orderId, ?string $extId = null): void
+    private function insertPaymentReport(string $method, int $amount, string $orderId, ?string $extId = null, array $metadata = []): void
     {
         $invoice = ($this->user['Processing_value_tow'] ?? '') . '|' . ($this->user['Processing_value_one'] ?? '');
         $now = date('Y/m/d H:i:s');
@@ -1776,6 +1830,13 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
             $cols[] = 'dec_not_confirmed';
             $vals[] = ':ext';
             $params[':ext'] = $extId;
+        }
+        foreach (['checkout_payment_url', 'dornapal_tracking_code', 'dornapal_deadline', 'dornapal_authority', 'dornapal_checkout_id'] as $column) {
+            if (isset($metadata[$column])) {
+                $cols[] = $column;
+                $vals[] = ':' . $column;
+                $params[':' . $column] = $metadata[$column];
+            }
         }
         if ($method === 'cart to cart' && $this->cardDestination !== null) {
             $cols[] = 'card_destination';
@@ -1802,22 +1863,39 @@ final class PaymentInitHandler extends \Faoxima\Api\Handlers\BaseHandler
         $inserted = false;
         try {
             $pdo = \Faoxima\Api\Runtime\Db::pdo();
+            if ($method === 'dornapal') {
+                $pdo->beginTransaction();
+            }
             $sql = 'INSERT INTO Payment_report (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $vals) . ')';
             $stmt = $pdo->prepare($sql);
             $inserted = $stmt->execute($params) && $stmt->rowCount() === 1;
+            if ($method === 'dornapal') {
+                if (!$inserted || ($this->checkoutId !== null
+                    && !DornapalInvoices::attachCheckout($pdo, $this->checkoutId, $orderId, (string) $this->user['id'], $invoice, $amount))) {
+                    throw new \RuntimeException('dornapal_payment_attachment_failed');
+                }
+                $pdo->commit();
+            }
             if (!$inserted) {
                 \Faoxima\Api\Runtime\Logger::error('Payment_report insert affected no rows', ['order' => $orderId, 'method' => $method, 'user_id' => $this->user['id']]);
             }
         } catch (Throwable $e) {
+            if ($method === 'dornapal' && isset($pdo) && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $inserted = false;
             \Faoxima\Api\Runtime\Logger::error('Payment_report insert failed', ['err' => $e->getMessage(), 'order' => $orderId, 'method' => $method, 'user_id' => $this->user['id'], 'has_ext' => $extId !== null]);
         }
         if (!$inserted) {
+            if ($method === 'dornapal') {
+                DornapalInvoices::reportError('ثبت فاکتور ناموفق بود', $orderId, (string) ($metadata['dornapal_tracking_code'] ?? ''));
+            }
             if ($this->sbvPreparedOrder === $orderId && is_callable([\Faoxima\Payments\Receipts\ReceiptOrders::class, 'abandon'])) {
                 \Faoxima\Payments\Receipts\ReceiptOrders::abandon(\Faoxima\Api\Runtime\Db::pdo(), $orderId);
             }
             \Faoxima\Api\Runtime\Response::serverError(\Faoxima\Telegram\Support\Texts::faoxima_textbot_get('dyn_paymentinit_payment_record_failed', '❌ ثبت درخواست پرداخت ناموفق بود. لطفاً دوباره تلاش کنید.'));
         }
-        if ($this->checkoutId !== null) {
+        if ($this->checkoutId !== null && $method !== 'dornapal') {
             \Faoxima\Orders\Checkout\Checkout::attachPayment(\Faoxima\Api\Runtime\Db::pdo(), $this->checkoutId, $orderId, $method);
         }
     }

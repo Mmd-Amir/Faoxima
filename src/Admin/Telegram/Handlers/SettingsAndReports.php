@@ -260,6 +260,7 @@ final class SettingsAndReports
                 'blupal' => $datatextbot['blupal'] ?? 'blupal',
                 'abangateway' => $datatextbot['abangateway'] ?? 'abangateway',
                 'residesh' => $datatextbot['residesh'] ?? 'residesh',
+                'dornapal' => $datatextbot['dornapal'] ?? 'درناپال',
                 'atlaspay' => $datatextbot['atlaspay'] ?? 'atlaspay',
                 'tetrapay' => $datatextbot['tetrapay'] ?? 'tetrapay',
                 'paymentnotverify' => $datatextbot['textpaymentnotverify'] ?? 'paymentnotverify',

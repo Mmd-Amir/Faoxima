@@ -54,7 +54,9 @@ final class WalletTopUp
             return \Faoxima\Payments\Fulfillment\Settlement::abort($pdo, $order_id, $rxToken, 'wallet_credit_failed', true);
         }
         \Faoxima\Core\Database\Db::update("Payment_report", "at_updated", date('Y/m/d H:i:s'), "id_order", $Payment_report['id_order']);
-        \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "", "id", $Payment_report['id_user']);
+        if ($__pm !== 'dornapal') {
+            \Faoxima\Core\Database\Db::update("user", "Processing_value_four", "", "id", $Payment_report['id_user']);
+        }
 
         $__chargeDiscountCode = trim((string)($Payment_report['discount_code'] ?? ''));
         $__chargeDiscountAlreadyConsumed = (string)($Payment_report['discount_consumed'] ?? '') === '1';

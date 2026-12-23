@@ -39,6 +39,10 @@ final class PaymentPolicy
             && (string) ($payment['tonpay_gateway_mode'] ?? '') === 'custom') {
             return $created > 0 && $created <= $now;
         }
+        if (($payment['Payment_Method'] ?? '') === 'dornapal') {
+            return $created > 0 && $created <= $now && ($created >= $now - \Faoxima\Payments\Gateways\Dornapal\Client::RECOVERY_SECONDS
+                || (int) ($payment['fulfillment_recovery'] ?? 0) === 1);
+        }
         if ((string) ($payment['Payment_Method'] ?? '') === 'blufox'
             && in_array((string) ($payment['payment_Status'] ?? ''), ['Unpaid', 'expire', 'processing', 'reconciling', 'paid'], true)) {
             return $created > 0 && $created <= $now && $created >= $now - \Faoxima\Payments\Gateways\Blufox\Settings::RECOVERY_WINDOW_SECONDS;

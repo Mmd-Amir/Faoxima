@@ -32,6 +32,12 @@ final class Settlement
     {
         $orderId = (string) ($report['id_order'] ?? '');
         $userId = (string) ($report['id_user'] ?? '');
+        $isDornapal = ($report['Payment_Method'] ?? '') === 'dornapal';
+        $checkoutId = (string) ($report['dornapal_checkout_id'] ?? '');
+        if ($isDornapal && $checkoutId !== '') {
+            $checkout = Checkout::fetch($pdo, $checkoutId, $userId);
+            return $checkout !== null && (string) $checkout['op_key'] === (string) $report['id_invoice'] ? $checkout : null;
+        }
         if ($orderId !== '') {
             $stmt = $pdo->prepare("SELECT * FROM checkout_order WHERE payment_order_id = ? AND id_user = ? ORDER BY id DESC LIMIT 1");
             if (!$stmt->execute([$orderId, $userId])) {
@@ -41,6 +47,9 @@ final class Settlement
             if ($row !== false) {
                 return $row;
             }
+        }
+        if ($isDornapal) {
+            return null;
         }
         $stmt = $pdo->prepare("SELECT * FROM checkout_order WHERE id_user = ? AND op_key = ? AND status IN ('awaiting_payment', 'confirmed', 'expired', 'cancelled', 'completed', 'failed', 'resolved_credit', 'awaiting_choice') ORDER BY (status = 'awaiting_payment') DESC, id DESC LIMIT 1");
         if (!$stmt->execute([$userId, (string) ($report['id_invoice'] ?? '')])) {
@@ -99,7 +108,9 @@ final class Settlement
         try {
             $ck0 = self::lookupForReport($pdo, $report);
             if ($ck0 === null) {
-                return ['action' => 'legacy', 'checkout' => null, 'code' => 'legacy'];
+                return ($report['Payment_Method'] ?? '') === 'dornapal'
+                    ? ['action' => 'deny', 'checkout' => null, 'code' => 'checkout_missing']
+                    : ['action' => 'legacy', 'checkout' => null, 'code' => 'legacy'];
             }
             if (!$pdo->inTransaction() && !\Faoxima\Payments\Fulfillment\Schema::ensureSchema($pdo)) {
                 return ['action' => 'error', 'checkout' => $ck0, 'code' => 'fulfillment_schema_unavailable'];
@@ -132,13 +143,19 @@ final class Settlement
                 if ($owner === $orderId && in_array($status, ['awaiting_payment', 'confirmed', 'expired'], true)) {
                     return ['action' => 'proceed', 'checkout' => $ck, 'code' => 'resumed'];
                 }
+                $isDornapal = ($payment['Payment_Method'] ?? '') === 'dornapal';
+                if ($isDornapal && ((string) ($ck['payment_order_id'] ?? '') !== $orderId || $status === 'awaiting_choice')) {
+                    return $deny('checkout_attempt_replaced');
+                }
                 if (in_array($status, ['completed', 'resolved_credit'], true) || $owner !== '') {
                     return $deny('already_settled');
                 }
                 if (in_array($status, ['cancelled', 'failed'], true)) {
                     return $deny($status);
                 }
-                if ($paid + 1 < (int) $ck['external_amount']) {
+                if ($isDornapal
+                    ? $paid !== (int) $ck['external_amount']
+                    : $paid + 1 < (int) $ck['external_amount']) {
                     return $deny('amount_mismatch');
                 }
                 $discountCode = Checkout::purchaseDiscountCode($pdo, $ck);
@@ -232,7 +249,9 @@ final class Settlement
                 }
                 $own = $pdo->prepare("SELECT payment_Status FROM Payment_report WHERE id_order = ? LIMIT 1");
                 $own->execute([$orderId]);
-                if (in_array((string) $own->fetchColumn(), array_merge(\Faoxima\Orders\Checkout\Checkout::fulfillingPaymentStatuses(), ['paid']), true)) {
+                $paymentStatus = (string) $own->fetchColumn();
+                $dornapalAbandoned = ($report['Payment_Method'] ?? '') === 'dornapal' && !empty($report['dornapal_abandoned_at']);
+                if (!$dornapalAbandoned && in_array($paymentStatus, array_merge(\Faoxima\Orders\Checkout\Checkout::fulfillingPaymentStatuses(), ['paid']), true)) {
                     return 'in_fulfillment';
                 }
                 $pdo->prepare("UPDATE checkout_order SET status = ?, fulfillment_state = ?, updated_at = ? WHERE checkout_id = ?")

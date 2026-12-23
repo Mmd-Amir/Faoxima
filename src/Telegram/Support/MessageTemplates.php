@@ -288,6 +288,7 @@ final class MessageTemplates
 
         $d['payment_rialit_processing'] = self::def('msg_pay_gateways', 'ریالیت: درخواست در حال پردازش', "⏳ درخواست پرداخت شما در حال پردازش است؛ کمی بعد دوباره تلاش کنید.");
         $d['payment_rialit_gateway_disabled'] = self::def('msg_pay_gateways', 'ریالیت: درگاه غیرفعال', "❌ درگاه ریالیت در حال حاضر غیرفعال است.");
+        $d['payment_dornapal_cancel_confirm'] = self::def('msg_pay_gateways', 'درناپال: تأیید انصراف', 'از این پرداخت انصراف می‌دهید؟ اگر واریز کرده باشید و پرداخت بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود و این سفارش اجرا نمی‌شود.');
         $d['payment_rialit_cancel_confirm'] = self::def('msg_pay_gateways', 'ریالیت: تأیید انصراف', "از این پرداخت انصراف می‌دهید؟ پس از انصراف می‌توانید پرداخت جدید بسازید. این کار لینک قبلی ریالیت را باطل نمی‌کند؛ اگر پرداخت قبلی بعداً تأیید شود، مبلغ سفارش به کیف پول اضافه می‌شود و سفارش قبلی اجرا نمی‌شود.");
         $d['payment_rialit_choose_new_method'] = self::def('msg_pay_gateways', 'ریالیت: انتخاب روش پرداخت جدید', "💳 روش پرداخت جدید را انتخاب کنید:");
         $d['payment_rialit_status_waiting'] = self::def('msg_pay_gateways', 'ریالیت: وضعیت در انتظار نتیجه', "⏳ در انتظار نتیجه");
@@ -539,6 +540,8 @@ final class MessageTemplates
         $d['payment_tonpay_refund_invalid_format'] = self::def('msg_pay_followup', 'تون‌پی: قالب نامعتبر اطلاعات کارت عودت', "❌ شماره کارت و نام صاحب کارت را در دو خط معتبر ارسال کنید.");
         $d['payment_tonpay_refund_submit_failed_default'] = self::def('msg_pay_followup', 'تون‌پی: پیام پیش‌فرض ناموفق بودن ثبت کارت عودت', "ثبت کارت عودت ناموفق بود.");
         $d['payment_tonpay_refund_registered_default'] = self::def('msg_pay_followup', 'تون‌پی: پیام پیش‌فرض ثبت کارت عودت', "کارت عودت ثبت شد.");
+        $d['payment_btn_dornapal_confirm_abandon'] = self::def('msg_btn_payment', 'دکمه درناپال: تأیید انصراف', '🚫 تأیید انصراف');
+        $d['payment_btn_dornapal_cancel_new'] = self::def('msg_btn_payment', 'دکمه درناپال: انصراف از پرداخت', 'انصراف و پرداخت جدید');
         $d['payment_btn_rialit_confirm_abandon'] = self::def('msg_btn_payment', 'دکمه ریالیت: تأیید انصراف', "🚫 تأیید انصراف");
         $d['payment_btn_rialit_retry'] = self::def('msg_btn_payment', 'دکمه ریالیت: انتخاب روش پرداخت جدید', "💳 انتخاب روش پرداخت جدید");
         $d['payment_btn_back_account'] = self::def('msg_btn_payment', 'دکمه: حساب کاربری', "🔙 حساب کاربری");

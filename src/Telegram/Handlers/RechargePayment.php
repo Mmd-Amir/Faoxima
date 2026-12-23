@@ -169,6 +169,9 @@ final class RechargePayment
                 if (\Faoxima\Telegram\Handlers\Gateways\Abangateway::handle(connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, errorreport: $errorreport ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, randomString: $randomString, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null, username: $username ?? null) !== true) {
                     return;
                 }
+            } elseif ($datain === 'dornapal') {
+                \Faoxima\Telegram\Handlers\Gateways\Dornapal::handle($pdo, (string) $from_id, $message_id, $user, (int) $__chargeBonus);
+                return;
             } elseif ($datain == "residesh") {
                 if (\Faoxima\Telegram\Handlers\Gateways\Residesh::handle(connect: $connect ?? null, data: $data, datatextbot: $datatextbot ?? null, errorreport: $errorreport ?? null, from_id: $from_id ?? null, invoice: $invoice, keyboard: $keyboard ?? null, message_id: $message_id, payment: $payment, randomString: $randomString, setting: $setting ?? null, stmt: $stmt, textbotlang: $textbotlang ?? null, user: $user ?? null, username: $username ?? null) !== true) {
                     return;

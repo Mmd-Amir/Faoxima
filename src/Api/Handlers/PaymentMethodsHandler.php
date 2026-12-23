@@ -244,6 +244,9 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
                 'kind'  => 'form',
             ];
         }
+        if (\Faoxima\Payments\Gateways\Dornapal\Client::isReady()) {
+            $methods[] = ['id' => 'dornapal', 'label' => $L('dornapal', '💳 درناپال'), 'icon' => '💳', 'kind' => 'form'];
+        }
         if ($resideshActive === 'onresidesh' && stripos($resideshUrl, 'https://') === 0 && $resideshKey !== '' && $resideshKey !== '0') {
             $methods[] = [
                 'id'    => 'residesh',
@@ -301,6 +304,9 @@ final class PaymentMethodsHandler extends \Faoxima\Api\Handlers\BaseHandler
             $mid = (string)($m['id'] ?? '');
             if ($mid === '') continue;
             [$mMin, $mMax] = $methodLimitsResolver($mid);
+            if ($mid === 'dornapal') {
+                [$mMin, $mMax] = \Faoxima\Payments\Gateways\Dornapal\Client::limits();
+            }
             if ($mid === 'rialit') {
                 $mMin = max(50000, (int) $mMin);
                 $mMax = (int) $mMax > 0 ? min(10000000, (int) $mMax) : 10000000;

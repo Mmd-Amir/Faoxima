@@ -79,6 +79,9 @@ final class InvoiceActions
             return '';
         }
         $method = self::method($row);
+        if ($method === 'dornapal' && (int) ($row['dornapal_deadline'] ?? 0) <= time()) {
+            return '';
+        }
         $created = strtotime(str_replace('/', '-', (string) ($row['time'] ?? '')));
         $minutes = match ($method) {
             'atlaspay' => 20,
@@ -99,7 +102,7 @@ final class InvoiceActions
             'zarinpal' => $row['checkout_payment_url'] ?? (preg_match('/^[A-Za-z0-9_-]+$/D', $reference)
                 ? 'https://www.zarinpal.com/pg/StartPay/' . $reference : ''),
             'star telegram' => $row['stars_invoice_url'] ?? '',
-            'plisio', 'nowpayment', 'variza' => $row['checkout_payment_url'] ?? '',
+            'plisio', 'nowpayment', 'variza', 'dornapal' => $row['checkout_payment_url'] ?? '',
             default => '',
         };
         return is_string($url) && str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
@@ -165,6 +168,9 @@ final class InvoiceActions
             return in_array($status, ['unpaid', 'pending', 'waiting'], true)
                 && empty($row[$method . '_abandoned_at'])
                 && strtolower((string) ($row[$method . '_status'] ?? '')) !== 'paid' ? 'abandon' : null;
+        }
+        if ($method === 'dornapal') {
+            return $status === 'unpaid' && !empty($row['dec_not_confirmed']) ? 'abandon' : null;
         }
         if ($method === 'customgw') {
             $attempt = Gateways\CustomGateway\Store::attempt($pdo, $order);
@@ -235,6 +241,7 @@ final class InvoiceActions
                 && in_array((string) $checkout['status'], ['confirmed', 'awaiting_payment'], true)
                 && empty($checkout['settle_order_id']);
             $result = match (true) {
+                $method === 'dornapal' => \Faoxima\Payments\Gateways\Dornapal\Invoices::cancel($pdo, $order, $userId),
                 $method === 'rialit' => Gateways\Rialit\PaymentOrders::cancelLocally($pdo, $order, $userId),
                 $method === 'tetraminator' => Gateways\Tetraminator\PaymentOrders::cancelLocally($pdo, $order, $userId, $settings, $allowTetraminatorOutage),
                 $method === 'blufox' => Gateways\Blufox\PaymentOrders::cancel($pdo, $order, $userId, $keepCheckout),

@@ -1,19 +1,19 @@
-import { home } from './pages/home.js?v=0.0.90';
+import { home } from './pages/home.js?v=0.0.91';
 import { services as servicesPage } from './pages/services.js?v=0.0.54';
 
-import { buy as buyPage } from './pages/buy.js?v=0.0.83';
+import { buy as buyPage } from './pages/buy.js?v=0.0.84';
 import { account as accountPage } from './pages/account.js?v=0.0.56';
 import { settings as settingsPage } from './pages/settings.js?v=0.0.54';
-import { recharge as rechargePage } from './pages/recharge.js?v=0.0.83';
+import { recharge as rechargePage } from './pages/recharge.js?v=0.0.84';
 import { icon } from './icons.js?v=0.0.52';
-import { methodLabel, handleInitResult } from './payment-ui.js?v=0.0.87';
+import { methodLabel, handleInitResult, renderServicePaymentSuccess } from './payment-ui.js?v=0.0.89';
 import { startVerifyTracker } from './card-verify.js?v=0.0.11';
 
 
 let _watchModulePromise = null;
 function loadWatchPage() {
     if (_watchModulePromise) return _watchModulePromise;
-    _watchModulePromise = import('./pages/gateway-watch.js?v=6');
+    _watchModulePromise = import('./pages/gateway-watch.js?v=7');
     return _watchModulePromise;
 }
 
@@ -49,7 +49,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
         gatewayUrl = String(obj.gateway_url || '');
         paymentStatus = String(obj.payment_status || '');
 
-        const WATCH_WINDOW_SEC = (methodStr === 'cubepay' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800)));
+        const WATCH_WINDOW_SEC = methodStr === 'dornapal' ? 4200 : (methodStr === 'cubepay' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800)));
         const nowSec = Math.floor(Date.now() / 1000);
         const hashAt = Number(obj.hash_at || 0);
         const expiresAtFromServer = Number(obj.expires_at || 0);
@@ -134,7 +134,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
                 <div class="card-body" style="text-align:center;padding:22px">
                     <div style="font-size:42px;line-height:1;color:var(--red);margin:4px 0 10px">${icon('xCircle', 'class="ico ico-xxl ico-warn"')}</div>
                     <h2 style="margin:6px 0;font-size:18px">${titleText}</h2>
-                    <p class="muted">این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.</p>
+                    <p class="muted">${methodStr === 'dornapal' ? 'اگر واریز کرده‌اید، تأیید دیرهنگام هنوز به‌صورت خودکار پیگیری می‌شود. در صورت تأیید، نتیجه در ربات به شما اطلاع داده خواهد شد.' : 'این فاکتور دیگر قابل پیگیری نیست. برای تلاش مجدد یک فاکتور جدید ایجاد کنید.'}</p>
                     <div class="row-spread mt-md stack-on-mobile" style="gap:10px">
                         <a href="#/recharge" class="btn btn-primary btn-block" style="flex:1">تلاش مجدد</a>
                         <a href="#/" class="btn btn-ghost btn-block" style="flex:1">خانه</a>
@@ -143,9 +143,14 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
             </article>`;
         return;
     }
+    if (paymentStatus === 'paid' && methodStr === 'dornapal' && flowStr === 'pending_action'
+        && statusObj.fulfillment_state === 'completed') {
+        renderServicePaymentSuccess(view, statusObj);
+        return;
+    }
     if (paymentStatus === 'paid' && !statusObj.is_service_ready && flowStr !== 'direct_buy') {
         const fulfillmentState = String(statusObj.fulfillment_state || '');
-        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded';
+        const fulfillmentOpen = fulfillmentState === 'pending' || fulfillmentState === 'manual_review' || fulfillmentState === 'refunded' || fulfillmentState === 'wallet_credit';
         const fulfillmentNote = fulfillmentOpen && statusObj.fulfillment_message
             ? `<p class="muted">${String(statusObj.fulfillment_message).replace(/[<>&"]/g, '')}</p>`
             : '';
@@ -169,7 +174,7 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
 
     const isCryptoFlow = methodStr.includes('digital') || methodStr.includes('arze') || methodStr.includes('crypto');
     const isDirectBuy = flowStr === 'direct_buy';
-    const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'atlaspay' || methodStr === 'customgw';
+    const isExternalBotGateway = methodStr === 'iranpay2' || methodStr === 'tonpay' || methodStr === 'rialit' || methodStr === 'tetraminator' || methodStr === 'cubepay' || methodStr === 'blupal' || methodStr === 'variza' || methodStr === 'abangateway' || methodStr === 'dornapal' || methodStr === 'atlaspay' || methodStr === 'customgw';
     const resolvedMode = isCryptoFlow && isDirectBuy ? 'crypto_offline' : (flowStr || 'recharge');
     const gatewayLabel = isCryptoFlow ? 'ارز آفلاین' : ((statusObj && statusObj.custom_gateway && statusObj.custom_gateway.gateway) ? String(statusObj.custom_gateway.gateway) : methodLabel(methodStr));
     return mod.startGatewayWatch(view, {
@@ -182,9 +187,10 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
         cryptoCheck: isCryptoFlow && !!(statusObj && statusObj.crypto && statusObj.crypto.mode === 'auto'),
         gatewayUrl,
         cancelMode: statusObj.cancel_mode,
+        checkoutId: methodStr === 'dornapal' ? String(statusObj.checkout_id || '') : '',
         keepMiniAppOpen: isExternalBotGateway,
-        expiresAtSec,
-        timeoutSec: (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
+        expiresAtSec: methodStr === 'dornapal' && expiresAtSec > 0 ? expiresAtSec + 600 : expiresAtSec,
+        timeoutSec: methodStr === 'dornapal' ? 4200 : (methodStr === 'cubepay' || methodStr === 'variza' || methodStr === 'tetraminator' || methodStr === 'customgw') ? 3600 : (methodStr === 'atlaspay' ? 1200 : (methodStr === 'tonpay' ? 86400 : (methodStr === 'rialit' ? 1800 : 1800))),
         pollEverySec: 5,
         onSuccess: (st) => {
             if (isDirectBuy && st.service) {
@@ -194,6 +200,10 @@ async function watchResumePage(view, encodedOrderId, statusRoute) {
                 return;
             }
             if (flowStr === 'pending_action') {
+                if (methodStr === 'dornapal') {
+                    renderServicePaymentSuccess(view, st);
+                    return;
+                }
                 window.location.hash = '#/services';
                 return;
             }
@@ -242,7 +252,7 @@ function loadServicePage() {
 
 
     const url = new URL('./pages/service.js', import.meta.url);
-    url.searchParams.set('v', `${ver}-0.0.87`);
+    url.searchParams.set('v', `${ver}-0.0.89`);
     _serviceModulePromise = import(url.href).catch((err) => {
 
 
