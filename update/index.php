@@ -22,6 +22,9 @@ if (!headers_sent()) {
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
     header('X-Frame-Options: DENY');
+    header("Content-Security-Policy: default-src 'none'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Cross-Origin-Opener-Policy: same-origin');
 }
 
 require_once __DIR__ . '/includes/updater.php';
@@ -42,9 +45,13 @@ function fx_updater_is_localhost(): bool
     return in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true);
 }
 
+@ini_set('session.use_strict_mode', '1');
+@ini_set('session.use_only_cookies', '1');
+session_name('FXUPDATER');
+$cookiePath = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/update/index.php'))), '/') . '/';
 session_set_cookie_params([
     'lifetime' => 0,
-    'path' => '/',
+    'path' => $cookiePath === '' ? '/' : $cookiePath,
     'secure' => fx_updater_is_https(),
     'httponly' => true,
     'samesite' => 'Strict',
@@ -56,12 +63,14 @@ if (empty($_SESSION['fx_updater_csrf'])) {
 }
 $csrfToken = $_SESSION['fx_updater_csrf'];
 
+// 30-minute idle timeout and 4-hour absolute session lifetime.
 $authenticated = !empty($_SESSION['fx_updater_auth'])
-    && (time() - (int) ($_SESSION['fx_updater_auth_at'] ?? 0)) < 1800;
+    && (time() - (int) ($_SESSION['fx_updater_auth_at'] ?? 0)) < 1800
+    && (time() - (int) ($_SESSION['fx_updater_auth_since'] ?? 0)) < 14400;
 if ($authenticated) {
     $_SESSION['fx_updater_auth_at'] = time();
 } elseif (!empty($_SESSION['fx_updater_auth'])) {
-    unset($_SESSION['fx_updater_auth'], $_SESSION['fx_updater_auth_at']);
+    unset($_SESSION['fx_updater_auth'], $_SESSION['fx_updater_auth_at'], $_SESSION['fx_updater_auth_since']);
 }
 
 $configured = fx_updater_is_configured($root);
@@ -115,26 +124,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $token = trim((string) ($_POST['bot_token'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
         $confirm = (string) ($_POST['password_confirm'] ?? '');
-        if (!hash_equals((string) fx_updater_bot_token($root), $token)) {
+        if (!hash_equals(hash('sha256', (string) fx_updater_bot_token($root)), hash('sha256', $token))) {
             fx_updater_register_failure($root, $ip);
             fx_updater_redirect(['type' => 'danger', 'text' => 'توکن ربات با config.php مطابقت ندارد.']);
         }
-        if (strlen($password) < 10) {
-            fx_updater_redirect(['type' => 'danger', 'text' => 'رمز آپدیتر باید حداقل ۱۰ نویسه باشد.']);
+        if (strlen($password) < 12) {
+            fx_updater_redirect(['type' => 'danger', 'text' => 'رمز آپدیتر باید حداقل ۱۲ نویسه باشد.']);
         }
         if (!hash_equals($password, $confirm)) {
             fx_updater_redirect(['type' => 'danger', 'text' => 'تکرار رمز با رمز یکسان نیست.']);
         }
         $state = fx_updater_load_state($root);
-        $state['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+        $state['password_hash'] = fx_updater_password_hash($password);
         $state['created_at'] = date('c');
         if (!fx_updater_save_state($root, $state)) {
             fx_updater_redirect(['type' => 'danger', 'text' => 'ذخیرهٔ تنظیمات آپدیتر ممکن نشد؛ دسترسی نوشتن پوشهٔ storage را بررسی کنید.']);
         }
         fx_updater_clear_failures($root, $ip);
+        fx_updater_log($root, 'updater_activated');
         session_regenerate_id(true);
         $_SESSION['fx_updater_auth'] = true;
         $_SESSION['fx_updater_auth_at'] = time();
+        $_SESSION['fx_updater_auth_since'] = time();
         $_SESSION['fx_updater_csrf'] = bin2hex(random_bytes(24));
         fx_updater_redirect(['type' => 'success', 'text' => 'رمز آپدیتر ثبت شد. از این پس با همین رمز وارد شوید.']);
     }
@@ -150,9 +161,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             fx_updater_redirect(['type' => 'danger', 'text' => 'رمز آپدیتر نادرست است.']);
         }
         fx_updater_clear_failures($root, $ip);
+        if (fx_updater_password_needs_rehash((string) $state['password_hash'])) {
+            $state['password_hash'] = fx_updater_password_hash($password);
+            fx_updater_save_state($root, $state);
+        }
+        fx_updater_log($root, 'login_success');
         session_regenerate_id(true);
         $_SESSION['fx_updater_auth'] = true;
         $_SESSION['fx_updater_auth_at'] = time();
+        $_SESSION['fx_updater_auth_since'] = time();
         $_SESSION['fx_updater_csrf'] = bin2hex(random_bytes(24));
         fx_updater_redirect(['type' => 'success', 'text' => 'خوش آمدید.']);
     }
@@ -171,6 +188,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $result = fx_updater_latest_release();
         if (!$result['ok']) {
             fx_updater_redirect(['type' => 'danger', 'text' => $result['error']]);
+        }
+        if (!preg_match('#^https://github\.com/#', (string) $result['html_url'])) {
+            $result['html_url'] = '';
         }
         $_SESSION['fx_updater_release'] = $result;
         $current = fx_updater_current_version($root);
@@ -205,7 +225,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         unset($_SESSION['fx_updater_release']);
         fx_updater_redirect([
             'type' => 'success',
-            'text' => 'آپدیت از ' . $update['from'] . ' به ' . $update['to'] . ' انجام شد. بکاپ نسخهٔ قبلی: ' . $update['backup'],
+            'text' => 'آپدیت از ' . $update['from'] . ' به ' . $update['to'] . ' انجام شد. بکاپ فایل‌ها: ' . $update['backup'] . ' — بکاپ دیتابیس: ' . ($update['db_backup'] ?? '—'),
         ]);
     }
 
@@ -220,6 +240,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ((int) $file['size'] > FX_UPDATER_MAX_ZIP_BYTES) {
             fx_updater_redirect(['type' => 'danger', 'text' => 'حجم فایل بیش از حد مجاز است.']);
         }
+        $magic = (string) @file_get_contents((string) $file['tmp_name'], false, null, 0, 4);
+        if (!in_array($magic, ["PK\x03\x04", "PK\x05\x06", "PK\x07\x08"], true)) {
+            fx_updater_redirect(['type' => 'danger', 'text' => 'فایل آپلودشده زیپ معتبر نیست.']);
+        }
         fx_updater_ensure_state_dir($root);
         $zipPath = fx_updater_state_dir($root) . '/tmp/upload-' . bin2hex(random_bytes(6)) . '.zip';
         if (!@move_uploaded_file((string) $file['tmp_name'], $zipPath)) {
@@ -232,7 +256,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         fx_updater_redirect([
             'type' => 'success',
-            'text' => 'آپدیت از ' . $update['from'] . ' به ' . $update['to'] . ' انجام شد. بکاپ نسخهٔ قبلی: ' . $update['backup'],
+            'text' => 'آپدیت از ' . $update['from'] . ' به ' . $update['to'] . ' انجام شد. بکاپ فایل‌ها: ' . $update['backup'] . ' — بکاپ دیتابیس: ' . ($update['db_backup'] ?? '—'),
         ]);
     }
 
@@ -246,23 +270,31 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         fx_updater_redirect([
             'type' => 'success',
-            'text' => 'به نسخهٔ ' . $rollback['version'] . ' برگشتید (از بکاپ ' . $rollback['backup'] . ').',
+            'text' => 'به نسخهٔ ' . $rollback['version'] . ' برگشتید (از بکاپ ' . $rollback['backup'] . ')'
+                . (!empty($rollback['db_restored']) ? ' و دیتابیس هم از بکاپ برگردانده شد.' : '.'),
         ]);
     }
 
     if ($action === 'change_password') {
+        if ($lockout > 0) {
+            fx_updater_redirect(['type' => 'danger', 'text' => 'به‌دلیل تلاش‌های ناموفق، ' . ceil($lockout / 60) . ' دقیقه صبر کنید.']);
+        }
         $state = fx_updater_load_state($root);
         $currentPassword = (string) ($_POST['current_password'] ?? '');
         $newPassword = (string) ($_POST['new_password'] ?? '');
         $confirm = (string) ($_POST['new_password_confirm'] ?? '');
         if (!password_verify($currentPassword, (string) $state['password_hash'])) {
+            fx_updater_register_failure($root, $ip);
             fx_updater_redirect(['type' => 'danger', 'text' => 'رمز فعلی نادرست است.']);
         }
-        if (strlen($newPassword) < 10 || !hash_equals($newPassword, $confirm)) {
-            fx_updater_redirect(['type' => 'danger', 'text' => 'رمز جدید باید حداقل ۱۰ نویسه باشد و با تکرارش یکسان باشد.']);
+        if (strlen($newPassword) < 12 || !hash_equals($newPassword, $confirm)) {
+            fx_updater_redirect(['type' => 'danger', 'text' => 'رمز جدید باید حداقل ۱۲ نویسه باشد و با تکرارش یکسان باشد.']);
         }
-        $state['password_hash'] = password_hash($newPassword, PASSWORD_DEFAULT);
+        $state['password_hash'] = fx_updater_password_hash($newPassword);
         fx_updater_save_state($root, $state);
+        fx_updater_log($root, 'password_changed');
+        session_regenerate_id(true);
+        $_SESSION['fx_updater_csrf'] = bin2hex(random_bytes(24));
         fx_updater_redirect(['type' => 'success', 'text' => 'رمز آپدیتر تغییر کرد.']);
     }
 }
@@ -272,6 +304,15 @@ $state = fx_updater_load_state($root);
 $history = array_reverse((array) ($state['history'] ?? []));
 $backups = $authenticated ? fx_updater_list_backups($root) : [];
 $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
+$permissionWarnings = [];
+if ($authenticated) {
+    foreach (['config.php' => 'config.php', 'storage/updater/state.json' => 'state.json'] as $rel => $label) {
+        $perms = @fileperms($root . '/' . $rel);
+        if ($perms !== false && ($perms & 0004)) {
+            $permissionWarnings[] = $label;
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html dir="rtl" lang="fa" data-theme="purple">
@@ -289,7 +330,7 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
 <div class="app-shell">
     <header class="app-header">
         <a class="brand" href="./" aria-label="فاکسیما">
-            <span class="brand-mark"><img src="../logogit.png" alt="" onerror="this.parentNode.style.display='none'"></span>
+            <span class="brand-mark"><img id="fx-logo" src="../logogit.png" alt=""></span>
             <span class="brand-copy"><strong>فاکسیما</strong><small>به‌روزرسانی امن ربات</small></span>
         </a>
         <span class="installer-label">Updater</span>
@@ -298,13 +339,19 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
         <div class="hero">
             <span class="eyebrow">آپدیتر هاست</span>
             <h1>به‌روزرسانی فاکسیما</h1>
-            <p>نسخهٔ فعلی: <bdi><?php echo fx_updater_e($currentVersion); ?></bdi> — قبل از هر آپدیت بکاپ کامل گرفته می‌شود و تنظیمات و داده‌های شما حفظ می‌شوند.</p>
+            <p>نسخهٔ فعلی: <bdi><?php echo fx_updater_e($currentVersion); ?></bdi> — قبل از هر آپدیت از فایل‌ها و دیتابیس بکاپ خودکار گرفته می‌شود و تنظیمات و داده‌های شما حفظ می‌شوند.</p>
         </div>
 
         <div class="updater-shell">
             <?php if (is_array($flash)): ?>
                 <div class="alert alert-<?php echo fx_updater_e($flash['type'] ?? 'warning'); ?>" role="alert">
                     <div><span><?php echo fx_updater_e($flash['text'] ?? ''); ?></span></div>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($permissionWarnings): ?>
+                <div class="alert alert-warning" role="alert">
+                    <div><span>هشدار امنیتی: فایل‌های <?php echo fx_updater_e(implode(' و ', $permissionWarnings)); ?> برای همه قابل خواندن‌اند؛ دسترسی آن‌ها را در هاست به 640 محدود کنید.</span></div>
                 </div>
             <?php endif; ?>
 
@@ -327,7 +374,7 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
                             </div>
                             <div class="field-grid two-columns">
                                 <div class="form-field">
-                                    <label for="password">رمز آپدیتر (حداقل ۱۰ نویسه)</label>
+                                    <label for="password">رمز آپدیتر (حداقل ۱۲ نویسه)</label>
                                     <div class="input-shell"><input id="password" name="password" type="password" required autocomplete="new-password"></div>
                                 </div>
                                 <div class="form-field">
@@ -389,11 +436,11 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
                 <section class="updater-card">
                     <h2>آپدیت از گیت‌هاب</h2>
                     <p>آخرین ریلیز رسمی دانلود و نصب می‌شود. فایل‌های <bdi>config.php</bdi>، پوشه‌های <bdi>storage</bdi> و <bdi>logs</bdi> و خود آپدیتر دست‌نخورده می‌مانند.</p>
-                    <form method="post" data-confirm="آپدیت شروع شود؟ قبل از آن بکاپ کامل گرفته می‌شود.">
+                    <form method="post" data-confirm="آپدیت شروع شود؟ قبل از آن از فایل‌ها و دیتابیس بکاپ گرفته می‌شود.">
                         <input type="hidden" name="csrf_token" value="<?php echo fx_updater_e($csrfToken); ?>">
                         <input type="hidden" name="action" value="update_github">
                         <label class="check-row"><input type="checkbox" name="migrate" value="1" checked> اجرای مایگریشن دیتابیس بعد از آپدیت (پیشنهادی)</label>
-                        <label class="check-row"><input type="checkbox" name="confirm" value="1" required> تأیید می‌کنم؛ بکاپ نسخهٔ فعلی گرفته شود و آپدیت انجام شود</label>
+                        <label class="check-row"><input type="checkbox" name="confirm" value="1" required> تأیید می‌کنم؛ از فایل‌ها و دیتابیس نسخهٔ فعلی بکاپ گرفته شود و آپدیت انجام شود</label>
                         <div class="panel-actions">
                             <button class="btn btn-primary action-main" type="submit">دانلود و نصب آخرین نسخه</button>
                         </div>
@@ -411,7 +458,7 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
                             <div class="input-shell"><input id="package" name="package" type="file" accept=".zip" required></div>
                         </div>
                         <label class="check-row"><input type="checkbox" name="migrate" value="1" checked> اجرای مایگریشن دیتابیس بعد از آپدیت (پیشنهادی)</label>
-                        <label class="check-row"><input type="checkbox" name="confirm" value="1" required> تأیید می‌کنم؛ بکاپ نسخهٔ فعلی گرفته شود و آپدیت انجام شود</label>
+                        <label class="check-row"><input type="checkbox" name="confirm" value="1" required> تأیید می‌کنم؛ از فایل‌ها و دیتابیس نسخهٔ فعلی بکاپ گرفته شود و آپدیت انجام شود</label>
                         <div class="panel-actions">
                             <button class="btn btn-primary action-main" type="submit">آپلود و نصب</button>
                         </div>
@@ -422,7 +469,7 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
                     <section class="updater-card">
                         <h2>برگشت به نسخهٔ قبلی</h2>
                         <p>آخرین آپدیت: از <bdi><?php echo fx_updater_e($history[0]['from']); ?></bdi> به <bdi><?php echo fx_updater_e($history[0]['to']); ?></bdi> — بکاپ: <bdi><?php echo fx_updater_e($history[0]['backup']); ?></bdi></p>
-                        <form method="post" data-confirm="به نسخهٔ قبلی برگردید؟ فایل‌های فعلی با بکاپ جایگزین می‌شوند.">
+                        <form method="post" data-confirm="به نسخهٔ قبلی برگردید؟ فایل‌ها و دیتابیس فعلی با بکاپ جایگزین می‌شوند.">
                             <input type="hidden" name="csrf_token" value="<?php echo fx_updater_e($csrfToken); ?>">
                             <input type="hidden" name="action" value="rollback">
                             <label class="check-row"><input type="checkbox" name="confirm" value="1" required> تأیید برگشت به نسخهٔ قبلی</label>
@@ -439,7 +486,7 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
                         <p>بکاپ‌ها در <bdi>storage/updater/backups</bdi> نگهداری می‌شوند و از وب قابل دانلود نیستند.</p>
                         <ul class="backup-list">
                             <?php foreach (array_slice($backups, 0, 10) as $backup): ?>
-                                <li><bdi><?php echo fx_updater_e($backup['name']); ?></bdi><span><?php echo fx_updater_e(fx_updater_format_bytes($backup['size'])); ?></span></li>
+                                <li><bdi><?php echo fx_updater_e($backup['name']); ?></bdi><span><?php echo fx_updater_e(fx_updater_format_bytes($backup['size'])); ?><?php if (!empty($backup['db_name'])): ?> + دیتابیس <?php echo fx_updater_e(fx_updater_format_bytes((int) $backup['db_size'])); ?><?php endif; ?></span></li>
                             <?php endforeach; ?>
                         </ul>
                     </section>
@@ -490,20 +537,6 @@ $assetVersion = (string) @filemtime(__DIR__ . '/assets/updater.css');
     </main>
     <footer class="app-footer"><span>Faoxima Updater</span><span>به‌روزرسانی ساده، امن و قابل برگشت</span></footer>
 </div>
-<script>
-document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-    form.addEventListener('submit', function (event) {
-        if (!window.confirm(form.getAttribute('data-confirm'))) {
-            event.preventDefault();
-            return;
-        }
-        var button = form.querySelector('button[type="submit"]');
-        if (button) {
-            button.disabled = true;
-            button.textContent = 'در حال انجام… صفحه را نبندید';
-        }
-    });
-});
-</script>
+<script src="assets/updater.js?v=<?php echo rawurlencode((string) @filemtime(__DIR__ . '/assets/updater.js')); ?>"></script>
 </body>
 </html>
