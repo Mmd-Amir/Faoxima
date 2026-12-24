@@ -16,7 +16,11 @@ bdi,input{direction:ltr;unicode-bidi:isolate}
 .app-header{width:min(1200px,calc(100% - 48px));height:76px;margin:20px auto 0;padding:0 24px;display:flex;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:22px;background:rgba(12,9,17,.76);backdrop-filter:blur(18px);box-shadow:0 10px 40px rgba(0,0,0,.16)}
 .brand{display:flex;align-items:center;gap:12px}
 .brand-mark{width:40px;height:40px;border-radius:12px;overflow:hidden;border:1px solid var(--border-strong);box-shadow:0 0 24px rgba(155,92,255,.16)}
-.brand-mark img{width:100%;height:100%;object-fit:cover}
+/* logogit.png is a wide banner whose FX icon sits on the left; scale and
+   shift it so the square brand mark shows the icon, not the cropped
+   middle of the wordmark. */
+.brand-mark{background:#fff}
+.brand-mark img{width:auto;height:160%;max-width:none;transform:translate(-4.6%,-18.75%)}
 .brand-copy{display:flex;flex-direction:column;line-height:1.35}
 .brand-copy strong{font-size:15px}.brand-copy small{font-size:11px;color:var(--muted)}
 .installer-label{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;padding:8px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface-soft);direction:ltr}
